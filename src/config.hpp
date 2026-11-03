@@ -31,7 +31,7 @@ inline constexpr int kDisplayTileSize = 256;
 inline constexpr int kOverviewEdge = kDisplayTileSize;
 inline constexpr int kPreviewGutter = 1;
 // Smallest gap between two updates of the picture while a stroke is moving.
-inline constexpr int kMinUpdateDebounceForMouseMoveMs = 16;
+inline constexpr int kMinUpdateDebounceForMouseMoveMs = 8;
 inline constexpr int kRenderPrefetchPixels = 128;
 inline constexpr int kRenderMaxEntries = 512;
 inline constexpr std::size_t kPreviewCacheBytes = 256u * 1024u * 1024u;

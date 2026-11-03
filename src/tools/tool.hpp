@@ -21,6 +21,11 @@ class ITool {
 public:
     virtual ~ITool() = default;
 
+    // Whether a gesture of the tool may be applied away from the UI thread:
+    // it only edits the document and the history, and only reads the brush and
+    // the colors from the context.
+    [[nodiscard]] virtual bool runs_off_ui_thread() const noexcept { return false; }
+
     virtual void on_pointer_down(ToolContext& context, Point2f position, PointerButton button) = 0;
     virtual void on_pointer_move(ToolContext&, Point2f) {}
     virtual void on_pointer_up(ToolContext&, Point2f) {}

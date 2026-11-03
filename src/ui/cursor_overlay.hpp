@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "core/pixel_buffer.hpp"
+#include "core/pixel_source.hpp"
 #include "core/types.hpp"
 
 // The marks the pointer draws over the paper: the outline of the brush tip it
@@ -42,7 +43,7 @@ struct CursorOverlay {
 
 // Renders the marks of `shape` onto a transparent square around the pointer.
 // `around` colours the marks that fall past the edge of the paper.
-[[nodiscard]] CursorOverlay render_cursor_overlay(const PixelBuffer& paper, const CursorShape& shape,
+[[nodiscard]] CursorOverlay render_cursor_overlay(const PixelSource& paper, const CursorShape& shape,
                                                  Rgba8 around);
 
 }  // namespace lsp

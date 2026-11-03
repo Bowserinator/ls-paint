@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "config.hpp"
+#include "core/pixel_source.hpp"
 #include "render/tile_resample.hpp"
 
 namespace lsp {
@@ -50,12 +51,12 @@ public:
 
     void reset(RectI bounds, std::uint64_t generation);
     // Brings the tiles up to date with `source` where it changed.
-    void invalidate(const PixelBuffer& source, RectI dirty);
-    void invalidate(const PixelBuffer& source, std::span<const RectI> dirty);
+    void invalidate(const PixelSource& source, RectI dirty);
+    void invalidate(const PixelSource& source, std::span<const RectI> dirty);
     // Sets the part of the document on screen and its screen pixels per document pixel.
     void demand(RectI view, double scale);
     // Generates what the view needs for up to `budget`. True if work is left.
-    bool build(const PixelBuffer& source, std::chrono::steady_clock::duration budget);
+    bool build(const PixelSource& source, std::chrono::steady_clock::duration budget);
     // The tiles that cover the view. Finer tiles, or else a coarser one, stand
     // in for one that is not generated yet.
     [[nodiscard]] std::vector<PreviewPatch> plan() const;
@@ -84,8 +85,8 @@ private:
     [[nodiscard]] RectI extent(PreviewKey key) const;
     Entry* ensure(PreviewKey key);
     bool make_room(std::size_t extra, PreviewKey keep, bool new_entry);
-    void refresh(PreviewKey key, Entry& entry, RectI region, const PixelBuffer& source);
-    bool advance(PreviewKey key, Entry& entry, const PixelBuffer& source);
+    void refresh(PreviewKey key, Entry& entry, RectI region, const PixelSource& source);
+    bool advance(PreviewKey key, Entry& entry, const PixelSource& source);
     void add_patch(std::vector<PreviewPatch>& patches, RectI area, const std::shared_ptr<PreviewTile>& tile) const;
 
     RectI m_bounds;

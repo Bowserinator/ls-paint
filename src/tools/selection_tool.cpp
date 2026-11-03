@@ -361,7 +361,7 @@ void SelectionTool::on_pointer_move(ToolContext& context, Point2f position) {
         // never travels leaves the layer — and the history — alone.
         std::optional<FloatingContents>& floating = context.document.floating();
         if (!floating)
-            lift_contents(context.document.active_layer().pixels, selection, floating,
+            lift_contents(context.document.snapshot(), selection, floating,
                           context.colors.ink(PointerButton::Secondary));
         if (floating) translate_contents(selection, *floating, dx - m_contents_dx, dy - m_contents_dy);
 
@@ -504,12 +504,12 @@ void SelectionTool::rotate_to(ToolContext& context, Point2f position) {
     context.document.mark_dirty(context.document.bounds());
     if (std::abs(degrees) < kMinRotateDegrees) return;
 
-    (void)rotate_contents(context.document.active_layer().pixels, selection, floating, degrees,
+    (void)rotate_contents(context.document.snapshot(), selection, floating, degrees,
                           context.colors.ink(PointerButton::Secondary));
 }
 
 void SelectionTool::lift_for_resize(ToolContext& context) {
-    lift_contents(context.document.active_layer().pixels, context.document.selection(),
+    lift_contents(context.document.snapshot(), context.document.selection(),
                   context.document.floating(), context.colors.ink(PointerButton::Secondary));
 }
 
@@ -564,7 +564,7 @@ void SelectionTool::push_drag_edit(ToolContext& context) {
     edit.mask_after = context.document.selection();
     edit.float_after = context.document.floating();
     if (edit.empty()) return;
-    context.history.push(make_selection_edit(context.document.layers().active_index(), std::move(edit)));
+    context.history.push(make_selection_edit(std::move(edit)));
 }
 
 }  // namespace lsp

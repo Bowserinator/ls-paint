@@ -1,5 +1,7 @@
 #include "app/input_router.hpp"
 
+#include <utility>
+
 #include "tools/tool_context.hpp"
 
 namespace lsp {
@@ -12,10 +14,18 @@ void InputRouter::pointer_down(ToolId tool, Point2f position, PointerButton butt
         if (button == PointerButton::Secondary) cancel(tool);
         return;
     }
+    ITool* instance = m_registry.find(tool);
+    if (instance != nullptr && instance->runs_off_ui_thread()) {
+        m_active = instance;
+        m_threaded = true;
+        m_press_button = button;
+        m_worker.begin(*instance, position, button, m_context.brush, m_context.colors);
+        return;
+    }
     // Any tool other than the selection tool applies a floating selection
     // first: the stroke about to start belongs to the layer underneath it.
     if (tool != ToolId::Selection) m_context.commit_selection();
-    m_active = m_registry.find(tool);
+    m_active = instance;
     if (m_active) {
         m_press_button = button;
         m_active->on_pointer_down(m_context, position, button);
@@ -24,13 +34,23 @@ void InputRouter::pointer_down(ToolId tool, Point2f position, PointerButton butt
 
 void InputRouter::pointer_move(ToolId tool, Point2f position, bool shift) {
     m_context.shift = shift;
+    if (m_threaded) {
+        m_worker.move(position);
+        return;
+    }
     ITool* instance = m_active != nullptr ? m_active : m_registry.find(tool);
-    if (instance) instance->on_pointer_move(m_context, position);
+    // A freehand tool has nothing to follow between gestures.
+    if (instance && !instance->runs_off_ui_thread()) instance->on_pointer_move(m_context, position);
 }
 
 void InputRouter::pointer_up(Point2f position, PointerButton button) {
     if (!m_active || button != m_press_button) return;
-    m_active->on_pointer_up(m_context, position);
+    if (m_threaded) {
+        m_worker.end(position);
+        m_threaded = false;
+    } else {
+        m_active->on_pointer_up(m_context, position);
+    }
     m_active = nullptr;
 }
 
@@ -38,7 +58,12 @@ void InputRouter::pointer_cancel() {
     // The pointer came back before the gesture could end, so there is no
     // release to look forward to: abandon what it has done instead.
     if (m_active) {
-        (void)m_active->on_cancel(m_context);
+        if (m_threaded) {
+            m_worker.cancel();
+            m_threaded = false;
+        } else {
+            (void)m_active->on_cancel(m_context);
+        }
         m_active = nullptr;
     }
 }
@@ -51,7 +76,12 @@ void InputRouter::key(ToolId tool, std::string_view text) {
 
 bool InputRouter::cancel(ToolId tool) {
     if (m_active) {
-        if (!m_active->on_cancel(m_context)) return false;
+        if (m_threaded) {
+            m_worker.cancel();
+            m_threaded = false;
+        } else if (!m_active->on_cancel(m_context)) {
+            return false;
+        }
         m_active = nullptr;
         return true;
     }
@@ -68,7 +98,13 @@ void InputRouter::double_click(ToolId tool) {
 void InputRouter::deactivate(ToolId tool) {
     // A tool switch ends any gesture that tool still owns; the tool itself does
     // the abandoning, so the router only has to forget it.
-    if (m_active == m_registry.find(tool)) m_active = nullptr;
+    if (m_active == m_registry.find(tool)) {
+        if (m_threaded) {
+            m_worker.cancel();
+            m_threaded = false;
+        }
+        m_active = nullptr;
+    }
     if (ITool* instance = m_registry.find(tool)) instance->on_deactivate(m_context);
 }
 

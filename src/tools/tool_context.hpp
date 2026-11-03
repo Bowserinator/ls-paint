@@ -85,14 +85,6 @@ struct ToolUiState {
     MovePreview move;
 };
 
-// The active layer as a raster target that the selection holds back.
-struct LayerTarget {
-    const SelectionMask& clip;
-    PixelBuffer& pixels;
-
-    [[nodiscard]] raster::Target target() const { return {pixels, &clip}; }
-};
-
 // Everything a tool is allowed to reach: the document it edits, the history it
 // records into, the brush/colors it paints with, and the selection shape the
 // ribbon is currently showing.
@@ -112,22 +104,18 @@ struct ToolContext {
     // Screen pixels per document pixel of the view the pointer works in.
     float zoom = 1.0f;
 
-    // Applies a floating selection: the contents are stamped into the layer and
+    // Applies a floating selection: the contents are stamped into the canvas and
     // the background color they were lifted with becomes real pixels. Anything
     // that makes the selection stop being "live" — deselect, a new marquee,
     // paste, another tool taking over — applies it first, like mspaint does.
     void commit_selection() {
         if (!document.floating()) return;
-        const std::size_t layer_index = document.layers().active_index();
-        SelectionEdit edit = commit_contents(document.active_layer().pixels, document.selection(),
-                                             document.floating(), document.transparent_color());
+        PixelBuffer pixels = document.snapshot();
+        SelectionEdit edit = commit_contents(pixels, document.selection(), document.floating(),
+                                             document.transparent_color());
         if (edit.empty()) return;
-        document.mark_dirty(edit.region);
-        history.push(make_selection_edit(layer_index, std::move(edit)));
-    }
-
-    [[nodiscard]] LayerTarget layer_target() const {
-        return {document.selection(), document.active_layer().pixels};
+        document.write_pixels(pixels, edit.region);
+        history.push(make_selection_edit(std::move(edit)));
     }
 };
 

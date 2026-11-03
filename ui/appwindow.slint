@@ -148,6 +148,10 @@ export component AppWindow inherits Window {
     // What the stroke in progress has painted, drawn over the canvas.
     in property <[StrokePatch]> stroke-patches;
     in property <bool> canvas-ready: false;
+    // The canvas as the card holds it, drawn straight from there. It takes
+    // the place of the tiles when it is on.
+    in property <image> direct-canvas;
+    in property <bool> direct-active: false;
     in property <string> canvas-message: "Preparing canvas...";
     in property <float> device-ratio: 1.0;
 
@@ -862,6 +866,16 @@ export component AppWindow inherits Window {
 
                             // Each tile reaches a little under the next one, so
                             // no gap shows between them at any zoom.
+                            if root.direct-active : Image {
+                                x: root.edge-x(0) - canvas.x;
+                                y: root.edge-y(0) - canvas.y;
+                                width: root.edge-x(DocumentState.canvas-width) - root.edge-x(0);
+                                height: root.edge-y(DocumentState.canvas-height) - root.edge-y(0);
+                                source: root.direct-canvas;
+                                image-rendering: UserState.zoom * root.device-ratio >= 1
+                                    ? ImageRendering.pixelated
+                                    : ImageRendering.smooth;
+                            }
                             for tile in root.canvas-tiles : Image {
                                 property <float> span-x: root.device-x(tile.x + tile.width) - root.device-x(tile.x);
                                 property <float> span-y: root.device-y(tile.y + tile.height) - root.device-y(tile.y);

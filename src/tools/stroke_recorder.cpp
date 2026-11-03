@@ -21,12 +21,9 @@ constexpr std::uint64_t tile_key(int column, int row) noexcept {
 }  // namespace
 
 StrokeRecorder::StrokeRecorder(CanvasDocument& document)
-    : m_document(document),
-      m_layer_index(document.layers().active_index()),
-      m_snapshot(document.active_layer().pixels) {}
+    : m_document(document), m_snapshot(document.snapshot()) {}
 
 void StrokeRecorder::touch(RectI region) {
-    m_document.mark_dirty(region);
     region = region.intersected(m_document.bounds());
     if (region.empty()) return;
     for_each_tile(region, kUndoTileSize, [this](int column, int row) { m_touched.insert(tile_key(column, row)); });
@@ -43,17 +40,8 @@ void StrokeRecorder::for_each_touched(VisitFn visit) const {
     }
 }
 
-void StrokeRecorder::discard() {
-    PixelBuffer& pixels = m_document.layers().at(m_layer_index).pixels;
-    for_each_touched([&](RectI area) {
-        pixels.copy_region_from(m_snapshot, area);
-        m_document.mark_dirty(area);
-    });
-    m_touched.clear();
-}
-
 void StrokeRecorder::commit(HistoryStack& history) {
-    const PixelBuffer& current = m_document.layers().at(m_layer_index).pixels;
+    const PixelBuffer current = m_document.snapshot();
     std::vector<RectI> areas;
     areas.reserve(m_touched.size());
     for_each_touched([&](RectI area) { areas.push_back(area); });
@@ -90,7 +78,7 @@ void StrokeRecorder::commit(HistoryStack& history) {
     // A stroke that never reached a pixel — clipped away by the selection, for
     // instance — must not take up an undo step that changes nothing.
     if (delta.empty()) return;
-    history.push(std::make_unique<PaintStrokeCommand>(m_layer_index, std::move(delta)));
+    history.push(std::make_unique<PaintStrokeCommand>(std::move(delta)));
 }
 
 }  // namespace lsp

@@ -5,12 +5,12 @@
 namespace lsp {
 
 void SelectionEditCommand::undo(CanvasDocument& document) {
-    m_pixels.undo(document.layers().at(m_layer_index).pixels);
+    document.undo_delta(m_pixels);
     apply(document, m_mask_before, m_float_before);
 }
 
 void SelectionEditCommand::redo(CanvasDocument& document) {
-    m_pixels.redo(document.layers().at(m_layer_index).pixels);
+    document.redo_delta(m_pixels);
     apply(document, m_mask_after, m_float_after);
 }
 

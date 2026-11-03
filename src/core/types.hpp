@@ -33,6 +33,13 @@ struct Point2f {
     float y = 0;
 };
 
+struct Point2i {
+    int x = 0;
+    int y = 0;
+
+    friend bool operator==(const Point2i&, const Point2i&) = default;
+};
+
 // Distance between two points.
 [[nodiscard]] inline float distance(Point2f a, Point2f b) {
     return std::hypot(a.x - b.x, a.y - b.y);

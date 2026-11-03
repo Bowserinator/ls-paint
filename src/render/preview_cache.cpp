@@ -83,13 +83,28 @@ PreviewCache::Entry* PreviewCache::ensure(PreviewKey key) {
     return &entry;
 }
 
-void PreviewCache::refresh(PreviewKey key, Entry& entry, RectI region, const PixelBuffer& source) {
+void PreviewCache::refresh(PreviewKey key, Entry& entry, RectI region, const PixelSource& source) {
     const int factor = 1 << key.level;
     const RectI area = samples(key);
     const RectI input = RectI{area.x + region.x * factor, area.y + region.y * factor, region.width * factor,
                               region.height * factor}.intersected(area);
     if (input.empty()) return;
-    const PixelGrid reduced = box_reduced(source, input, factor);
+    // A source that can average the pixels itself hands over only the result.
+    PixelGrid reduced;
+    if (const PixelBuffer ready = factor > 1 ? source.read_reduced(input, factor) : PixelBuffer{};
+        ready.width() == ceil_div(input.width, factor) && ready.height() == ceil_div(input.height, factor) &&
+        ready.width() > 0) {
+        reduced.width = ready.width();
+        reduced.height = ready.height();
+        reduced.pixels.reserve(static_cast<std::size_t>(ready.width()) * static_cast<std::size_t>(ready.height()));
+        for (int y = 0; y < ready.height(); ++y)
+            reduced.pixels.insert(reduced.pixels.end(), ready.row(y).begin(), ready.row(y).end());
+    } else {
+        // Only the pixels this part of the tile is made from are read.
+        const PixelBuffer window = source.read(input);
+        if (window.width() != input.width || window.height() != input.height) return;
+        reduced = box_reduced(window, window.bounds(), factor);
+    }
     PixelGrid& grid = entry.tile->pixels;
     for (int row = 0; row < reduced.height; ++row) {
         const auto from = reduced.pixels.begin() + static_cast<std::ptrdiff_t>(grid_index(0, row, reduced.width));
@@ -100,7 +115,7 @@ void PreviewCache::refresh(PreviewKey key, Entry& entry, RectI region, const Pix
     ++m_changes;
 }
 
-bool PreviewCache::advance(PreviewKey key, Entry& entry, const PixelBuffer& source) {
+bool PreviewCache::advance(PreviewKey key, Entry& entry, const PixelSource& source) {
     const RectI size = extent(key);
     try {
         if (!entry.tile) {
@@ -134,11 +149,11 @@ bool PreviewCache::advance(PreviewKey key, Entry& entry, const PixelBuffer& sour
     }
 }
 
-void PreviewCache::invalidate(const PixelBuffer& source, RectI dirty) {
+void PreviewCache::invalidate(const PixelSource& source, RectI dirty) {
     invalidate(source, std::span<const RectI>(&dirty, 1));
 }
 
-void PreviewCache::invalidate(const PixelBuffer& source, std::span<const RectI> dirty) {
+void PreviewCache::invalidate(const PixelSource& source, std::span<const RectI> dirty) {
     if (dirty.empty() || source.bounds() != m_bounds) return;
     std::size_t budget = kPreviewPatchBytes / sizeof(Rgba8);
     const auto patch = [&](PreviewKey key, Entry& entry) {
@@ -204,7 +219,7 @@ void PreviewCache::demand(RectI view, double scale) {
             if (Entry* entry = ensure(key)) entry->used = ++m_clock;
 }
 
-bool PreviewCache::build(const PixelBuffer& source, std::chrono::steady_clock::duration budget) {
+bool PreviewCache::build(const PixelSource& source, std::chrono::steady_clock::duration budget) {
     if (source.bounds() != m_bounds) return false;
     const auto started = std::chrono::steady_clock::now();
     for (const PreviewKey key : m_wanted) {

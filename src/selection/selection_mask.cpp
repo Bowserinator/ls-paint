@@ -1,6 +1,7 @@
 #include "selection/selection_mask.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 
 #include "utils/math.hpp"
@@ -15,7 +16,13 @@ bool operator==(const SelectionMask& a, const SelectionMask& b) {
     return *a.m_mask == *b.m_mask;
 }
 
+std::uint64_t SelectionMask::next_revision() noexcept {
+    static std::atomic<std::uint64_t> last{0};
+    return last.fetch_add(1) + 1;
+}
+
 std::vector<std::uint8_t>& SelectionMask::writable() {
+    m_revision = next_revision();
     if (!m_mask) {
         reset_cells();
     } else if (m_mask.use_count() > 1) {
@@ -25,6 +32,7 @@ std::vector<std::uint8_t>& SelectionMask::writable() {
 }
 
 void SelectionMask::reset_cells() {
+    m_revision = next_revision();
     m_mask = std::make_shared<std::vector<std::uint8_t>>(static_cast<std::size_t>(m_width) * m_height, 0);
 }
 

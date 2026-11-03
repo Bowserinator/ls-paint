@@ -1,7 +1,10 @@
 #pragma once
 
+#include <functional>
+#include <mutex>
 #include <string_view>
 
+#include "app/stroke_worker.hpp"
 #include "tools/tool.hpp"
 #include "tools/tool_registry.hpp"
 
@@ -9,7 +12,8 @@ namespace lsp {
 
 class InputRouter {
 public:
-    InputRouter(const ToolRegistry& registry, ToolContext& context) : m_registry(registry), m_context(context) {}
+    InputRouter(const ToolRegistry& registry, ToolContext& context, std::recursive_mutex& document_mutex)
+        : m_registry(registry), m_context(context), m_worker(context, document_mutex) {}
 
     void pointer_down(ToolId tool, Point2f position, PointerButton button);
     // The hover position still reaches the tool between clicks: a shape preview
@@ -27,14 +31,23 @@ public:
     void double_click(ToolId tool);
     void deactivate(ToolId tool);
 
+    // Called on another thread whenever a freehand gesture has painted more.
+    void set_progress_listener(std::function<void()> listener) {
+        m_worker.set_progress_listener(std::move(listener));
+    }
+
     // True while a gesture is in flight. Shortcuts must not fire mid-stroke:
-    // undoing the stroke that is still being recorded corrupts it.
+    // undoing the stroke that is still being recorded corrupts it. A freehand
+    // gesture is only over for the document once its release has returned.
     [[nodiscard]] bool active() const noexcept { return m_active != nullptr; }
 
 private:
     const ToolRegistry& m_registry;
     ToolContext& m_context;
     ITool* m_active = nullptr;
+    // Whether the gesture in flight is being applied by the worker.
+    bool m_threaded = false;
+    StrokeWorker m_worker;
     // The button that started the gesture. Only its release ends it, so a
     // stray click of the other button cannot cut a stroke short.
     PointerButton m_press_button = PointerButton::Primary;

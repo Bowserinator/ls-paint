@@ -5,13 +5,11 @@
 namespace lsp {
 
 void PaintStrokeCommand::undo(CanvasDocument& document) {
-    m_delta.undo(document.layers().at(m_layer_index).pixels);
-    document.mark_dirty(m_delta.bounds());
+    document.undo_delta(m_delta);
 }
 
 void PaintStrokeCommand::redo(CanvasDocument& document) {
-    m_delta.redo(document.layers().at(m_layer_index).pixels);
-    document.mark_dirty(m_delta.bounds());
+    document.redo_delta(m_delta);
 }
 
 }  // namespace lsp

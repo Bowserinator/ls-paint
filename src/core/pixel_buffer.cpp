@@ -73,6 +73,7 @@ std::vector<Rgba8> PixelBuffer::contiguous_copy(RectI region) const {
 
 PixelBuffer PixelBuffer::copy_region(RectI region) const {
     region = region.intersected(bounds());
+    if (region == bounds()) return *this;
     PixelBuffer result(region.width, region.height);
     for (int y = 0; y < region.height; ++y) {
         const auto source = row(region.y + y).subspan(static_cast<std::size_t>(region.x),

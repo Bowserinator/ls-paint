@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -29,11 +30,14 @@ struct IoResult {
 
 class AppController {
 public:
-    AppController();
+    explicit AppController(CanvasBackendKind backend = CanvasBackendKind::Cpu);
 
     [[nodiscard]] CanvasDocument& document() noexcept { return m_document; }
     [[nodiscard]] HistoryStack& history() noexcept { return m_history; }
     [[nodiscard]] InputRouter& input() noexcept { return m_router; }
+    // Held by anything that reads or edits the document while a freehand
+    // gesture may be running. Recursive, so a locked path can call another.
+    [[nodiscard]] std::recursive_mutex& document_mutex() noexcept { return m_document_mutex; }
     [[nodiscard]] Brush& brush() noexcept { return m_brush; }
     [[nodiscard]] ColorPair& colors() noexcept { return m_colors; }
     [[nodiscard]] ShapeOptions& shape_options() noexcept { return m_shape_options; }
@@ -107,14 +111,14 @@ public:
 private:
     void commit_selection_contents();
     void install_floating(FloatingContents contents);
-    void push_geometry_edit(std::vector<PixelBuffer> before, SelectionMask selection_before);
+    void push_geometry_edit(PixelBuffer before, SelectionMask selection_before);
     void push_selection_edit(SelectionEdit edit);
     // Applies `change` to the whole document as one undo step, after the
     // floating selection has been put down.
     template <typename ChangeFn>
     void edit_geometry(ChangeFn change) {
         commit_selection_contents();
-        std::vector<PixelBuffer> before = m_document.snapshot();
+        PixelBuffer before = m_document.snapshot();
         SelectionMask selection_before = m_document.selection();
         change();
         push_geometry_edit(std::move(before), std::move(selection_before));
@@ -136,6 +140,7 @@ private:
     ToolUiState m_tool_ui;
     ToolContext m_context;
     ToolRegistry m_registry;
+    std::recursive_mutex m_document_mutex;
     InputRouter m_router;
     std::filesystem::path m_current_path;
 };

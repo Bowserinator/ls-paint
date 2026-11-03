@@ -99,11 +99,11 @@ void SlintBridge::attach(std::function<void()> wake, std::function<void()> prese
     m_state->present = std::move(present);
 }
 
-void SlintBridge::upload(const PixelBuffer& source, RectI region, std::uint64_t generation) {
+void SlintBridge::upload(const PixelSource& source, RectI region, std::uint64_t generation) {
     upload(source, std::span<const RectI>(&region, 1), generation);
 }
 
-void SlintBridge::upload(const PixelBuffer& source, std::span<const RectI> regions, std::uint64_t generation) {
+void SlintBridge::upload(const PixelSource& source, std::span<const RectI> regions, std::uint64_t generation) {
     const ScopedPhase timing(Phase::Upload);
     auto& state = *m_state;
     if (state.cache.generation() != generation || state.cache.bounds() != source.bounds()) {
@@ -128,13 +128,15 @@ bool SlintBridge::set_zoom(float zoom, float dpr) {
     return true;
 }
 
-void SlintBridge::set_view(const PixelBuffer& source, RectI view) {
+void SlintBridge::mark_moving() { m_state->moved = std::chrono::steady_clock::now(); }
+
+void SlintBridge::set_view(const PixelSource& source, RectI view) {
     if (view != m_state->area) m_state->moved = std::chrono::steady_clock::now();
     m_state->area = view;
     poll(source);
 }
 
-void SlintBridge::poll(const PixelBuffer& source) {
+void SlintBridge::poll(const PixelSource& source) {
     const ScopedPhase timing(Phase::Poll);
     auto& state = *m_state;
     if (!state.alive || state.cache.bounds().empty() || state.cache.bounds() != source.bounds()) return;

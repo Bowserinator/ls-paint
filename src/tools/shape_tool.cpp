@@ -343,17 +343,21 @@ RectI shape_bounds(ShapeId kind, Point2f a, Point2f b, std::span<const Point2f> 
     return raster::bounds_points(turned_outline(kind, a, b, polygon, rotation), thickness);
 }
 
-// Paints the finished shape into the active layer as one history entry.
+// Paints the finished shape into the canvas as one history entry.
 void commit_shape(ToolContext& context, ShapeId kind, Point2f a, Point2f b,
                   std::span<const Point2f> polygon, const ShapePaint& paint, float rotation = 0.0f) {
     const RectI region = shape_bounds(kind, a, b, polygon, clamped_thickness(paint.options), rotation)
                              .intersected(context.document.bounds());
     if (region.empty()) return;
 
-    const LayerTarget layer = context.layer_target();
     StrokeRecorder recorder(context.document);
-    rasterize_shape(layer.target(), kind, a, b, polygon, paint.options, paint.outline, paint.fill,
-                    rotation);
+    PixelBuffer pixels = context.document.snapshot();
+    rasterize_shape(raster::Target{pixels, &context.document.selection()}, kind, a, b, polygon,
+                    paint.options, paint.outline, paint.fill, rotation);
+    // Textured edges reach a little past the geometry.
+    const int reach = 2 * clamped_thickness(paint.options) + 2;
+    context.document.write_pixels(pixels, {region.x - reach, region.y - reach, region.width + 2 * reach,
+                                           region.height + 2 * reach});
     recorder.touch(region);
     recorder.commit(context.history);
 }
@@ -688,8 +692,7 @@ void publish_preview(ToolContext& context, RectI area, int thickness, Paint pain
     if (preview.region.empty()) return;
 
     PixelBuffer sheet(context.document.width(), context.document.height(), kTransparent);
-    const LayerTarget layer = context.layer_target();
-    paint(raster::Target{sheet, &layer.clip});
+    paint(raster::Target{sheet, &context.document.selection()});
     preview.pixels = sheet.copy_region(preview.region);
 }
 

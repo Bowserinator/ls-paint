@@ -46,11 +46,13 @@ public:
     void shutdown();
     // `wake` is called when more work is waiting, `present` when the tiles changed.
     void attach(std::function<void()> wake, std::function<void()> present);
-    void upload(const PixelBuffer& source, RectI region, std::uint64_t generation);
-    void upload(const PixelBuffer& source, std::span<const RectI> regions, std::uint64_t generation);
+    void upload(const PixelSource& source, RectI region, std::uint64_t generation);
+    void upload(const PixelSource& source, std::span<const RectI> regions, std::uint64_t generation);
     bool set_zoom(float zoom, float dpr);
-    void set_view(const PixelBuffer& source, RectI view);
-    void poll(const PixelBuffer& source);
+    void set_view(const PixelSource& source, RectI view);
+    // Treats the picture as changing right now, which keeps tile work short.
+    void mark_moving();
+    void poll(const PixelSource& source);
     // Whether every tile the view needs has been generated.
     [[nodiscard]] bool idle() const;
     [[nodiscard]] float zoom() const;

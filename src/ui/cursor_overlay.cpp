@@ -45,7 +45,9 @@ constexpr int kMaxReach = 1024;
 // Paints marks into the overlay, keeping the colour the paper gives each pixel.
 struct Marks {
     PixelBuffer& pixels;
+    // The part of the paper the marks can lie over, and where it sits.
     const PixelBuffer& paper;
+    Point2i paper_origin;
     const CursorShape& shape;
     Rgba8 around;
     int reach;
@@ -114,7 +116,9 @@ struct Marks {
         const float offset_y = static_cast<float>(y - reach) + 0.5F;
         const int paper_x = floor_to_int(shape.pointer.x + offset_x / shape.zoom);
         const int paper_y = floor_to_int(shape.pointer.y + offset_y / shape.zoom);
-        const Rgba8 under = paper.contains(paper_x, paper_y) ? paper.at(paper_x, paper_y) : around;
+        const int local_x = paper_x - paper_origin.x;
+        const int local_y = paper_y - paper_origin.y;
+        const Rgba8 under = paper.contains(local_x, local_y) ? paper.at(local_x, local_y) : around;
         Rgba8 mark = inverted(under);
         mark.a = kMarkAlpha;
         return mark;
@@ -123,7 +127,7 @@ struct Marks {
 
 }  // namespace
 
-CursorOverlay render_cursor_overlay(const PixelBuffer& paper, const CursorShape& shape, Rgba8 around) {
+CursorOverlay render_cursor_overlay(const PixelSource& source, const CursorShape& shape, Rgba8 around) {
     CursorOverlay overlay;
     if (shape.zoom <= 0.0F) return overlay;
 
@@ -139,7 +143,13 @@ CursorOverlay render_cursor_overlay(const PixelBuffer& paper, const CursorShape&
 
     overlay.reach = static_cast<int>(std::ceil(reach));
     overlay.pixels = PixelBuffer(overlay.reach * 2, overlay.reach * 2);
-    Marks marks{overlay.pixels, paper, shape, around, overlay.reach};
+    // The marks only look at the paper within their reach of the pointer.
+    const float span = static_cast<float>(overlay.reach) / shape.zoom + 2.0F;
+    const RectI under{floor_to_int(shape.pointer.x - span), floor_to_int(shape.pointer.y - span),
+                      ceil_to_int(2.0F * span) + 1, ceil_to_int(2.0F * span) + 1};
+    const RectI covered = under.intersected(source.bounds());
+    const PixelBuffer paper = source.read(covered);
+    Marks marks{overlay.pixels, paper, {covered.x, covered.y}, shape, around, overlay.reach};
 
     if (tip) {
         const Point2f centre{shape.tip.offset_x, shape.tip.offset_y};

@@ -10,20 +10,12 @@ namespace {
 
 std::atomic<std::uint64_t> next_generation{1};
 
-// One buffer per layer, each made from the layer's own pixels.
-template <typename MakeFn>
-std::vector<PixelBuffer> map_layers(const LayerStack& layers, MakeFn make) {
-    std::vector<PixelBuffer> result;
-    result.reserve(layers.layers().size());
-    for (const Layer& layer : layers.layers()) result.push_back(make(layer.pixels));
-    return result;
-}
-
 }  // namespace
 
-CanvasDocument::CanvasDocument(int width, int height)
-    : m_selection(width, height), m_generation(next_generation.fetch_add(1)) {
-    m_layers.add({"Background", PixelBuffer(width, height, kWhite)});
+CanvasDocument::CanvasDocument(int width, int height, CanvasBackendKind kind)
+    : m_backend(create_canvas_backend(kind, width, height, kWhite)),
+      m_selection(width, height),
+      m_generation(next_generation.fetch_add(1)) {
     mark_dirty(bounds());
 }
 
@@ -37,30 +29,83 @@ void CanvasDocument::set_transparent_color(std::optional<Rgba8> color) {
     if (m_floating) mark_dirty(bounds());
 }
 
-const PixelBuffer& CanvasDocument::flattened() const noexcept {
+PixelBuffer CanvasDocument::snapshot() const {
+    return m_backend->read_region(bounds());
+}
+
+PixelBuffer CanvasDocument::flattened() const {
     // A block that has not been flushed yet is not in the picture either.
-    return m_floating && m_with_floating.width() > 0 ? m_with_floating : base();
+    return m_floating && m_with_floating.width() > 0 ? m_with_floating : snapshot();
+}
+
+void CanvasDocument::replace_backend(std::unique_ptr<ICanvasBackend> backend) {
+    if (!backend || backend->width() != width() || backend->height() != height()) return;
+    const PixelBuffer pixels = snapshot();
+    backend->write_region(pixels.bounds(), pixels);
+    m_backend = std::move(backend);
+    // What is shown, and anything floating over it, is laid out again.
+    rebuild_flattened();
+}
+
+PixelBuffer CanvasDocument::display_region(RectI region) const {
+    region = region.intersected(bounds());
+    if (m_floating && m_with_floating.width() > 0) return m_with_floating.copy_region(region);
+    return m_backend->read_region(region);
+}
+
+PixelBuffer CanvasDocument::display_reduced(RectI region, int factor) const {
+    if (m_floating && m_with_floating.width() > 0) return {};
+    return m_backend->read_reduced(region.intersected(bounds()), factor);
+}
+
+void CanvasDocument::write_pixels(const PixelBuffer& pixels, RectI region) {
+    region = region.intersected(bounds());
+    if (region.empty()) return;
+    m_backend->write_region(region, pixels.copy_region(region));
+}
+
+void CanvasDocument::undo_delta(const PixelDelta& delta) {
+    if (delta.empty()) return;
+    if (!delta.has_bands()) {
+        delta.for_each_tile(true, [&](RectI area, const PixelBuffer& pixels) { m_backend->write_region(area, pixels); });
+        return;
+    }
+    PixelBuffer pixels = snapshot();
+    delta.undo(pixels);
+    write_pixels(pixels, delta.bounds());
+}
+
+void CanvasDocument::redo_delta(const PixelDelta& delta) {
+    if (delta.empty()) return;
+    if (!delta.has_bands()) {
+        delta.for_each_tile(false, [&](RectI area, const PixelBuffer& pixels) { m_backend->write_region(area, pixels); });
+        return;
+    }
+    PixelBuffer pixels = snapshot();
+    delta.redo(pixels);
+    write_pixels(pixels, delta.bounds());
 }
 
 std::optional<RectI> CanvasDocument::flush() {
+    m_backend->present();
+    if (const std::optional<RectI> written = m_backend->take_dirty_region()) mark_dirty(*written);
     if (m_dirty.empty()) return std::nullopt;
     const RectI region = m_dirty;
     m_dirty = {};
     if (!m_floating) {
+        m_backend->set_floating(nullptr, std::nullopt);
         m_with_floating = {};
         return region;
     }
-    // Starting from the layer's own bands, only the bands the block reaches are
-    // ever copied. Whatever the block covered before is put back from the layer
-    // first, so a block that moved leaves nothing behind.
-    if (m_with_floating.width() == 0) m_with_floating = base();
-    m_with_floating.copy_region_from(base(), region);
-    draw_floating(m_with_floating, *m_floating, region, m_transparent_color);
+    // Only the part that changed is read again from the backend, which lays the
+    // block over the canvas.
+    m_backend->set_floating(&*m_floating, m_transparent_color);
+    if (m_with_floating.width() == 0) {
+        m_with_floating = m_backend->read_display(bounds());
+    } else {
+        m_with_floating.blit(region.x, region.y, m_backend->read_display(region));
+    }
     return region;
-}
-
-std::vector<PixelBuffer> CanvasDocument::snapshot() const {
-    return map_layers(m_layers, [](const PixelBuffer& pixels) { return pixels; });
 }
 
 void CanvasDocument::rebuild_flattened() {
@@ -70,12 +115,15 @@ void CanvasDocument::rebuild_flattened() {
     mark_dirty(bounds());
 }
 
-void CanvasDocument::restore(std::vector<PixelBuffer> pixels) {
-    // A snapshot holds one buffer per layer; anything else would leave part of
-    // the stack at the old size.
-    const std::size_t count = std::min(pixels.size(), m_layers.layers().size());
-    if (count == 0) return;
-    for (std::size_t i = 0; i < count; ++i) m_layers.at(i).pixels = std::move(pixels[i]);
+void CanvasDocument::replace_pixels(const PixelBuffer& pixels) {
+    if (pixels.width() != width() || pixels.height() != height())
+        m_backend->resize(pixels.width(), pixels.height(), kTransparent);
+    m_backend->write_region(pixels.bounds(), pixels);
+}
+
+void CanvasDocument::restore(PixelBuffer pixels) {
+    if (pixels.width() <= 0 || pixels.height() <= 0) return;
+    replace_pixels(pixels);
     rebuild_flattened();
     // Restoring pixels says nothing about the selection: geometry commands
     // hand the mask back themselves, anything else starts deselected.
@@ -83,62 +131,51 @@ void CanvasDocument::restore(std::vector<PixelBuffer> pixels) {
     m_floating.reset();
 }
 
-void CanvasDocument::swap_pixels(std::vector<PixelBuffer>& pixels) {
-    // One buffer per layer, as in restore(). The selection and the floating
-    // block are the caller's business.
-    const std::size_t count = std::min(pixels.size(), m_layers.layers().size());
-    if (count == 0) return;
-    for (std::size_t i = 0; i < count; ++i) std::swap(m_layers.at(i).pixels, pixels[i]);
+void CanvasDocument::swap_pixels(PixelBuffer& pixels) {
+    if (pixels.width() <= 0 || pixels.height() <= 0) return;
+    PixelBuffer current = snapshot();
+    replace_pixels(pixels);
+    pixels = std::move(current);
     rebuild_flattened();
 }
 
 void CanvasDocument::resize(int width, int height, Rgba8 fill) {
-    std::vector<PixelBuffer> resized;
-    for (const Layer& layer : m_layers.layers()) {
-        PixelBuffer pixels(width, height, resized.empty() ? fill : kTransparent);
-        pixels.blit(0, 0, layer.pixels);
-        resized.push_back(std::move(pixels));
-    }
-    restore(std::move(resized));
+    m_backend->resize(width, height, fill);
+    rebuild_flattened();
+    m_selection = SelectionMask(width, height);
+    m_floating.reset();
 }
 
 void CanvasDocument::crop_to(RectI region) {
     region = region.intersected(bounds());
     if (region.empty()) return;
-    restore(map_layers(m_layers, [region](const PixelBuffer& pixels) { return pixels.copy_region(region); }));
+    restore(snapshot().copy_region(region));
 }
 
 void CanvasDocument::scale(int width, int height) {
-    restore(map_layers(m_layers, [width, height](const PixelBuffer& pixels) { return pixels.scaled(width, height); }));
+    restore(snapshot().scaled(width, height));
 }
 
 void CanvasDocument::skew(float horizontal_degrees, float vertical_degrees, Rgba8 fill) {
-    std::vector<PixelBuffer> skewed;
-    for (const Layer& layer : m_layers.layers()) {
-        const Rgba8 uncovered = skewed.empty() ? fill : kTransparent;
-        skewed.push_back(layer.pixels.skewed_horizontal(horizontal_degrees, uncovered)
-                             .skewed_vertical(vertical_degrees, uncovered));
-    }
-    restore(std::move(skewed));
+    restore(snapshot().skewed_horizontal(horizontal_degrees, fill).skewed_vertical(vertical_degrees, fill));
 }
 
 void CanvasDocument::rotate(Rotation rotation) {
-    restore(map_layers(m_layers, [rotation](const PixelBuffer& pixels) {
-        switch (rotation) {
-            case Rotation::Ccw90: return pixels.rotated_90_ccw();
-            case Rotation::R180: return pixels.rotated_180();
-            case Rotation::Cw90: break;
-        }
-        return pixels.rotated_90_cw();
-    }));
+    const PixelBuffer pixels = snapshot();
+    switch (rotation) {
+        case Rotation::Ccw90: restore(pixels.rotated_90_ccw()); return;
+        case Rotation::R180: restore(pixels.rotated_180()); return;
+        case Rotation::Cw90: break;
+    }
+    restore(pixels.rotated_90_cw());
 }
 
 void CanvasDocument::flip_horizontal() {
-    restore(map_layers(m_layers, [](const PixelBuffer& pixels) { return pixels.flipped_horizontal(); }));
+    restore(snapshot().flipped_horizontal());
 }
 
 void CanvasDocument::flip_vertical() {
-    restore(map_layers(m_layers, [](const PixelBuffer& pixels) { return pixels.flipped_vertical(); }));
+    restore(snapshot().flipped_vertical());
 }
 
 }  // namespace lsp

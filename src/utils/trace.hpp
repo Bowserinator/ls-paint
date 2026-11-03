@@ -8,7 +8,7 @@ namespace lsp::trace {
 
 // Set LSP_TRACE=1 to print, once a second, how often the interface was
 // refreshed and how many images were built for the renderer to upload.
-enum Counter { Refresh, Hover, OverlayImage, TileImage, TileRow, ImageFrom, CounterCount };
+enum Counter { Refresh, Hover, OverlayImage, TileImage, TileRow, ImageFrom, Recovered, CounterCount };
 
 inline unsigned counts[CounterCount] = {};
 inline unsigned totals[CounterCount] = {};

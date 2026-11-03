@@ -33,7 +33,12 @@ public:
     void clear() {
         m_mask.reset();
         m_bounds = {};
+        m_revision = next_revision();
     }
+
+    // Names the cells the mask holds: two masks with the same revision hold the
+    // same cells, and any change gives the mask a revision it has not had.
+    [[nodiscard]] std::uint64_t revision() const noexcept { return m_revision; }
 
     // Bytes the mask holds.
     [[nodiscard]] std::size_t memory_bytes() const noexcept { return m_mask ? m_mask->size() : 0; }
@@ -55,6 +60,8 @@ public:
     [[nodiscard]] std::vector<std::uint8_t> extract_region(RectI region) const;
 
 private:
+    [[nodiscard]] static std::uint64_t next_revision() noexcept;
+
     // The cells to write to: allocated when missing and unshared from any copy.
     [[nodiscard]] std::vector<std::uint8_t>& writable();
     // Replaces the cells with a fresh, all-clear set.
@@ -68,6 +75,7 @@ private:
     // Shared between copies until one of them is written to.
     std::shared_ptr<std::vector<std::uint8_t>> m_mask;
     RectI m_bounds;
+    std::uint64_t m_revision = 0;
 };
 
 }  // namespace lsp

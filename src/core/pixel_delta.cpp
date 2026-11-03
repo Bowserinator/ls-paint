@@ -69,6 +69,20 @@ PixelDelta PixelDelta::between(const PixelBuffer& before, const PixelBuffer& aft
     return delta;
 }
 
+PixelDelta PixelDelta::from_tiles(std::span<const RectI> areas, std::vector<PixelBuffer> before,
+                                  std::vector<PixelBuffer> after) {
+    PixelDelta delta;
+    for (std::size_t i = 0; i < areas.size() && i < before.size() && i < after.size(); ++i) {
+        if (before[i].width() != areas[i].width || before[i].height() != areas[i].height || before[i] == after[i])
+            continue;
+        Tile tile{areas[i], std::move(before[i]), std::move(after[i])};
+        delta.m_bytes += tile.before.storage_bytes() + tile.after.storage_bytes();
+        delta.m_bounds = delta.m_bounds.united(areas[i]);
+        delta.m_tiles.push_back(std::move(tile));
+    }
+    return delta;
+}
+
 std::size_t PixelDelta::band_bytes() const {
     // A band both versions hold, or one that many bands of a fresh canvas hold,
     // is storage once.

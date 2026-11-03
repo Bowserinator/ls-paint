@@ -13,18 +13,18 @@
 
 namespace lsp {
 
-AppController::AppController()
-    : m_document(kDefaultCanvasWidth, kDefaultCanvasHeight),
+AppController::AppController(CanvasBackendKind backend)
+    : m_document(kDefaultCanvasWidth, kDefaultCanvasHeight, backend),
       m_history(m_document),
       m_context{m_document, m_history, m_brush, m_colors, m_selection_shape, m_shape_options,
                 m_text_options, m_tool_ui},
-      m_router(m_registry, m_context) {}
+      m_router(m_registry, m_context, m_document_mutex) {}
 
 void AppController::commit_text(Point2f origin, std::string_view text, Rgba8 color, std::optional<RectI> box,
                                 std::span<const TextStyle> styles) {
     if (text.empty()) return;
-    const LayerTarget layer = m_context.layer_target();
-    raster::Target target = layer.target();
+    PixelBuffer pixels = m_document.snapshot();
+    raster::Target target{pixels, &m_document.selection()};
     SelectionMask cut;
     if (box) {
         // A box wholly off the paper holds nothing, and an empty mask would
@@ -32,13 +32,13 @@ void AppController::commit_text(Point2f origin, std::string_view text, Rgba8 col
         if (box->intersected(m_document.bounds()).empty()) return;
         cut = SelectionMask(m_document.width(), m_document.height());
         cut.fill_rect(*box);
-        cut.intersect(layer.clip);
+        cut.intersect(m_document.selection());
         target.clip = &cut;
     }
     StrokeRecorder recorder(m_document);
     const RectI touched = draw_text(target, origin, text, m_text_options, color, styles);
     if (touched.empty()) return;
-    recorder.touch(touched);
+    m_document.write_pixels(pixels, touched);
     recorder.commit(m_history);
 }
 
@@ -85,10 +85,10 @@ void AppController::resize_and_skew(int width, int height, float horizontal_degr
             edit.float_after = std::move(step.float_after);
         };
         if (width != bounds.width || height != bounds.height)
-            absorb(scale_contents(m_document.active_layer().pixels, m_document.selection(),
+            absorb(scale_contents(m_document.snapshot(), m_document.selection(),
                                   m_document.floating(), width, height, vacated));
         if (skewed)
-            absorb(skew_contents(m_document.active_layer().pixels, m_document.selection(),
+            absorb(skew_contents(m_document.snapshot(), m_document.selection(),
                                  m_document.floating(), horizontal_degrees, vertical_degrees, vacated));
         push_selection_edit(std::move(edit));
         return;
@@ -104,7 +104,7 @@ void AppController::resize_and_skew(int width, int height, float horizontal_degr
 
 // Whole-image geometry always ends deselected: the mask belongs to the old
 // geometry, so only undo has anything to put back.
-void AppController::push_geometry_edit(std::vector<PixelBuffer> before, SelectionMask selection_before) {
+void AppController::push_geometry_edit(PixelBuffer before, SelectionMask selection_before) {
     m_history.push(std::make_unique<CanvasResizeCommand>(std::move(before), std::move(selection_before),
                                                          std::nullopt));
 }
@@ -151,6 +151,7 @@ void AppController::set_transparent_selection(bool on) {
 }
 
 void AppController::refresh_transparent_color() {
+    const std::lock_guard lock(m_document_mutex);
     m_document.set_transparent_color(
         m_transparent_selection ? std::optional<Rgba8>(m_colors.ink(PointerButton::Secondary))
                                 : std::nullopt);
@@ -164,15 +165,14 @@ void AppController::push_selection_edit(SelectionEdit edit) {
         m_document.mark_dirty(m_document.bounds());
     else
         m_document.mark_dirty(edit.region);
-    m_history.push(
-        make_selection_edit(m_document.layers().active_index(), std::move(edit)));
+    m_history.push(make_selection_edit(std::move(edit)));
 }
 
 void AppController::copy_selection() {
     if (m_document.floating()) {
         m_clipboard = capture_floating(*m_document.floating(), m_document.bounds());
     } else {
-        m_clipboard = capture_clipboard(m_document.active_layer().pixels, m_document.selection());
+        m_clipboard = capture_clipboard(m_document.snapshot(), m_document.selection());
     }
     // The same pixels also go to the system clipboard, so they can be pasted
     // into another application. The selection clipboard already holds them.
@@ -185,9 +185,11 @@ void AppController::cut_selection() {
 }
 
 void AppController::delete_selection_contents() {
-    push_selection_edit(erase_contents(m_document.active_layer().pixels, m_document.selection(),
-                                       m_document.floating(),
-                                       m_colors.ink(PointerButton::Secondary)));
+    PixelBuffer pixels = m_document.snapshot();
+    SelectionEdit edit = erase_contents(pixels, m_document.selection(), m_document.floating(),
+                                        m_colors.ink(PointerButton::Secondary));
+    m_document.write_pixels(pixels, edit.region);
+    push_selection_edit(std::move(edit));
 }
 
 void AppController::invert_colors() {
@@ -195,14 +197,13 @@ void AppController::invert_colors() {
     const RectI region = copy_source_rect();
     if (region.empty()) return;
 
-    const std::size_t layer_index = m_document.layers().active_index();
-    PixelBuffer& pixels = m_document.active_layer().pixels;
-    const PixelBuffer before = pixels;
+    const PixelBuffer before = m_document.snapshot();
+    PixelBuffer pixels = before;
     lsp::invert_colors(pixels, m_document.selection(), region);
-    m_document.mark_dirty(region);
+    m_document.write_pixels(pixels, region);
     PixelDelta delta = PixelDelta::between(before, pixels, region);
     if (delta.empty()) return;
-    m_history.push(std::make_unique<PaintStrokeCommand>(layer_index, std::move(delta)));
+    m_history.push(std::make_unique<PaintStrokeCommand>(std::move(delta)));
 }
 
 void AppController::paste_clipboard() {
@@ -231,13 +232,13 @@ void AppController::paste_clipboard() {
 }
 
 void AppController::transform_selection_contents(ContentTransform transform) {
-    push_selection_edit(transform_contents(m_document.active_layer().pixels, m_document.selection(),
+    push_selection_edit(transform_contents(m_document.snapshot(), m_document.selection(),
                                            m_document.floating(), transform,
                                            m_colors.ink(PointerButton::Secondary)));
 }
 
 IoResult AppController::new_document() {
-    m_document.restore({PixelBuffer(kDefaultCanvasWidth, kDefaultCanvasHeight, kWhite)});
+    m_document.restore(PixelBuffer(kDefaultCanvasWidth, kDefaultCanvasHeight, kWhite));
     m_history.clear();
     m_current_path.clear();
     return IoResult::success();
@@ -249,7 +250,7 @@ IoResult AppController::open_document(const std::filesystem::path& path) {
     if (loaded.pixels.width() > kMaxCanvasDimension || loaded.pixels.height() > kMaxCanvasDimension)
         return IoResult::failure("Image is larger than the canvas limit: " + utf8_from_path(path));
 
-    m_document.restore({flatten_to_opaque(loaded.pixels, m_colors.ink(PointerButton::Secondary))});
+    m_document.restore(flatten_to_opaque(loaded.pixels, m_colors.ink(PointerButton::Secondary)));
     m_history.clear();
     m_current_path = path;
     return IoResult::success();
@@ -295,7 +296,7 @@ IoResult AppController::copy_to_clipboard() {
     if (region.empty()) return IoResult::failure("There is nothing to copy");
     // Other programs only see the picture, so the background color is made
     // transparent in it.
-    m_system_copy = m_document.flattened().copy_region(region);
+    m_system_copy = m_document.display_region(region);
     if (m_transparent_selection)
         m_system_copy = with_color_cleared(m_system_copy, m_colors.ink(PointerButton::Secondary));
     if (!Clipboard::set_image(m_system_copy, m_system_copy.bounds()))

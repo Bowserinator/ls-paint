@@ -12,14 +12,17 @@
 #include "about-window.h"
 #include "app/app_controller.hpp"
 #include "appwindow.h"
+#include "core/pixel_source.hpp"
 #include "confirm-dialog.h"
 #include "edit-colors-window.h"
 #include "message-dialog.h"
 #include "resize-dialog.h"
 #include "store/store.hpp"
 #include "private/slint_timer.h"
+#include "render/direct_canvas.hpp"
 #include "render/slint_bridge.hpp"
 #include "ui/debug_stats.hpp"
+#include "ui/pointer_history.hpp"
 #include "utils/trace.hpp"
 
 namespace lsp {
@@ -104,13 +107,20 @@ private:
     void start_debug();
     void publish_debug();
     void update_canvas();
+    // More tile work is waiting.
+    void wake_canvas();
     void publish_canvas();
     // Whether a stroke is being painted right now.
     [[nodiscard]] bool live_stroke();
     // Shows what a stroke just painted in `region` without touching the canvas.
-    void show_stroke_edit(const PixelBuffer& paper, RectI region);
-    // Moves everything shown for the stroke into the canvas.
-    void settle_stroke();
+    void show_stroke_edit(const PixelSource& paper, RectI region);
+    // Moves everything the stroke painted into the canvas tiles.
+    void flush_stroke();
+    // Settles the stroke's edits. The pictures shown for them stay until the
+    // tiles have caught up, or are dropped at once when `force` is set.
+    void settle_stroke(bool force = false);
+    // Drops the pictures shown for the stroke once the tiles can show it.
+    void release_stroke_patches(bool force = false);
 
     // What the store holds: the window geometry and the settings the app
     // remembers, as one comparable set.
@@ -177,6 +187,9 @@ private:
     void do_open_about();
 
     // The unsaved-changes question, made on first use.
+    [[nodiscard]] bool direct() const noexcept { return m_direct && m_direct->active(); }
+    // Stops drawing the canvas as tiles once it is shown directly.
+    void enter_direct();
     void ensure_confirm_window();
     void close_confirm_window();
 
@@ -245,12 +258,16 @@ private:
     AppWindow& m_window;
     AppController& m_controller;
     SlintBridge m_bridge;
+    // Shows the canvas straight from the card when it can.
+    std::unique_ptr<DirectCanvas> m_direct;
     std::shared_ptr<slint::VectorModel<CanvasTile>> m_canvas_tiles;
     std::vector<TilePlacement> m_canvas_shown;
     std::shared_ptr<slint::VectorModel<StrokePatch>> m_stroke_patches;
     std::vector<RectI> m_stroke_edits;
     std::size_t m_stroke_pixels = 0;
     slint::Timer m_stroke_idle_timer;
+    slint::Timer m_stroke_flush_timer;
+    std::chrono::milliseconds m_stroke_flush_interval{};
     // The dialogs are windows of their own, made on first use and kept for the
     // life of the application.
     std::optional<slint::ComponentHandle<lsp_colors::EditColorsWindow>>
@@ -338,6 +355,7 @@ private:
     bool m_have_last_press = false;
     // Watched in refresh() so a tool that is left mid-gesture can release it.
     ToolId m_last_tool = ToolId::Pencil;
+    PointerHistory m_pointer_history;
 
     PendingAction m_pending = PendingAction::None;
     // The list behind the File menu's recent column, newest first.

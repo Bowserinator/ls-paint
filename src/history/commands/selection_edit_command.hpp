@@ -12,22 +12,20 @@
 
 namespace lsp {
 
-// Undo entry for an edit that changes both layer pixels and the selection
+// Undo entry for an edit that changes both canvas pixels and the selection
 // (cut/copy/paste/delete, move/rotate/flip of a selection's contents). A plain
 // PaintStrokeCommand would restore the pixels but leave the selection mask
 // pointing at wherever it ended up after the edit.
 //
 // Edits made to a floating selection carry the floating copy itself instead of
-// pixels: the layer never changed, so undo has to hand the contents back (or
+// pixels: the canvas never changed, so undo has to hand the contents back (or
 // take them away) to show the difference.
 class SelectionEditCommand final : public ICommand {
 public:
-    SelectionEditCommand(std::size_t layer_index, RectI region, PixelDelta pixels,
-                         SelectionMask mask_before, SelectionMask mask_after,
-                         std::optional<FloatingContents> float_before,
+    SelectionEditCommand(RectI region, PixelDelta pixels, SelectionMask mask_before,
+                         SelectionMask mask_after, std::optional<FloatingContents> float_before,
                          std::optional<FloatingContents> float_after)
-        : m_layer_index(layer_index),
-          m_region(region),
+        : m_region(region),
           m_pixels(std::move(pixels)),
           m_mask_before(std::move(mask_before)),
           m_mask_after(std::move(mask_after)),
@@ -49,7 +47,6 @@ private:
     void apply(CanvasDocument& document, const SelectionMask& mask,
                const std::optional<FloatingContents>& floating) const;
 
-    std::size_t m_layer_index;
     RectI m_region;
     PixelDelta m_pixels;
     SelectionMask m_mask_before;
@@ -58,11 +55,10 @@ private:
     std::optional<FloatingContents> m_float_after;
 };
 
-[[nodiscard]] inline std::unique_ptr<SelectionEditCommand> make_selection_edit(
-    std::size_t layer_index, SelectionEdit edit) {
+[[nodiscard]] inline std::unique_ptr<SelectionEditCommand> make_selection_edit(SelectionEdit edit) {
     return std::make_unique<SelectionEditCommand>(
-        layer_index, edit.region, std::move(edit.pixels), std::move(edit.mask_before), std::move(edit.mask_after), std::move(edit.float_before),
-        std::move(edit.float_after));
+        edit.region, std::move(edit.pixels), std::move(edit.mask_before), std::move(edit.mask_after),
+        std::move(edit.float_before), std::move(edit.float_after));
 }
 
 }  // namespace lsp

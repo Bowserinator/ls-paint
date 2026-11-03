@@ -1,0 +1,114 @@
+#include "app/stroke_worker.hpp"
+
+#include <utility>
+
+namespace lsp {
+
+StrokeWorker::StrokeWorker(ToolContext& base, std::recursive_mutex& document_mutex)
+    : m_document_mutex(document_mutex),
+      m_context{base.document, base.history, m_brush, m_colors, base.shape, base.shape_options,
+                base.text_options, base.ui},
+      m_thread([this](std::stop_token stop) { run(stop); }) {}
+
+StrokeWorker::~StrokeWorker() = default;
+
+void StrokeWorker::begin(ITool& tool, Point2f position, PointerButton button, const Brush& brush,
+                         const ColorPair& colors) {
+    Event event;
+    event.kind = Event::Kind::Begin;
+    event.position = position;
+    event.tool = &tool;
+    event.button = button;
+    event.brush = brush;
+    event.colors = colors;
+    post(std::move(event));
+}
+
+void StrokeWorker::move(Point2f position) {
+    Event event;
+    event.kind = Event::Kind::Move;
+    event.position = position;
+    post(std::move(event));
+}
+
+void StrokeWorker::end(Point2f position) {
+    Event event;
+    event.kind = Event::Kind::End;
+    event.position = position;
+    post(std::move(event));
+    wait_until_idle();
+}
+
+void StrokeWorker::cancel() {
+    Event event;
+    event.kind = Event::Kind::Cancel;
+    post(std::move(event));
+    wait_until_idle();
+}
+
+void StrokeWorker::set_progress_listener(std::function<void()> listener) {
+    const std::lock_guard lock(m_mutex);
+    m_listener = std::move(listener);
+}
+
+void StrokeWorker::post(Event event) {
+    {
+        const std::lock_guard lock(m_mutex);
+        m_queue.push_back(std::move(event));
+        ++m_unfinished;
+    }
+    m_wake.notify_one();
+}
+
+void StrokeWorker::wait_until_idle() {
+    std::unique_lock lock(m_mutex);
+    m_idle.wait(lock, [this] { return m_unfinished == 0; });
+}
+
+void StrokeWorker::run(std::stop_token stop) {
+    std::unique_lock lock(m_mutex);
+    while (m_wake.wait(lock, stop, [this] { return !m_queue.empty(); })) {
+        std::deque<Event> batch;
+        batch.swap(m_queue);
+        lock.unlock();
+
+        // The mutex is taken per step, so a reader waits for one step at most.
+        for (const Event& event : batch) {
+            const std::lock_guard document(m_document_mutex);
+            apply(event);
+        }
+
+        lock.lock();
+        m_unfinished -= batch.size();
+        const std::function<void()> listener = m_listener;
+        lock.unlock();
+        m_idle.notify_all();
+        if (listener) listener();
+        lock.lock();
+    }
+}
+
+void StrokeWorker::apply(const Event& event) {
+    switch (event.kind) {
+        case Event::Kind::Begin:
+            m_brush = event.brush;
+            m_colors = event.colors;
+            m_tool = event.tool;
+            m_context.commit_selection();
+            m_tool->on_pointer_down(m_context, event.position, event.button);
+            break;
+        case Event::Kind::Move:
+            if (m_tool) m_tool->on_pointer_move(m_context, event.position);
+            break;
+        case Event::Kind::End:
+            if (m_tool) m_tool->on_pointer_up(m_context, event.position);
+            m_tool = nullptr;
+            break;
+        case Event::Kind::Cancel:
+            if (m_tool) (void)m_tool->on_cancel(m_context);
+            m_tool = nullptr;
+            break;
+    }
+}
+
+}  // namespace lsp

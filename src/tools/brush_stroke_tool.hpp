@@ -3,7 +3,6 @@
 #include <array>
 #include <optional>
 
-#include "brushes/brush_engine.hpp"
 #include "tools/stroke_recorder.hpp"
 #include "tools/tool.hpp"
 
@@ -15,17 +14,20 @@ public:
     void on_pointer_move(ToolContext& context, Point2f position) override;
     void on_pointer_up(ToolContext& context, Point2f position) override;
     bool on_cancel(ToolContext& context) override;
+    [[nodiscard]] bool runs_off_ui_thread() const noexcept override { return true; }
 
 protected:
     virtual Rgba8 stroke_color(ToolContext& context, PointerButton button) const = 0;
 
 private:
-    void draw_curve(ToolContext& context, Point2f next);
+    // Inks the curve from `from` to `to`, entering `from` along the direction
+    // given by `before`.
+    void draw_curve(ToolContext& context, Point2f before, Point2f from, Point2f to);
 
-    std::array<Point2f, 3> m_points{};
-    bool m_pending = false;
+    // The last two points the stroke has reached, oldest first.
+    std::array<Point2f, 2> m_points{};
+    bool m_has_previous = false;
     std::optional<StrokeRecorder> m_recorder;
-    std::optional<BrushEngine> m_engine;
 };
 
 }  // namespace lsp

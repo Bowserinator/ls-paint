@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <optional>
 #include <utility>
-#include <vector>
 
 #include "core/canvas_document.hpp"
 #include "history/command.hpp"
@@ -15,7 +14,7 @@ namespace lsp {
 // the one kept here.
 class CanvasResizeCommand final : public ICommand {
 public:
-    CanvasResizeCommand(std::vector<PixelBuffer> before, SelectionMask selection_before,
+    CanvasResizeCommand(PixelBuffer before, SelectionMask selection_before,
                         std::optional<FloatingContents> floating_before)
         : m_before(std::move(before)),
           m_selection(std::move(selection_before)),
@@ -25,8 +24,7 @@ public:
     void redo(CanvasDocument& document) override { exchange(document); }
 
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
-        std::size_t total = 0;
-        for (const PixelBuffer& pixels : m_before) total += pixels.storage_bytes();
+        std::size_t total = m_before.storage_bytes();
         total += m_selection.memory_bytes();
         if (m_floating) total += m_floating->memory_bytes();
         return total;
@@ -39,7 +37,7 @@ private:
         std::swap(m_floating, document.floating());
     }
 
-    std::vector<PixelBuffer> m_before;
+    PixelBuffer m_before;
     SelectionMask m_selection;
     std::optional<FloatingContents> m_floating;
 };

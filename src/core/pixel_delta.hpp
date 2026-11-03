@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <span>
 #include <vector>
 
 #include "core/pixel_buffer.hpp"
@@ -20,6 +21,11 @@ public:
     [[nodiscard]] static PixelDelta between(const PixelBuffer& before, const PixelBuffer& after,
                                             RectI region);
 
+    // Collects what differs between each square as it was and as it is now. The
+    // squares must not overlap; those that did not change are left out.
+    [[nodiscard]] static PixelDelta from_tiles(std::span<const RectI> areas, std::vector<PixelBuffer> before,
+                                               std::vector<PixelBuffer> after);
+
     [[nodiscard]] bool empty() const noexcept { return m_tiles.empty() && m_bands.empty(); }
     // The area covered by the recorded changes.
     [[nodiscard]] RectI bounds() const noexcept { return m_bounds; }
@@ -27,6 +33,15 @@ public:
 
     // Adds the changes of `other`, which must not overlap this delta's.
     void append(PixelDelta&& other);
+
+    // Whether the delta keeps whole bands, which only a whole picture can take.
+    [[nodiscard]] bool has_bands() const noexcept { return !m_bands.empty(); }
+    // Calls `visit` with the area and the pixels of every square, as they were
+    // (`before`) or as they became.
+    template <typename Visit>
+    void for_each_tile(bool before, Visit&& visit) const {
+        for (const Tile& tile : m_tiles) visit(tile.area, before ? tile.before : tile.after);
+    }
 
     void undo(PixelBuffer& target) const;
     void redo(PixelBuffer& target) const;

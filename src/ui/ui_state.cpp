@@ -14,6 +14,7 @@
 #include "config.hpp"
 #include "utils/trace.hpp"
 #include "core/color.hpp"
+#include "core/document_source.hpp"
 #include "io/clipboard.hpp"
 #include "io/document_io.hpp"
 #include "store/store_sqlite.hpp"
@@ -105,6 +106,12 @@ constexpr int kAntSegment = 3;
 constexpr auto kAntTick = std::chrono::milliseconds(80);
 // How long a stroke may sit still before what it painted is settled into the canvas.
 constexpr auto kStrokeIdle = std::chrono::milliseconds(150);
+// While a stroke is under way, what it painted reaches the canvas this often.
+// A flush that takes longer than the slow mark makes the next one wait longer,
+// up to the longest wait, so that painting keeps its share of the thread.
+constexpr auto kStrokeFlush = std::chrono::milliseconds(30);
+constexpr auto kStrokeFlushSlow = std::chrono::milliseconds(8);
+constexpr auto kStrokeFlushLongest = std::chrono::milliseconds(100);
 constexpr auto kDebugLagTick = std::chrono::milliseconds(5);
 constexpr auto kDebugPublishInterval = std::chrono::milliseconds(500);
 // The phase counts up to this before starting over.
@@ -511,19 +518,28 @@ UiState::UiState(AppWindow& window, AppController& controller)
       m_controller(controller) {
     m_canvas_tiles = std::make_shared<slint::VectorModel<CanvasTile>>();
     m_window.set_canvas_tiles(m_canvas_tiles);
+    m_stroke_flush_interval = kStrokeFlush;
     m_stroke_patches = std::make_shared<slint::VectorModel<StrokePatch>>();
     m_window.set_stroke_patches(m_stroke_patches);
     m_ant_edge_model = std::make_shared<slint::VectorModel<SelectionEdge>>();
     m_window.global<DocumentState>().set_ants_edges(m_ant_edge_model);
-    m_bridge.attach([this] { update_canvas(); }, [this] { publish_canvas(); });
+    m_bridge.attach([this] { wake_canvas(); }, [this] { publish_canvas(); });
     const auto show_view = [this](const ViewArea& area) {
         apply_zoom(m_window.global<UserState>().get_zoom());
         // A margin of a pixel each way covers the partly visible edge ones.
         const int left = floor_to_int(area.x) - 1;
         const int top = floor_to_int(area.y) - 1;
-        m_bridge.set_view(m_controller.document().flattened(),
+        if (direct()) return;
+        m_bridge.set_view(DocumentSource(m_controller.document()),
                           RectI{left, top, ceil_to_int(area.width) + 2, ceil_to_int(area.height) + 2});
     };
+    m_direct = std::make_unique<DirectCanvas>(
+        m_window, m_controller, [this] { enter_direct(); },
+        [this](std::string reason) { show_message("The canvas cannot be drawn from the graphics card", reason); });
+    if (std::optional<std::string> notice = take_backend_notice()) {
+        slint::invoke_from_event_loop(
+            [this, text = std::move(*notice)] { show_message("The graphics card cannot be used", text); });
+    }
     m_window.on_view_area_changed(show_view);
     show_view(m_window.get_view_area());
     m_window.on_canvas_zoom_changed([this](float zoom) { apply_zoom(zoom); });
@@ -606,6 +622,7 @@ UiState::UiState(AppWindow& window, AppController& controller)
         m_last_press_position = {x, y};
 
         m_controller.context().zoom = m_window.global<UserState>().get_zoom();
+        m_pointer_history.mark();
         m_controller.input().pointer_down(tool, {x, y}, button_from(secondary));
         if (m_debug) m_debug_stats.stroke_begin(now, {x, y});
         if (double_click) m_controller.input().double_click(tool);
@@ -622,14 +639,26 @@ UiState::UiState(AppWindow& window, AppController& controller)
         m_controller.context().zoom = m_window.global<UserState>().get_zoom();
         const DebugStats::Clock::time_point handler_began =
             m_debug ? DebugStats::Clock::now() : DebugStats::Clock::time_point{};
-        m_controller.input().pointer_move(
-            tool_from_slint(m_window.global<UserState>().get_selected_tool()), {x, y}, shift);
-        if (m_debug) m_debug_stats.pointer_event(handler_began, DebugStats::Clock::now(), {x, y});
-        // Moving over the paper with a stroke tool and no stroke under way
-        // changes nothing but the pointer's marks and the colour readout.
         const ToolId moved_tool = tool_from_slint(m_window.global<UserState>().get_selected_tool());
         const bool stroke_tool = moved_tool == ToolId::Pencil || moved_tool == ToolId::Brush ||
                                  moved_tool == ToolId::Eraser;
+        if (stroke_tool && m_controller.input().active()) {
+            // Moves that arrive while a frame is being drawn can reach us as
+            // one, which leaves a stroke with long straight stretches. The
+            // pointer's own record has the ones in between.
+            const float per_pixel = m_window.global<UserState>().get_zoom() * m_window.window().scale_factor();
+            if (per_pixel > 0.0f) {
+                for (const Point2f& offset : m_pointer_history.recover()) {
+                    trace::bump(trace::Recovered);
+                    m_controller.input().pointer_move(
+                        moved_tool, {x + offset.x / per_pixel, y + offset.y / per_pixel}, shift);
+                }
+            }
+        }
+        m_controller.input().pointer_move(moved_tool, {x, y}, shift);
+        if (m_debug) m_debug_stats.pointer_event(handler_began, DebugStats::Clock::now(), {x, y});
+        // Moving over the paper with a stroke tool and no stroke under way
+        // changes nothing but the pointer's marks and the colour readout.
         refresh_throttled(stroke_tool && !m_controller.input().active() && moved_tool == m_last_tool);
     });
 
@@ -877,7 +906,26 @@ void UiState::apply_zoom(float zoom) {
     m_bridge.set_zoom(zoom, ratio);
     m_window.set_device_ratio(ratio);
     update_ants();
-    m_bridge.poll(m_controller.document().flattened());
+    if (m_direct) {
+        // The canvas is drawn from the copy that is averaged down far enough
+        // for the window to need at most a halving of it.
+        constexpr int kMaxLevel = 6;
+        int level = 0;
+        while (level < kMaxLevel && zoom * ratio * static_cast<float>(1 << (level + 1)) <= 1.0f) ++level;
+        m_direct->set_level(level);
+    }
+    if (!direct()) m_bridge.poll(DocumentSource(m_controller.document()));
+}
+
+void UiState::enter_direct() {
+    m_canvas_tiles->clear();
+    m_canvas_shown.clear();
+    m_stroke_patches->clear();
+    m_stroke_edits.clear();
+    m_stroke_pixels = 0;
+    m_window.set_canvas_ready(true);
+    ++m_paper_serial;
+    m_direct->request_frame();
 }
 
 UiState::~UiState() {
@@ -893,21 +941,39 @@ void UiState::update_canvas() {
         dirty = document.flush();
     }
     if (dirty) ++m_paper_serial;
+    if (direct()) {
+        if (dirty) m_direct->request_frame();
+        return;
+    }
     const bool live = live_stroke();
     if (dirty && live) {
-        show_stroke_edit(document.flattened(), *dirty);
+        show_stroke_edit(DocumentSource(document), *dirty);
         dirty.reset();
     }
     const bool full = m_stroke_patches->row_count() >= kStrokeOverlayMaxPictures ||
                       m_stroke_pixels >= kStrokeOverlayMaxPixels;
-    if (!live || full) {
-        if (dirty) m_stroke_edits.push_back(*dirty);
-        if (!m_stroke_edits.empty()) {
-            settle_stroke();
-            return;
-        }
+    // While painting, the canvas catches up on the flush timer instead.
+    if (live && !full) return;
+    if (dirty) m_stroke_edits.push_back(*dirty);
+    if (!m_stroke_edits.empty()) {
+        settle_stroke(full);
+        return;
     }
-    m_bridge.poll(document.flattened());
+    m_bridge.poll(DocumentSource(document));
+    release_stroke_patches(full);
+}
+
+void UiState::wake_canvas() {
+    if (direct()) {
+        update_canvas();
+        return;
+    }
+    if (!live_stroke()) {
+        update_canvas();
+        return;
+    }
+    m_bridge.poll(DocumentSource(m_controller.document()));
+    release_stroke_patches();
 }
 
 bool UiState::live_stroke() {
@@ -916,25 +982,51 @@ bool UiState::live_stroke() {
     return tool == ToolId::Pencil || tool == ToolId::Brush || tool == ToolId::Eraser;
 }
 
-void UiState::show_stroke_edit(const PixelBuffer& paper, RectI region) {
+void UiState::show_stroke_edit(const PixelSource& paper, RectI region) {
     region = region.intersected(paper.bounds());
     if (region.empty()) return;
     m_stroke_patches->push_back(
-        StrokePatch{image_from(paper, region), static_cast<float>(region.x), static_cast<float>(region.y)});
+        StrokePatch{image_from(paper.read(region)), static_cast<float>(region.x), static_cast<float>(region.y)});
     m_stroke_edits.push_back(region);
     m_stroke_pixels += static_cast<std::size_t>(region.width) * static_cast<std::size_t>(region.height);
     m_stroke_idle_timer.start(slint::TimerMode::SingleShot, kStrokeIdle, [this] { settle_stroke(); });
+    if (!m_stroke_flush_timer.running())
+        m_stroke_flush_timer.start(slint::TimerMode::SingleShot, m_stroke_flush_interval, [this] { flush_stroke(); });
 }
 
-void UiState::settle_stroke() {
+void UiState::flush_stroke() {
+    const auto began = std::chrono::steady_clock::now();
+    settle_stroke();
+    const auto spent = std::chrono::steady_clock::now() - began;
+    m_stroke_flush_interval = spent > kStrokeFlushSlow ? std::min(m_stroke_flush_interval * 2, kStrokeFlushLongest)
+                                                       : std::max(m_stroke_flush_interval / 2, kStrokeFlush);
+}
+
+void UiState::settle_stroke(bool force) {
+    if (direct()) return;
     m_stroke_idle_timer.stop();
-    if (m_stroke_edits.empty()) return;
+    m_stroke_flush_timer.stop();
+    const bool live = live_stroke();
+    if (!live) m_stroke_flush_interval = kStrokeFlush;
+    if (m_stroke_edits.empty()) {
+        release_stroke_patches(force);
+        return;
+    }
     const std::vector<RectI> edits = std::move(m_stroke_edits);
     m_stroke_edits.clear();
-    m_stroke_pixels = 0;
     CanvasDocument& document = m_controller.document();
-    m_bridge.upload(document.flattened(), edits, document.generation());
+    // Painting keeps the picture changing, so the tile work stays short.
+    if (live) m_bridge.mark_moving();
+    m_bridge.upload(DocumentSource(document), edits, document.generation());
+    release_stroke_patches(force);
+}
+
+void UiState::release_stroke_patches(bool force) {
+    if (m_stroke_patches->row_count() == 0) return;
+    // Until the tiles have caught up, the pictures stand in for them.
+    if (!force && !m_bridge.idle()) return;
     m_stroke_patches->clear();
+    m_stroke_pixels = 0;
 }
 
 void UiState::publish_canvas() {
@@ -1082,8 +1174,8 @@ void UiState::publish_debug() {
     const UserState& user = m_window.global<UserState>();
     const DocumentState& document = m_window.global<DocumentState>();
     char line[200];
-    std::snprintf(line, sizeof line, "updates  full %.0f/s  hover %.0f/s\n", delta[trace::Refresh] / seconds,
-                  delta[trace::Hover] / seconds);
+    std::snprintf(line, sizeof line, "updates  full %.0f/s  hover %.0f/s  recovered moves %.0f/s\n",
+                  delta[trace::Refresh] / seconds, delta[trace::Hover] / seconds, delta[trace::Recovered] / seconds);
     text += line;
     std::snprintf(line, sizeof line, "upload   tile img %.0f/s  rows %.0f/s  overlay %.0f/s\n",
                   delta[trace::TileImage] / seconds, delta[trace::TileRow] / seconds,
@@ -1553,14 +1645,18 @@ void UiState::publish_text_preview(std::string_view text) {
 
 void UiState::publish_hover_color() {
     auto& state = m_window.global<UserState>();
-    const PixelBuffer& paper = m_controller.document().flattened();
+    const CanvasDocument& document = m_controller.document();
     const int x = floor_to_int(state.get_cursor_x());
     const int y = floor_to_int(state.get_cursor_y());
-    if (!state.get_cursor_on_canvas() || !paper.contains(x, y)) {
+    if (!state.get_cursor_on_canvas() || !document.bounds().contains(x, y)) {
         if (m_hover_valid) state.set_hover_color_text(slint::SharedString());
         m_hover_valid = false;
         return;
     }
+    // While the pointer paints, the readout waits for the stroke: reading a
+    // pixel back from the card each time the paper changes would stall every
+    // step of the stroke.
+    if (m_hover_valid && live_stroke()) return;
     // The readout only changes with the pixel under the pointer or the paper.
     if (m_hover_valid && x == m_hover_x && y == m_hover_y && m_hover_serial == m_paper_serial) return;
     m_hover_valid = true;
@@ -1568,7 +1664,7 @@ void UiState::publish_hover_color() {
     m_hover_y = y;
     m_hover_serial = m_paper_serial;
 
-    const Rgba8 pixel = paper.at(x, y);
+    const Rgba8 pixel = document.display_region({x, y, 1, 1}).at(0, 0);
     // The readout is upper case, the way Paint prints a colour.
     state.set_hover_color_text(
         slint::SharedString("(" + std::to_string(pixel.r) + "," + std::to_string(pixel.g) + "," +
@@ -1624,7 +1720,7 @@ void UiState::publish_cursor_overlay() {
     shape.crosshair = !brush_tool || length < 16.0F;
 
     const CursorOverlay overlay =
-        render_cursor_overlay(m_controller.document().flattened(), shape, kCanvasViewColor);
+        render_cursor_overlay(DocumentSource(m_controller.document()), shape, kCanvasViewColor);
     // Over plain paper the marks come out the same at every step, and a new
     // image would only be copied and uploaded to look like the old one.
     if (overlay.reach == m_overlay_reach && (overlay.reach == 0 || overlay.pixels == m_overlay_pixels)) return;

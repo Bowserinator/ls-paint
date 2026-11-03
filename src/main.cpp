@@ -1,3 +1,5 @@
+#include <slint.h>
+
 #include "app/app_controller.hpp"
 #include "app/command_line.hpp"
 #include "appwindow.h"
@@ -10,7 +12,16 @@
 #endif
 
 int main(int argc, char** argv) {
+#if defined(__linux__)
+    // Must use desktop opengl
+    slint::select_backend(
+        {.graphics_api = slint::GraphicsAPI::OpenGL, .min_opengl_version = {{3, 2}}});
+#endif
     auto window = AppWindow::create();
+    // The canvas cannot make a graphics context before the window exists: with
+    // the NVIDIA driver EGL has no display to draw on until it is handed the
+    // window's. Paint on the processor until DirectCanvas shares the window's
+    // context and moves the canvas onto the card.
     lsp::AppController controller;
     lsp::UiState ui(*window, controller);
     // Window managers match the window to its desktop entry by this id.

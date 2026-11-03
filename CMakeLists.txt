@@ -18,7 +18,7 @@ set(SLINT_CARGO_RELEASE_PROFILE ON CACHE BOOL "Force Slint Cargo release profile
 FetchContent_Declare(
     Slint
     GIT_REPOSITORY https://github.com/slint-ui/slint.git
-    GIT_TAG        v1.17.1
+    GIT_TAG        v1.19.1
     SOURCE_SUBDIR  api/cpp
 )
 
@@ -69,8 +69,13 @@ add_library(lsp_core STATIC
     src/app/app_controller.cpp
     src/app/command_line.cpp
     src/app/input_router.cpp
+    src/app/stroke_worker.cpp
     src/brushes/brush.cpp
     src/brushes/brush_engine.cpp
+    src/brushes/brush_planner.cpp
+    src/canvas/canvas_backend.cpp
+    src/canvas/cpu_canvas_backend.cpp
+    src/canvas/gl_canvas_backend.cpp
     src/core/blend_modes.cpp
     src/core/blur.cpp
     src/core/warp.cpp
@@ -79,6 +84,10 @@ add_library(lsp_core STATIC
     src/core/pixel_buffer.cpp
     src/core/pixel_delta.cpp
     src/core/raster.cpp
+    src/gl/gl_api.cpp
+    src/gl/gl_context.cpp
+    src/gl/gl_program.cpp
+    src/gl/gl_texture.cpp
     src/history/history_stack.cpp
     src/history/commands/paint_stroke_command.cpp
     src/history/commands/selection_edit_command.cpp
@@ -91,6 +100,7 @@ add_library(lsp_core STATIC
     src/selection/selection_ops.cpp
     src/store/store_sqlite.cpp
     src/store/window_settings.cpp
+    src/ui/pointer_history.cpp
     src/ui/screen_geometry.cpp
     src/text/font_catalog.cpp
     src/tools/brush_stroke_tool.cpp
@@ -116,11 +126,12 @@ target_compile_definitions(lsp_core PRIVATE LSP_FONT_DIR="${CMAKE_SOURCE_DIR}/th
 # The installed fonts come from the platform: fontconfig on Linux and DirectWrite
 # on Windows.
 if (WIN32)
-    target_sources(lsp_core PRIVATE src/text/font_catalog_windows.cpp)
-    target_link_libraries(lsp_core PRIVATE dwrite shell32 user32)
+    target_sources(lsp_core PRIVATE src/text/font_catalog_windows.cpp src/gl/gl_context_wgl.cpp)
+    target_link_libraries(lsp_core PRIVATE dwrite shell32 user32 gdi32 opengl32)
 else()
     find_package(Fontconfig REQUIRED)
-    target_sources(lsp_core PRIVATE src/text/font_catalog_linux.cpp)
+    target_sources(lsp_core PRIVATE src/text/font_catalog_linux.cpp src/gl/gl_context_egl.cpp)
+    target_link_libraries(lsp_core PRIVATE ${CMAKE_DL_LIBS})
     target_link_libraries(lsp_core PRIVATE Fontconfig::Fontconfig)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(ScreenLibraries REQUIRED IMPORTED_TARGET xcb-randr wayland-client)
@@ -129,6 +140,7 @@ endif()
 
 add_executable(ls_paint
     src/main.cpp
+    src/render/direct_canvas.cpp
     src/render/slint_bridge.cpp
     src/ui/cursor_overlay.cpp
     src/ui/file_picker.cpp
@@ -202,5 +214,6 @@ include(GNUInstallDirs)
 set_target_properties(ls_paint PROPERTIES INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
 install(TARGETS ls_paint RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES $<TARGET_FILE:clip> DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(DIRECTORY third_party/fonts/ DESTINATION ${CMAKE_INSTALL_DATADIR}/ls-paint/fonts FILES_MATCHING PATTERN "*.ttf" PATTERN "LICENSE.txt")
 install(FILES ls_paint.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES icons/ls_paint.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
