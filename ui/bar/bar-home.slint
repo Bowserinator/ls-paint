@@ -33,8 +33,8 @@ component BrushGlyphButton inherits Rectangle {
         width: parent.width - 2 * Styles.bar-brush-cell-padding;
         height: parent.height - 2 * Styles.bar-brush-cell-padding;
         border-width: 1phx;
-        border-color: root.focused ? #8dbcec : root.hovered ? #c3ddf8 : Styles.ribbon-icon-border-color;
-        background: root.focused ? Styles.menu-hover : touch.pressed ? #d5e6f7 : Styles.bar-brush-cell-background;
+        border-color: root.focused ? Styles.item-focus-border : root.hovered ? Styles.item-hover-border : Styles.ribbon-icon-border-color;
+        background: root.focused ? Styles.menu-hover : touch.pressed ? Styles.item-pressed : Styles.bar-brush-cell-background;
 
         Image {
             x: 1phx;
@@ -120,8 +120,8 @@ component ShapeGlyphButton inherits Rectangle {
     width: Styles.bar-small-icon-size + 6px;
     height: Styles.bar-small-icon-size + 6px;
     border-width: 1phx;
-    border-color: focused ? Styles.shape-glyph-outline : touch.has-hover ? #c3ddf8 : transparent;
-    background: focused ? #eaf3fd : touch.pressed ? #d5e6f7 : transparent;
+    border-color: focused ? Styles.shape-glyph-outline : touch.has-hover ? Styles.item-hover-border : transparent;
+    background: focused ? Styles.shape-glyph-selected-fill : touch.pressed ? Styles.item-pressed : transparent;
 
     Path {
         x: 3px;
@@ -927,7 +927,7 @@ export component HomeBar inherits Bar {
                             viewbox-width: 1.0;
                             viewbox-height: 1.0;
                             commands: "M 0.5 0.05 L 0.95 0.75 L 0.05 0.75 Z";
-                            fill: root.shape-scroll-row > 0 ? Styles.bar-text-color : #b8b8b8;
+                            fill: root.shape-scroll-row > 0 ? Styles.bar-text-color : Styles.glyph-off-color;
                         }
 
                         TouchArea {
@@ -941,7 +941,7 @@ export component HomeBar inherits Bar {
                     Rectangle {
                         width: 100%;
                         height: parent.height - 2 * Styles.ribbon-shape-scrollbar;
-                        background: #ffffff;
+                        background: Styles.panel-background;
                         border-width: 1phx;
                         border-color: Styles.bar-border-light;
 
@@ -954,7 +954,7 @@ export component HomeBar inherits Bar {
                             y: root.shape-scroll-max > 0
                                 ? (parent.height - self.height) * root.shape-scroll-row / root.shape-scroll-max
                                 : 0px;
-                            background: #c3c3c3;
+                            background: Styles.scroll-thumb-hover;
                         }
 
                         // A click or a drag anywhere on the bar puts the window of
@@ -989,7 +989,7 @@ export component HomeBar inherits Bar {
                             viewbox-width: 1.0;
                             viewbox-height: 1.0;
                             commands: "M 0.05 0.25 L 0.95 0.25 L 0.5 0.95 Z";
-                            fill: root.shape-scroll-row < root.shape-scroll-max ? Styles.bar-text-color : #b8b8b8;
+                            fill: root.shape-scroll-row < root.shape-scroll-max ? Styles.bar-text-color : Styles.glyph-off-color;
                         }
 
                         TouchArea {

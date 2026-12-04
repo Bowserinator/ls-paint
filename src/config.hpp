@@ -30,8 +30,13 @@ inline constexpr int kCoverageChunkSize = 256;
 inline constexpr int kDisplayTileSize = 256;
 inline constexpr int kOverviewEdge = kDisplayTileSize;
 inline constexpr int kPreviewGutter = 1;
-// Smallest gap between two updates of the picture while a stroke is moving.
-inline constexpr int kMinUpdateDebounceForMouseMoveMs = 8;
+// Smallest gap between two updates of the picture while a stroke is moving: the
+// graphics card keeps up with a short one, the processor needs a longer one.
+inline constexpr int kMouseMoveDebounceGpuMs = 5;
+inline constexpr int kMouseMoveDebounceCpuMs = 16;
+// How long after the window opens it is maximized again, when it was maximized
+// when the program was closed.
+inline constexpr int kRestoreMaximizeDelayMs = 40;
 inline constexpr int kRenderPrefetchPixels = 128;
 inline constexpr int kRenderMaxEntries = 512;
 inline constexpr std::size_t kPreviewCacheBytes = 256u * 1024u * 1024u;

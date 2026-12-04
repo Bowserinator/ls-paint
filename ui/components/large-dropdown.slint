@@ -76,7 +76,7 @@ export component LargeDropdownItem {
     opacity: root.enabled ? 1.0 : 0.4;
 
     Rectangle {
-        background: touch.has-hover && root.enabled ? #e5f1fc : transparent;
+        background: touch.has-hover && root.enabled ? Styles.item-hover : transparent;
     }
 
     Image {
@@ -115,6 +115,6 @@ export component LargeDropdownDivider {
     Rectangle {
         height: 1phx;
         y: 1phx;
-        background: #fefeff;
+        background: Styles.rule-highlight;
     }
 }

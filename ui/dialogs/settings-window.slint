@@ -1,0 +1,74 @@
+import { Win10, WinButton, WinCheckBox } from "../win10.slint";
+import { Theme } from "../theme.slint";
+
+// The Settings window: the options the program remembers, each a check box that
+// takes effect as it is clicked. A real window, so the window manager moves and
+// closes it, wearing the same frame, face and controls as the other dialogs.
+export component SettingsWindow inherits Window {
+    title: "Settings";
+    width: Win10.settings-width;
+    height: Win10.settings-height;
+    default-font-family: "WeblySleek UI";
+
+    in-out property <bool> dark-mode: false;
+    init => { Theme.dark = root.dark-mode; }
+    changed dark-mode => { Theme.dark = self.dark-mode; }
+
+    in-out property <bool> keep-transparency: false;
+    in-out property <bool> show-brush-size-sliders: false;
+    in-out property <bool> show-circle-color-picker: false;
+
+    // Raised after any option has changed.
+    callback options-changed();
+    callback closed();
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: Win10.face-color;
+        border-width: Win10.frame-width;
+        border-color: Win10.frame-color;
+
+        VerticalLayout {
+            x: 16px;
+            y: 16px;
+            width: parent.width - 32px;
+            height: parent.height - 16px - 52px;
+            spacing: 8px;
+            alignment: start;
+
+            WinCheckBox {
+                width: parent.width;
+                text: "Keep transparency from images";
+                checked <=> root.keep-transparency;
+                toggled => { root.options-changed(); }
+            }
+            WinCheckBox {
+                width: parent.width;
+                text: "Show brush size sliders";
+                checked <=> root.show-brush-size-sliders;
+                toggled => { root.options-changed(); }
+            }
+            WinCheckBox {
+                width: parent.width;
+                text: "Show circle color picker";
+                checked <=> root.show-circle-color-picker;
+                toggled => { root.options-changed(); }
+            }
+            WinCheckBox {
+                width: parent.width;
+                text: "Dark mode";
+                checked <=> root.dark-mode;
+                toggled => { root.options-changed(); }
+            }
+        }
+
+        WinButton {
+            x: parent.width - 16px - self.width;
+            y: parent.height - 16px - self.height;
+            text: "OK";
+            is-default: true;
+            clicked => { root.closed(); }
+        }
+    }
+}

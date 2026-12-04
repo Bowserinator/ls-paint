@@ -1,3 +1,4 @@
+import { Theme } from "../theme.slint";
 import { ScrollView } from "../components/scrollview.slint";
 import { Win10, WinButton } from "../win10.slint";
 
@@ -8,6 +9,9 @@ export component AboutWindow inherits Window {
     width: Win10.about-width;
     height: Win10.about-height;
     default-font-family: "WeblySleek UI";
+    in property <bool> dark-mode: false;
+    init => { Theme.dark = root.dark-mode; }
+    changed dark-mode => { Theme.dark = self.dark-mode; }
 
     callback closed();
 

@@ -135,6 +135,16 @@ export global UserState  {
     callback resize-dialog();
     callback edit-colors();
     callback about();
+    callback settings();
+
+    // The options of the Settings window. The window itself holds the same
+    // values while it is open.
+    // Keep the transparency of an image that is opened or pasted.
+    in-out property <bool> keep-transparency: false;
+    // The sliders for brush size and brush opacity beside the canvas.
+    in-out property <bool> show-brush-size-sliders: false;
+    // The circular color picker.
+    in-out property <bool> show-circle-color-picker: false;
 
     in property <[color]> color_palette;
     in-out property <int> color_idx: 0;

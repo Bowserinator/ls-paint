@@ -3,6 +3,7 @@ import { ScrollView } from "components/scrollview.slint";
 import { TopBar } from "topbar.slint";
 import { StatusBar } from "statusbar.slint";
 import { Styles } from "styles.slint";
+import { Theme } from "theme.slint";
 import { CanvasResizeHandle } from "components/canvas-resize-handle.slint";
 import { CanvasMenuItem, CanvasMenuDivider, CanvasMenuFrame } from "components/canvas-menu.slint";
 import { CanvasRuler } from "components/canvas-ruler.slint";
@@ -147,6 +148,12 @@ export component AppWindow inherits Window {
     in property <[CanvasTile]> canvas-tiles;
     // What the stroke in progress has painted, drawn over the canvas.
     in property <[StrokePatch]> stroke-patches;
+    // Whether the program wears its dark colors.
+    in property <bool> dark-mode: false;
+    changed dark-mode => {
+        Palette.color-scheme = self.dark-mode ? ColorScheme.dark : ColorScheme.light;
+        Theme.dark = self.dark-mode;
+    }
     in property <bool> canvas-ready: false;
     // The canvas as the card holds it, drawn straight from there. It takes
     // the place of the tiles when it is on.
@@ -401,10 +408,11 @@ export component AppWindow inherits Window {
         && !(UserState.selected-tool == ETool.TEXT && TextOverlay.visible);
 
     init => {
-        // The chrome this program draws is light, so the stock widgets are held
-        // to the light palette too: on a dark desktop they would otherwise draw
-        // white text on our white dialogs.
-        Palette.color-scheme = ColorScheme.light;
+        // The stock widgets are held to the palette of the chrome this program
+        // draws, light or dark: on a desktop of the other kind they would
+        // otherwise draw white text on our white dialogs, or the reverse.
+        Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light;
+        Theme.dark = root.dark-mode;
         focus-scope.focus();
     }
 
@@ -457,7 +465,7 @@ export component AppWindow inherits Window {
             }
 
             Rectangle {
-                background: #c5cfdf;
+                background: Styles.workspace-background;
                 vertical-stretch: 1;
                 min-height: 100px;
 

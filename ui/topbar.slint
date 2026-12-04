@@ -23,7 +23,7 @@ component RibbonTab inherits Rectangle {
     height: Styles.tab-height;
     background: backstage ? (pressed || touch.has-hover ? Styles.tab-backstage-open : Styles.tab-backstage)
         : selected ? Styles.ribbon-background
-        : touch.has-hover ? #f0f1f2
+        : touch.has-hover ? Styles.item-hover
         : Styles.tab-strip-background;
 
     if (root.selected && !root.backstage) : Rectangle {
@@ -74,7 +74,7 @@ component RibbonToggle inherits Rectangle {
     in property <bool> open;
     callback clicked;
 
-    background: touch.has-hover ? #f0f1f2 : transparent;
+    background: touch.has-hover ? Styles.item-hover : transparent;
 
     Path {
         x: (parent.width - self.width) / 2;

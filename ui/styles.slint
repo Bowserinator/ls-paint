@@ -1,3 +1,5 @@
+import { Theme } from "theme.slint";
+
 export global Styles {
     out property<length> bar-font-size: 12px;
     out property<length> dialog-font-size: 13px;
@@ -26,9 +28,9 @@ export global Styles {
     // The line between two groups: one pixel, a shade darker than the ribbon, so
     // it is there to find without being a rule.
     out property<physical-length> ribbon-divider: 1phx;
-    out property<color> ribbon-divider-color: #dcdfe3;
+    out property<color> ribbon-divider-color: Theme.dark ? #3f3f3f : #dcdfe3;
     // The box around a ribbon group's icon, a step darker than the divider.
-    out property<color> ribbon-icon-border-color: #b0b6bd;
+    out property<color> ribbon-icon-border-color: Theme.dark ? #6a6a6a : #b0b6bd;
     // The space between a group's edge and its buttons, on each side. Every
     // width below includes it twice.
     out property<length> ribbon-group-padding: 2px;
@@ -87,7 +89,7 @@ export global Styles {
     out property<length> bar-brush-cell-padding: 3px;
     // The picture's backing inside a brush cell: a hint of blue, just enough to
     // set the picture apart from the panel behind it.
-    out property<color> bar-brush-cell-background: #eff5fc;
+    out property<color> bar-brush-cell-background: Theme.dark ? #3a3a3a : #eff5fc;
     // One cell of a palette grid. Four rows of ten have to fit the ribbon, so a
     // cell is shorter than a swatch button.
     out property<length> bar-color-cell: bar-small-icon-size;
@@ -106,15 +108,15 @@ export global Styles {
     out property<length> dialog-ring-inner: 194px;
     out property<length> dialog-square-size: 132px;
 
-    out property<color> bar-border-light: #dadada;
-    out property<color> bar-text-color: #333;
+    out property<color> bar-border-light: Theme.dark ? #4a4a4a : #dadada;
+    out property<color> bar-text-color: Theme.dark ? #f0f0f0 : #333333;
     // The fixed fill the Shapes picker glyphs carry, so a filled shape reads as
     // filled whatever the palette holds.
-    out property<color> shape-glyph-fill: #eef3f7;
+    out property<color> shape-glyph-fill: Theme.dark ? #4a4a4a : #eef3f7;
     // Blue like the reference, so an unpicked glyph is not drawn in black.
     out property<color> shape-glyph-outline: #1979ca;
     // The shape the picker shows as chosen.
-    out property<color> shape-glyph-selected-fill: #d6e8fa;
+    out property<color> shape-glyph-selected-fill: Theme.dark ? #2b4a6b : #d6e8fa;
 
     out property<length> bar-dropdown-width: 192px;
     out property<length> bar-dropdown-height: 28px;
@@ -141,11 +143,11 @@ export global Styles {
     // The File tab: its blue, a shade darker while its menu is open.
     out property<color> tab-backstage: #2486da;
     out property<color> tab-backstage-open: #1a6fc4;
-    out property<color> tab-strip-background: white;
-    out property<color> tab-border: #dadbdc;
+    out property<color> tab-strip-background: Theme.dark ? #202020 : white;
+    out property<color> tab-border: Theme.dark ? #3f3f3f : #dadbdc;
     // The separators that frame a contextual tab (Text) while it is not selected.
-    out property<color> tab-contextual-border: #d0d0d0;
-    out property<color> ribbon-background: #f5f6f7;
+    out property<color> tab-contextual-border: Theme.dark ? #4a4a4a : #d0d0d0;
+    out property<color> ribbon-background: Theme.dark ? #2b2b2b : #f5f6f7;
     out property<length> tab-width-file: 66px;
     out property<length> tab-width-home: 70px;
     out property<length> tab-width-view: 61px;
@@ -163,16 +165,16 @@ export global Styles {
     out property<length> large-menu-label-x: 51px;
     out property<length> file-menu-recent-width: 338px;
     out property<length> recent-row-height: 27px;
-    out property<color> large-menu-background: #fbfcfd;
-    out property<color> large-menu-recent-background: #f6f7f8;
-    out property<color> large-menu-border: #abb8c9;
-    out property<color> large-menu-divider: #dcdddd;
-    out property<color> large-menu-title-color: #646464;
+    out property<color> large-menu-background: Theme.dark ? #2b2b2b : #fbfcfd;
+    out property<color> large-menu-recent-background: Theme.dark ? #2f2f2f : #f6f7f8;
+    out property<color> large-menu-border: Theme.dark ? #5a5a5a : #abb8c9;
+    out property<color> large-menu-divider: Theme.dark ? #444444 : #dcdddd;
+    out property<color> large-menu-title-color: Theme.dark ? #d0d0d0 : #646464;
 
     // The canvas right click menu: compact, one column, square corners.
     out property<length> menu-width: 168px;
     out property<length> menu-item-height: 22px;
-    out property<color> menu-hover: #c9e0f7;
+    out property<color> menu-hover: Theme.dark ? #454545 : #c9e0f7;
 
     // The canvas grid, drawn over the paper: faint enough to keep the artwork
     // readable through it.
@@ -184,10 +186,49 @@ export global Styles {
     out property<length> ruler-size: 18px;
     // The ruler's numbers, lighter than the ribbon's text so they read as a
     // scale rather than as controls.
-    out property<color> ruler-label-color: #6f6f6f;
+    out property<color> ruler-label-color: Theme.dark ? #b0b0b0 : #6f6f6f;
     // The lines that mark where the pointer is, one on each strip.
     out property<color> ruler-pointer-color: #ff0000;
 
+    // Colors the chrome shares, each in its light and its dark form.
+    // The ground of a menu, a drop-down or a text box.
+    out property<color> panel-background: Theme.dark ? #2b2b2b : #ffffff;
+    // The ground of a second panel set beside the first.
+    out property<color> panel-alt-background: Theme.dark ? #333333 : #f6f7f8;
+    // What lies under the pointer, and what is held down.
+    out property<color> item-hover: Theme.dark ? #404040 : #e5f1fc;
+    out property<color> item-hover-border: Theme.dark ? #5a5a5a : #bfdcfb;
+    out property<color> item-pressed: Theme.dark ? #4c4c4c : #d5e6f7;
+    // The frame a focused item and a held-down item wear.
+    out property<color> item-focus-border: Theme.dark ? #8a8a8a : #8dbcec;
+    out property<color> item-press-border: Theme.dark ? #7a7a7a : #a0c6ed;
+    // The edge of a box that holds a value.
+    out property<color> field-edge: Theme.dark ? #6a6a6a : #c8c8c8;
+    // The lighter line a rule carries beside it.
+    out property<color> rule-highlight: Theme.dark ? #3c3c3c : #fefeff;
+    // Small glyphs: check marks, arrows, and the same dimmed when off.
+    out property<color> glyph-color: Theme.dark ? #f0f0f0 : #1a1a1a;
+    out property<color> glyph-muted-color: Theme.dark ? #c8c8c8 : #555555;
+    out property<color> glyph-off-color: Theme.dark ? #6d6d6d : #b8b8b8;
+    // The gray ground around the paper.
+    out property<color> workspace-background: Theme.dark ? #1e1e1e : #c5cfdf;
+    // Scroll bars: the track, the thumb at rest, hovered and held, and the
+    // buttons at the ends of the track.
+    out property<color> scroll-track: Theme.dark ? #2b2b2b : #f0f0f0;
+    out property<color> scroll-thumb: Theme.dark ? #4d4d4d : #cdcdcd;
+    out property<color> scroll-thumb-hover: Theme.dark ? #6b6b6b : #a6a6a6;
+    out property<color> scroll-thumb-pressed: Theme.dark ? #9a9a9a : #606060;
+    out property<color> scroll-button-hover: Theme.dark ? #404040 : #dadada;
+    out property<color> scroll-button-pressed: Theme.dark ? #505050 : #d0d0d0;
+
     // The status bar: every reading wears a small glyph beside its numbers.
+    out property<color> status-background: Theme.dark ? #2b2b2b : #f7f8fa;
+    out property<color> status-track: Theme.dark ? #3a3a3a : #e6e9ea;
+    out property<color> status-rule: Theme.dark ? #4a4a4a : #c8ccd2;
+    out property<color> status-face: Theme.dark ? #2b2b2b : #f0f0f0;
+    out property<color> status-border: Theme.dark ? #4a4a4a : #d6d6d6;
+    out property<color> status-glyph: Theme.dark ? #cccccc : #4d4d4d;
+    out property<color> status-button-border: Theme.dark ? #6a6a6a : #8e9195;
+    out property<color> status-button-border-hover: Theme.dark ? #8a8a8a : #6f7377;
     out property<length> status-icon-size: 12px;
 }

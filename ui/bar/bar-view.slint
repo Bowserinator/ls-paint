@@ -22,9 +22,9 @@ component CheckRow inherits Rectangle {
             Rectangle {
                 width: 13px;
                 height: 13px;
-                background: white;
+                background: Styles.panel-background;
                 border-width: 1phx;
-                border-color: #6179a0;
+                border-color: Styles.item-focus-border;
 
                 if (root.checked) : Path {
                     width: 100%;
@@ -32,7 +32,7 @@ component CheckRow inherits Rectangle {
                     viewbox-width: 11;
                     viewbox-height: 11;
                     commands: "M 2 5.5 L 4.5 8 L 9 2.5";
-                    stroke: #1a1a1a;
+                    stroke: Styles.glyph-color;
                     stroke-width: 1.5px;
                 }
             }

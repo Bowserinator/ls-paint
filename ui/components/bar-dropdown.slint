@@ -5,7 +5,7 @@ export component BarDropdown {
     in property <length> panel-width: Styles.bar-dropdown-width + 2phx;
 
     Rectangle {
-        background: white;
+        background: Styles.panel-background;
         border-width: 1phx;
         border-color: Styles.bar-border-light;
         drop-shadow-blur: 3px;
@@ -36,7 +36,7 @@ export component BarDropdownTitle {
     width: Styles.bar-dropdown-width;
     height: root.title-height;
 
-    Rectangle { background: #f6f7f8; }
+    Rectangle { background: Styles.panel-alt-background; }
 
     txt := Text {
         font-size: Styles.bar-font-size;
@@ -66,9 +66,9 @@ export component BarDropdownItem {
 
     opacity: enabled ? 1.0 : 0.4;
     Rectangle {
-        background: focused ? Styles.menu-hover : touch.has-hover ? #edf4fc : transparent;
+        background: focused ? Styles.menu-hover : touch.has-hover ? Styles.item-hover : transparent;
         border-width: 1phx;
-        border-color: focused ? #8dbcec : touch.has-hover ? #bfdcfb : transparent;
+        border-color: focused ? Styles.item-focus-border : touch.has-hover ? Styles.item-hover-border : transparent;
     }
 
     HorizontalLayout {
@@ -92,7 +92,7 @@ export component BarDropdownItem {
                     viewbox-width: 20;
                     viewbox-height: 20;
                     commands: "M 4 10.5 L 8.5 15 L 16 5";
-                    stroke: #1a1a1a;
+                    stroke: Styles.glyph-color;
                     stroke-width: 2px;
                 }
             }
@@ -135,9 +135,9 @@ export component BarDropdownTextItem inherits Rectangle {
     height: Styles.bar-dropdown-compact-height;
 
     Rectangle {
-        background: focused ? Styles.menu-hover : touch.has-hover ? #edf4fc : transparent;
+        background: focused ? Styles.menu-hover : touch.has-hover ? Styles.item-hover : transparent;
         border-width: 1phx;
-        border-color: focused ? #8dbcec : touch.has-hover ? #bfdcfb : transparent;
+        border-color: focused ? Styles.item-focus-border : touch.has-hover ? Styles.item-hover-border : transparent;
     }
 
     HorizontalLayout {
@@ -166,9 +166,9 @@ export component BarSizeDropdownItem {
     height: Styles.bar-dropdown-height * 1.5;
 
     Rectangle {
-        background: touch.has-hover ? #edf4fc : transparent;
+        background: touch.has-hover ? Styles.item-hover : transparent;
         border-width: 1phx;
-        border-color: touch.has-hover ? #bfdcfb : transparent;
+        border-color: touch.has-hover ? Styles.item-hover-border : transparent;
     }
 
     HorizontalLayout {
@@ -181,7 +181,7 @@ export component BarSizeDropdownItem {
                 width: root.width * 0.7;
                 // The preview stops growing here: a wider stroke spills out of the row.
                 height: min(size, 40px);
-                background: black;
+                background: Styles.glyph-color;
             }
         }
 

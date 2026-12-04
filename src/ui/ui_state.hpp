@@ -17,6 +17,7 @@
 #include "edit-colors-window.h"
 #include "message-dialog.h"
 #include "resize-dialog.h"
+#include "settings-window.h"
 #include "store/store.hpp"
 #include "private/slint_timer.h"
 #include "render/direct_canvas.hpp"
@@ -133,6 +134,7 @@ private:
         bool gridlines = false;
         bool status_bar = true;
         bool ribbon = true;
+        bool maximized = false;
         std::string family;
         BrushKind brush_kind = BrushKind::Brush;
 
@@ -185,6 +187,27 @@ private:
     // The About window, made on first use.
     void ensure_about_window();
     void do_open_about();
+
+    // The options of the Settings window.
+    struct Preferences {
+        bool keep_transparency = false;
+        bool show_brush_size_sliders = false;
+        bool show_circle_color_picker = false;
+        bool dark_mode = false;
+    };
+    // The Settings window, made on first use.
+    void ensure_settings_window();
+    void do_open_settings();
+    // Reads the options the window shows, applies them and stores them.
+    void settings_window_changed();
+    // Puts `m_preferences` to work: the options the main window reads and the
+    // colors of every window.
+    void apply_preferences();
+    // Gives a dialog the colors the options ask for.
+    template <typename Handle>
+    void theme_dialog(Handle& dialog) {
+        if (dialog) (*dialog)->set_dark_mode(m_preferences.dark_mode);
+    }
 
     // The unsaved-changes question, made on first use.
     [[nodiscard]] bool direct() const noexcept { return m_direct && m_direct->active(); }
@@ -273,6 +296,8 @@ private:
     std::optional<slint::ComponentHandle<lsp_colors::EditColorsWindow>>
             m_color_window;
     std::optional<slint::ComponentHandle<lsp_about::AboutWindow>> m_about_window;
+    std::optional<slint::ComponentHandle<lsp_settings::SettingsWindow>> m_settings_window;
+    Preferences m_preferences;
     std::optional<slint::ComponentHandle<lsp_confirm::ConfirmDialog>>
             m_confirm_window;
     std::optional<slint::ComponentHandle<lsp_message::MessageDialog>>

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0
 
 import { Win10 } from "../win10.slint";
+import { Styles } from "../styles.slint";
 
 component ScrollViewButton inherits TouchArea {
     in property <string> arrow-path;
@@ -10,7 +11,7 @@ component ScrollViewButton inherits TouchArea {
     height: 14px;
 
     Rectangle {
-        background: root.pressed ? #d0d0d0 : root.has-hover ? #dadada : transparent;
+        background: root.pressed ? Styles.scroll-button-pressed : root.has-hover ? Styles.scroll-button-hover : transparent;
         Path {
             x: 3px;
             y: 3px;
@@ -40,7 +41,7 @@ component ScrollBar inherits Rectangle {
     property <length> track-size: root.horizontal ? root.width - 2 * root.offset : root.height - 2 * offset;
     property <length> step-size: 10px;
 
-    background: #f0f0f0;
+    background: Styles.scroll-track;
     visible: (self.policy == ScrollBarPolicy.always-on) || (self.policy == ScrollBarPolicy.as-needed && self.maximum > 0);
     clip: true;
 
@@ -49,7 +50,7 @@ component ScrollBar inherits Rectangle {
         height: root.horizontal ? root.size : root.maximum <= 0phx ? 0phx : max(min(16px, root.height), root.track-size * (root.page-size / (root.maximum + root.page-size)));
         x: !root.horizontal ? parent.width - 2px - self.width : root.offset + (root.track-size - thumb.width) * (-root.value / root.maximum);
         y: root.horizontal ? parent.height - 2px - self.height : root.offset + (root.track-size - thumb.height) * (-root.value / root.maximum);
-        background: touch-area.pressed ? #606060 : touch-area.has-hover ? #a6a6a6 : #cdcdcd;
+        background: touch-area.pressed ? Styles.scroll-thumb-pressed : touch-area.has-hover ? Styles.scroll-thumb-hover : Styles.scroll-thumb;
     }
 
     touch-area := TouchArea {

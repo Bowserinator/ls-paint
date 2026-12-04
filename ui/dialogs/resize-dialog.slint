@@ -1,3 +1,4 @@
+import { Theme } from "../theme.slint";
 import { Win10, WinButton, WinCheckBox, WinFieldLabel, WinGroupBox, WinNumberBox, WinRadio } from "../win10.slint";
 
 // A double arrow along one axis, the mark that says which direction a field
@@ -74,6 +75,9 @@ export component ResizeDialog inherits Window {
     height: body.preferred-height + 2 * Win10.frame-width;
     always-on-top: true;
     default-font-family: "WeblySleek UI";
+    in property <bool> dark-mode: false;
+    init => { Theme.dark = root.dark-mode; }
+    changed dark-mode => { Theme.dark = self.dark-mode; }
 
     // Whether the resize fields are percentages of the current size or pixels.
     in-out property <bool> by-percentage: true;

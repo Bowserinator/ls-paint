@@ -1,3 +1,4 @@
+import { Theme } from "theme.slint";
 import { UserState, DocumentState, ZoomScale } from "globals.slint";
 import { Styles } from "styles.slint";
 
@@ -15,17 +16,19 @@ component ZoomButton inherits Rectangle {
         height: 20px;
         border-radius: 10px;
         border-width: 1phx;
-        border-color: touch.has-hover ? #6f7377 : #8e9195;
+        border-color: touch.has-hover ? Styles.status-button-border-hover : Styles.status-button-border;
         background: touch.pressed
-            ? @linear-gradient(180deg, #d4d6d8 0%, #bfc2c5 100%)
-            : @linear-gradient(180deg, #fcfcfc 0%, #d9dbdd 100%);
+            ? (Theme.dark ? @linear-gradient(180deg, #4a4a4a 0%, #3a3a3a 100%)
+                          : @linear-gradient(180deg, #d4d6d8 0%, #bfc2c5 100%))
+            : (Theme.dark ? @linear-gradient(180deg, #3f3f3f 0%, #2f2f2f 100%)
+                          : @linear-gradient(180deg, #fcfcfc 0%, #d9dbdd 100%));
 
         Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: 8px;
             height: 2px;
-            background: #4d4d4d;
+            background: Styles.status-glyph;
         }
 
         if root.plus : Rectangle {
@@ -33,7 +36,7 @@ component ZoomButton inherits Rectangle {
             y: (parent.height - self.height) / 2;
             width: 2px;
             height: 8px;
-            background: #4d4d4d;
+            background: Styles.status-glyph;
         }
     }
 
@@ -70,9 +73,9 @@ component ZoomSlider inherits Rectangle {
         y: (parent.height - root.groove-height) / 2;
         width: parent.width;
         height: root.groove-height;
-        background: #e6e9ea;
+        background: Styles.status-track;
         border-width: 1phx;
-        border-color: #d6d6d6;
+        border-color: Styles.status-border;
     }
 
     Path {
@@ -117,7 +120,7 @@ component StatusReadout inherits Rectangle {
     in property <image> icon;
     in property <string> value;
 
-    background: #f7f8fa;
+    background: Styles.status-background;
 
     StatusGlyph {
         x: 6px;
@@ -143,7 +146,7 @@ component StatusReadout inherits Rectangle {
 // The line that parts two readings.
 component StatusDivider inherits Rectangle {
     width: 1phx;
-    background: #c8ccd2;
+    background: Styles.status-rule;
 }
 
 // The strip along the bottom, split like MS Paint's: where the pointer is,
@@ -151,7 +154,7 @@ component StatusDivider inherits Rectangle {
 // a blank held for later, and the zoom controls on the right. Every cell is a
 // sunken box.
 export component StatusBar inherits Rectangle {
-    background: #f0f0f0;
+    background: Styles.status-face;
     vertical-stretch: 0;
     min-height: 26px;
 
@@ -211,7 +214,7 @@ export component StatusBar inherits Rectangle {
         // A blank, kept for whatever the ribbon grows next.
         Rectangle {
             horizontal-stretch: 1;
-            background: #f7f8fa;
+            background: Styles.status-background;
         }
 
         StatusDivider {}

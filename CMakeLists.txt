@@ -162,6 +162,7 @@ slint_target_sources(ls_paint ui/dialogs/about-window.slint NAMESPACE lsp_about)
 slint_target_sources(ls_paint ui/dialogs/confirm-dialog.slint NAMESPACE lsp_confirm)
 slint_target_sources(ls_paint ui/dialogs/message-dialog.slint NAMESPACE lsp_message)
 slint_target_sources(ls_paint ui/dialogs/resize-dialog.slint NAMESPACE lsp_resize)
+slint_target_sources(ls_paint ui/dialogs/settings-window.slint NAMESPACE lsp_settings)
 
 if(WIN32)
     target_sources(ls_paint PRIVATE icons/ls_paint.rc)

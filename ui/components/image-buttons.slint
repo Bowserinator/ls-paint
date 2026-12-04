@@ -17,8 +17,8 @@ component ImageButtonBase inherits Rectangle {
     opacity: enabled ? 1.0 : 0.4;
     border-radius: 0;
     border-width: 1phx;
-    border-color: focused ? #8dbcec : touch.pressed ? #a0c6ed : (force_hover || touch.has-hover) ? #bedbf8 : transparent;
-    background: focused ? Styles.menu-hover : touch.pressed ? #d5e6f7 : transparent;
+    border-color: focused ? Styles.item-focus-border : touch.pressed ? Styles.item-press-border : (force_hover || touch.has-hover) ? Styles.item-hover-border : transparent;
+    background: focused ? Styles.menu-hover : touch.pressed ? Styles.item-pressed : transparent;
 
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -309,7 +309,7 @@ export component ColorButton inherits ImageButtonBase {
         width: round(root.width / 1phx) * 1phx;
         height: round(root.height / 1phx) * 1phx;
         border-width: 1phx;
-        border-color: root.is-pressed ? #a0c6ed : root.is-hovered ? #bedbf8 : Styles.bar-border-light;
+        border-color: root.is-pressed ? Styles.item-press-border : root.is-hovered ? Styles.item-hover-border : Styles.bar-border-light;
 
         Rectangle {
             x: 2phx;

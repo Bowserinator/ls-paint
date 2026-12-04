@@ -59,6 +59,8 @@ public:
 
     [[nodiscard]] PixelBuffer read_reduced(RectI area, int factor) const override;
 
+    [[nodiscard]] bool uses_graphics_card() const override { return true; }
+
     void present() override;
     [[nodiscard]] TextureHandle display_texture(int level) override;
 

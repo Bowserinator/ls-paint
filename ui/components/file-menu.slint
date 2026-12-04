@@ -45,6 +45,11 @@ export component FileMenu {
             }
             LargeDropdownDivider {}
             LargeDropdownItem {
+                icon: @image-url("../../icons/settings.png");
+                before: "Set"; key: "t"; after: "ings";
+                clicked => { UserState.settings(); }
+            }
+            LargeDropdownItem {
                 icon: @image-url("../../icons/file-exit.png");
                 before: "E"; key: "x"; after: "it";
                 clicked => { UserState.file-exit(); }
@@ -58,7 +63,7 @@ export component FileMenu {
         }
         Rectangle {
             width: 1phx;
-            background: #fefeff;
+            background: Styles.rule-highlight;
         }
 
         VerticalLayout {
@@ -85,7 +90,7 @@ export component FileMenu {
                 Rectangle {
                     y: Styles.recent-row-height + 1phx;
                     height: 1phx;
-                    background: #fefeff;
+                    background: Styles.rule-highlight;
                 }
             }
 
@@ -99,7 +104,7 @@ export component FileMenu {
                     : 0px;
 
                 Rectangle {
-                    background: touch.has-hover ? #e5f1fc : transparent;
+                    background: touch.has-hover ? Styles.item-hover : transparent;
                 }
 
                 MnemonicLabel {

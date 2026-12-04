@@ -1,3 +1,4 @@
+import { Theme } from "../theme.slint";
 import { Win10, WinButton } from "../win10.slint";
 
 // The question asked before throwing work away, laid out like a Windows message
@@ -10,6 +11,9 @@ export component ConfirmDialog inherits Window {
     height: body.preferred-height + 2 * Win10.frame-width;
     always-on-top: true;
     default-font-family: "WeblySleek UI";
+    in property <bool> dark-mode: false;
+    init => { Theme.dark = root.dark-mode; }
+    changed dark-mode => { Theme.dark = self.dark-mode; }
 
     in property <string> message: "";
 

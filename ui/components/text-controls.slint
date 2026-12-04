@@ -12,9 +12,9 @@ export component ValueButton inherits Rectangle {
     callback clicked;
 
     height: 22px;
-    background: focused ? Styles.menu-hover : touch.has-hover ? #e5f1fb : white;
+    background: focused ? Styles.menu-hover : touch.has-hover ? Styles.item-hover : Styles.panel-background;
     border-width: 1phx;
-    border-color: focused ? #8dbcec : #c8c8c8;
+    border-color: focused ? Styles.item-focus-border : Styles.field-edge;
 
     HorizontalLayout {
         padding-left: 6px;
@@ -36,7 +36,7 @@ export component ValueButton inherits Rectangle {
 
             DropdownArrow {
                 y: (parent.height - self.height) / 2;
-                arrow-color: #555;
+                arrow-color: Styles.glyph-muted-color;
             }
         }
     }
@@ -62,9 +62,9 @@ export component StyleToggle inherits Rectangle {
 
     width: 24px;
     height: 22px;
-    background: active ? Styles.menu-hover : touch.has-hover ? #e5f1fb : transparent;
+    background: active ? Styles.menu-hover : touch.has-hover ? Styles.item-hover : transparent;
     border-width: 1phx;
-    border-color: active ? #8dbcec : transparent;
+    border-color: active ? Styles.item-focus-border : transparent;
 
     Text {
         text: root.glyph;

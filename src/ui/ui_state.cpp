@@ -808,6 +808,7 @@ UiState::UiState(AppWindow& window, AppController& controller)
     m_window.global<UserState>().on_resize_dialog([this] { do_open_resize_dialog(); });
     m_window.global<UserState>().on_edit_colors([this] { do_open_color_dialog(); });
     m_window.global<UserState>().on_about([this] { do_open_about(); });
+    m_window.global<UserState>().on_settings([this] { do_open_settings(); });
 
     // The window's close button asks the same question as File > Exit.
     m_window.window().on_close_requested([this] {
@@ -860,6 +861,12 @@ void UiState::load_settings() {
         if (const std::optional<BrushKind> kind = brush::from_name(*stored))
             m_window.global<ToolOptions>().set_brush_kind(brush_to_slint(*kind));
     }
+
+    m_preferences.keep_transparency = stored_bool(*m_settings, kStoreKeyKeepTransparency).value_or(false);
+    m_preferences.show_brush_size_sliders = stored_bool(*m_settings, kStoreKeyBrushSliders).value_or(false);
+    m_preferences.show_circle_color_picker = stored_bool(*m_settings, kStoreKeyCirclePicker).value_or(false);
+    m_preferences.dark_mode = stored_bool(*m_settings, kStoreKeyDarkMode).value_or(false);
+    apply_preferences();
 
     restore_settings();
 
@@ -1080,6 +1087,15 @@ UiState::SettingsSnapshot UiState::current_settings() const {
     snapshot.gridlines = user.get_show_gridlines();
     snapshot.status_bar = user.get_show_status_bar();
     snapshot.ribbon = user.get_show_ribbon();
+    snapshot.maximized = window.is_maximized();
+    // A maximized window is as large as the screen, which says nothing of the
+    // size it comes back to, so that stays what it was.
+    if (snapshot.maximized && m_stored_settings.width > 0) {
+        snapshot.x = m_stored_settings.x;
+        snapshot.y = m_stored_settings.y;
+        snapshot.width = m_stored_settings.width;
+        snapshot.height = m_stored_settings.height;
+    }
     snapshot.family = std::string(m_window.global<FontStyle>().get_family());
     snapshot.brush_kind = brush_from_slint(m_window.global<ToolOptions>().get_brush_kind());
     return snapshot;
@@ -1097,6 +1113,11 @@ void UiState::restore_settings() {
     window.set_size(slint::LogicalSize({static_cast<float>(geometry.width), static_cast<float>(geometry.height)}));
     if (screens.position_supported && !screens.work_areas.empty())
         window.set_position(slint::LogicalPosition({static_cast<float>(geometry.x), static_cast<float>(geometry.y)}));
+    // The window has to be up before it can be maximized.
+    if (stored_bool(*m_settings, kStoreKeyWindowMaximized).value_or(false)) {
+        slint::Timer::single_shot(std::chrono::milliseconds(kRestoreMaximizeDelayMs),
+                                  [this] { m_window.window().set_maximized(true); });
+    }
 }
 
 void UiState::save_settings() {
@@ -1106,6 +1127,7 @@ void UiState::save_settings() {
     m_settings->set(kStoreKeyWindowY, std::to_string(snapshot.y));
     m_settings->set(kStoreKeyWindowWidth, std::to_string(snapshot.width));
     m_settings->set(kStoreKeyWindowHeight, std::to_string(snapshot.height));
+    m_settings->set(kStoreKeyWindowMaximized, snapshot.maximized ? "1" : "0");
     m_settings->set(kStoreKeyShowRulers, snapshot.rulers ? "1" : "0");
     m_settings->set(kStoreKeyShowGridlines, snapshot.gridlines ? "1" : "0");
     m_settings->set(kStoreKeyShowStatusBar, snapshot.status_bar ? "1" : "0");
@@ -1252,6 +1274,7 @@ void UiState::rotate_strip(const slint::Color& color) {
 void UiState::ensure_color_window() {
     if (m_color_window) return;
     m_color_window = lsp_colors::EditColorsWindow::create();
+    theme_dialog(m_color_window);
     lsp_colors::EditColorsWindow& window = **m_color_window;
     // The dialog keeps its own grid of custom colors, which the ribbon's strip
     // seeds.
@@ -1423,6 +1446,7 @@ void UiState::do_color_hex_edited(const slint::SharedString& text) {
 void UiState::ensure_about_window() {
     if (m_about_window) return;
     m_about_window = lsp_about::AboutWindow::create();
+    theme_dialog(m_about_window);
     (**m_about_window).on_closed([this] {
         if (m_about_window) (*m_about_window)->hide();
     });
@@ -1434,9 +1458,62 @@ void UiState::do_open_about() {
     center_dialog((*m_about_window)->window());
 }
 
+void UiState::ensure_settings_window() {
+    if (m_settings_window) return;
+    m_settings_window = lsp_settings::SettingsWindow::create();
+    theme_dialog(m_settings_window);
+    lsp_settings::SettingsWindow& window = **m_settings_window;
+    window.on_options_changed([this] { settings_window_changed(); });
+    window.on_closed([this] {
+        if (m_settings_window) (*m_settings_window)->hide();
+    });
+}
+
+void UiState::do_open_settings() {
+    ensure_settings_window();
+    lsp_settings::SettingsWindow& window = **m_settings_window;
+    window.set_keep_transparency(m_preferences.keep_transparency);
+    window.set_show_brush_size_sliders(m_preferences.show_brush_size_sliders);
+    window.set_show_circle_color_picker(m_preferences.show_circle_color_picker);
+    window.set_dark_mode(m_preferences.dark_mode);
+    window.show();
+    center_dialog(window.window());
+}
+
+void UiState::settings_window_changed() {
+    if (!m_settings_window) return;
+    const lsp_settings::SettingsWindow& window = **m_settings_window;
+    m_preferences.keep_transparency = window.get_keep_transparency();
+    m_preferences.show_brush_size_sliders = window.get_show_brush_size_sliders();
+    m_preferences.show_circle_color_picker = window.get_show_circle_color_picker();
+    m_preferences.dark_mode = window.get_dark_mode();
+    apply_preferences();
+    if (!m_settings) return;
+    m_settings->set(kStoreKeyKeepTransparency, m_preferences.keep_transparency ? "1" : "0");
+    m_settings->set(kStoreKeyBrushSliders, m_preferences.show_brush_size_sliders ? "1" : "0");
+    m_settings->set(kStoreKeyCirclePicker, m_preferences.show_circle_color_picker ? "1" : "0");
+    m_settings->set(kStoreKeyDarkMode, m_preferences.dark_mode ? "1" : "0");
+    m_settings->save();
+}
+
+void UiState::apply_preferences() {
+    const UserState& user = m_window.global<UserState>();
+    user.set_keep_transparency(m_preferences.keep_transparency);
+    user.set_show_brush_size_sliders(m_preferences.show_brush_size_sliders);
+    user.set_show_circle_color_picker(m_preferences.show_circle_color_picker);
+    m_window.set_dark_mode(m_preferences.dark_mode);
+    theme_dialog(m_about_window);
+    theme_dialog(m_confirm_window);
+    theme_dialog(m_message_window);
+    theme_dialog(m_resize_window);
+    theme_dialog(m_color_window);
+    theme_dialog(m_settings_window);
+}
+
 void UiState::ensure_confirm_window() {
     if (m_confirm_window) return;
     m_confirm_window = lsp_confirm::ConfirmDialog::create();
+    theme_dialog(m_confirm_window);
     lsp_confirm::ConfirmDialog& dialog = **m_confirm_window;
     dialog.on_accepted([this] {
         close_confirm_window();
@@ -1481,6 +1558,7 @@ bool UiState::confirm_window_open() const noexcept {
 void UiState::ensure_message_window() {
     if (m_message_window) return;
     m_message_window = lsp_message::MessageDialog::create();
+    theme_dialog(m_message_window);
     (*m_message_window)->on_accepted([this] { close_message_window(); });
 }
 
@@ -1500,6 +1578,7 @@ bool UiState::message_window_open() const noexcept {
 void UiState::ensure_resize_window() {
     if (m_resize_window) return;
     m_resize_window = lsp_resize::ResizeDialog::create();
+    theme_dialog(m_resize_window);
     lsp_resize::ResizeDialog& dialog = **m_resize_window;
     dialog.on_accepted([this] { do_resize_ok(); });
     dialog.on_cancelled([this] { close_resize_window(); });
@@ -1900,7 +1979,9 @@ void UiState::refresh_move() {
 }
 
 void UiState::refresh_throttled(bool hover_only) {
-    const auto interval = std::chrono::milliseconds(kMinUpdateDebounceForMouseMoveMs);
+    const bool accelerated = m_controller.document().backend().uses_graphics_card();
+    const auto interval =
+        std::chrono::milliseconds(accelerated ? kMouseMoveDebounceGpuMs : kMouseMoveDebounceCpuMs);
     const auto now = std::chrono::steady_clock::now();
     m_move_hover_only = m_move_pending ? m_move_hover_only && hover_only : hover_only;
     if (m_move_pending) return;

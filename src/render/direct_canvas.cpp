@@ -47,7 +47,7 @@ void DirectCanvas::request_frame() {
 void DirectCanvas::on_rendering(slint::RenderingState state, slint::GraphicsAPI api) {
     switch (state) {
         case slint::RenderingState::RenderingSetup:
-            if (api == slint::GraphicsAPI::NativeOpenGL) {
+            if (api == slint::GraphicsAPI::OpenGL) {
                 adopt();
             } else if (canvas_backend_kind_from_environment() == CanvasBackendKind::OpenGL) {
                 report_failure("The window is not drawing with OpenGL, so it cannot use a texture of the canvas.");

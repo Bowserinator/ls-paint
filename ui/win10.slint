@@ -1,4 +1,5 @@
 import { Styles } from "styles.slint";
+import { Theme } from "theme.slint";
 
 // The look of the Windows 10 common dialogs: the flat gray face, the sunken
 // swatch edge, the blue-edged push button. The values were measured from a
@@ -8,25 +9,28 @@ import { Styles } from "styles.slint";
 // such dialog together.
 export global Win10 {
     // The frame and dots Windows draws around the control that has the focus.
-    out property<color> focus-color: #000000;
+    out property<color> focus-color: Theme.dark ? #ffffff : #000000;
 
     // Text
     out property<length> font-size: Styles.dialog-font-size;
-    out property<color> text-color: #000000;
+    out property<color> text-color: Theme.dark ? #ffffff : #000000;
     // The question a message box asks.
-    out property<color> message-color: #003399;
+    out property<color> message-color: Theme.dark ? #99c9ff : #003399;
 
     // The window: a one pixel frame around a gray face. The window managers of
     // the desktop draw the title bar and its close button.
-    out property<color> face-color: #f0f0f0;
-    out property<color> frame-color: #5c5a58;
+    out property<color> face-color: Theme.dark ? #2b2b2b : #f0f0f0;
+    out property<color> frame-color: Theme.dark ? #6b6b6b : #5c5a58;
     out property<physical-length> frame-width: 1phx;
     // The dimming behind a modal dialog.
-    out property<color> scrim-color: #00000040;
+    out property<color> scrim-color: Theme.dark ? #00000080 : #00000040;
 
     // The about window wears the same frame, in its own size.
     out property<length> about-width: 560px;
     out property<length> about-height: 383px;
+    // The settings window, a column of check boxes over an OK button.
+    out property<length> settings-width: 340px;
+    out property<length> settings-height: 190px;
 
     // A swatch and the step from one to the next in a grid.
     out property<length> swatch-width: 28px;
@@ -37,31 +41,33 @@ export global Win10 {
     // A box holding a value.
     out property<length> field-width: 36px;
     out property<length> field-height: 24px;
-    out property<color> field-color: #ffffff;
-    out property<color> field-border: #7a7a7a;
+    out property<color> field-color: Theme.dark ? #333333 : #ffffff;
+    out property<color> field-border: Theme.dark ? #9b9b9b : #7a7a7a;
     // The edit field wears a lighter frame than the number boxes.
-    out property<color> field-border-light: #a6a6a6;
+    out property<color> field-border-light: Theme.dark ? #7a7a7a : #a6a6a6;
 
     // The sunken edge of a swatch: two dark lines above and left, two light
     // lines below and right.
-    out property<color> bevel-dark: #a0a0a0;
-    out property<color> bevel-dark-inner: #696969;
-    out property<color> bevel-light-inner: #e3e3e3;
-    out property<color> bevel-light: #ffffff;
+    out property<color> bevel-dark: Theme.dark ? #5a5a5a : #a0a0a0;
+    out property<color> bevel-dark-inner: Theme.dark ? #3c3c3c : #696969;
+    out property<color> bevel-light-inner: Theme.dark ? #4a4a4a : #e3e3e3;
+    out property<color> bevel-light: Theme.dark ? #6b6b6b : #ffffff;
+    // The thin frame of a group box.
+    out property<color> group-line: Theme.dark ? #4a4a4a : #dcdcdc;
 
     // Push buttons. The system blue marks the default button and the one under
     // the pointer.
     out property<length> button-width: 86px;
     out property<length> button-height: 26px;
-    out property<color> button-face: #e1e1e1;
-    out property<color> button-border: #adadad;
-    out property<color> button-hover: #e5f1fb;
-    out property<color> button-pressed: #cce4f7;
+    out property<color> button-face: Theme.dark ? #333333 : #e1e1e1;
+    out property<color> button-border: Theme.dark ? #5a5a5a : #adadad;
+    out property<color> button-hover: Theme.dark ? #404040 : #e5f1fb;
+    out property<color> button-pressed: Theme.dark ? #4c4c4c : #cce4f7;
     out property<color> accent: #0078d7;
     out property<color> accent-pressed: #005499;
-    out property<color> button-off-face: #cccccc;
-    out property<color> button-off-border: #bfbfbf;
-    out property<color> button-off-text: #838383;
+    out property<color> button-off-face: Theme.dark ? #2f2f2f : #cccccc;
+    out property<color> button-off-border: Theme.dark ? #454545 : #bfbfbf;
+    out property<color> button-off-text: Theme.dark ? #7a7a7a : #838383;
 }
 
 // A box with the sunken edge Windows draws around a swatch: dark lines above and
@@ -289,7 +295,7 @@ export component WinRadio inherits Rectangle {
                 width: 13px;
                 height: 13px;
                 border-radius: 6.5px;
-                background: white;
+                background: Win10.field-color;
                 border-width: 1phx;
                 border-color: touch.has-hover ? Win10.accent : Win10.field-border;
 
@@ -338,7 +344,7 @@ export component WinCheckBox inherits Rectangle {
             Rectangle {
                 width: 13px;
                 height: 13px;
-                background: white;
+                background: Win10.field-color;
                 border-width: 1phx;
                 border-color: touch.has-hover ? Win10.accent : Win10.field-border;
 
@@ -383,7 +389,7 @@ export component WinGroupBox inherits Rectangle {
         y: 8px;
         height: parent.height - 8px;
         border-width: 1phx;
-        border-color: #dcdcdc;
+        border-color: Win10.group-line;
     }
 
     Rectangle {

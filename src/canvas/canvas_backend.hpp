@@ -100,6 +100,9 @@ public:
     // has no quicker way to do it than reading the pixels.
     [[nodiscard]] virtual PixelBuffer read_reduced(RectI area, int factor) const = 0;
 
+    // Whether the graphics card does the painting.
+    [[nodiscard]] virtual bool uses_graphics_card() const = 0;
+
     // Makes the latest state available to the display.
     virtual void present() = 0;
     // The picture as it is shown, averaged down by 2 to the power of `level`
