@@ -15,7 +15,6 @@ component ImageButtonBase inherits Rectangle {
     callback clicked <=> touch.clicked;
 
     opacity: enabled ? 1.0 : 0.4;
-    border-radius: 0;
     border-width: 1phx;
     border-color: focused ? Styles.item-focus-border : touch.pressed ? Styles.item-press-border : (force_hover || touch.has-hover) ? Styles.item-hover-border : transparent;
     background: focused ? Styles.menu-hover : touch.pressed ? Styles.item-pressed : transparent;
@@ -48,7 +47,6 @@ component ButtonText inherits Text {
     color: Styles.bar-text-color;
     // A caption stays on one line: a squeezed button shortens it instead of
     // stacking its letters.
-    wrap: no-wrap;
     overflow: elide;
     horizontal-alignment: center;
     // A caption shares its row with an icon, so it is centred against it rather
@@ -75,7 +73,6 @@ component LargeIcon inherits Rectangle {
         source: root.icon;
     }
     if root.boxed : Rectangle {
-        background: transparent;
         border-width: 1phx;
         border-color: Styles.ribbon-icon-border-color;
     }

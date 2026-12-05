@@ -1,0 +1,221 @@
+import { Styles } from "../styles.slint";
+import { UserState } from "../globals.slint";
+import { ColorWheel } from "color-wheel.slint";
+
+// The color wheel in a small panel that floats over the canvas view. It edits
+// whichever of the two colors is active. The panel is dragged by the dots in
+// its top strip and sized by the corner opposite the view's corner it is
+// anchored to; where it sits and how large it is are kept as distances from the
+// view's right and bottom edges, so it stays by that corner when the window
+// changes size, and it never leaves the view.
+export component FloatingColorWheel inherits Rectangle {
+    // The size of the view the panel floats in.
+    in property <length> view-width;
+    in property <length> view-height;
+
+    // The gap the panel keeps from every edge of the view.
+    property <length> gap: 4px;
+    property <length> strip-height: 18px;
+    property <length> pad: 8px;
+    property <length> min-size: 120px;
+
+    // The color being edited, and the hue, saturation and value of it. They are
+    // kept here rather than worked out from the color each time, so a grey does
+    // not lose the hue it was picked with.
+    property <color> active-color: UserState.color_idx == 0 ? UserState.primary-color : UserState.secondary-color;
+    property <float> hue: 0;
+    property <float> saturation: 0;
+    property <float> value: 0;
+    // The last color the wheel made, to tell its own changes from others.
+    property <color> own: black;
+
+    // The geometry during a gesture, and while one is under way.
+    property <bool> moving: false;
+    property <bool> sizing: false;
+    property <length> live-right: 0px;
+    property <length> live-bottom: 0px;
+    property <length> live-size: 0px;
+
+    // What shows: the stored or the live geometry, held inside the view.
+    property <length> shown-size: max(root.min-size, min(
+        root.sizing ? root.live-size : UserState.wheel-size,
+        min(root.view-width - 2 * root.gap, root.view-height - 2 * root.gap - root.strip-height + root.pad)));
+    property <length> panel-height: root.shown-size - root.pad + root.strip-height;
+    property <length> shown-right: max(root.gap, min(
+        root.moving ? root.live-right : UserState.wheel-right,
+        max(root.gap, root.view-width - root.shown-size - root.gap)));
+    property <length> shown-bottom: max(root.gap, min(
+        root.moving ? root.live-bottom : UserState.wheel-bottom,
+        max(root.gap, root.view-height - root.panel-height - root.gap)));
+
+    x: root.view-width - root.shown-right - root.shown-size;
+    y: root.view-height - root.shown-bottom - root.panel-height;
+    width: root.shown-size;
+    height: root.panel-height;
+    background: Styles.panel-background;
+    border-width: 1phx;
+    border-color: Styles.bar-border-light;
+    drop-shadow-blur: 6px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: rgba(0, 0, 0, 0.18);
+
+    // The wheel follows a color someone else changed.
+    changed active-color => {
+        if (self.active-color != self.own) {
+            self.load();
+        }
+    }
+    init => { self.load(); }
+
+    function load() {
+        let hsv = root.active-color.to-hsv();
+        root.hue = hsv.hue;
+        root.saturation = hsv.saturation;
+        root.value = hsv.value;
+        root.own = root.active-color;
+    }
+
+    // Makes the color of the wheel the color being edited.
+    function apply() {
+        let made = Colors.hsv(root.hue, root.saturation, root.value, 1);
+        root.own = made;
+        if (UserState.color_idx == 0) {
+            UserState.primary-color = made;
+        } else {
+            UserState.secondary-color = made;
+        }
+        UserState.floating-color-picked();
+    }
+
+    // The strip: three dots, which hold the panel to drag it by. Its slightly
+    // darker face tells the pointer where the handle is.
+    property <length> dot-size: 3px;
+    property <length> dot-gap: 4px;
+    property <length> dots-width: 3 * root.dot-size + 2 * root.dot-gap;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: root.strip-height;
+        background: rgba(0, 0, 0, 0.03);
+    }
+
+    // The dots are drawn rather than typed so they sit in the middle of the
+    // strip instead of on a text baseline.
+    for i in [0, 1, 2] : Rectangle {
+        x: (parent.width - root.dots-width) / 2 + i * (root.dot-size + root.dot-gap);
+        y: (root.strip-height - root.dot-size) / 2;
+        width: root.dot-size;
+        height: root.dot-size;
+        border-radius: root.dot-size / 2;
+        background: Styles.glyph-muted-color;
+    }
+
+    strip-touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: root.strip-height;
+        mouse-cursor: MouseCursor.move;
+        property <length> start-x;
+        property <length> start-y;
+
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                self.start-x = self.mouse-x;
+                self.start-y = self.mouse-y;
+                root.live-right = root.shown-right;
+                root.live-bottom = root.shown-bottom;
+                root.moving = true;
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                if (root.moving) {
+                    // Read before the gesture ends, while the live geometry shows.
+                    let right = root.shown-right;
+                    let bottom = root.shown-bottom;
+                    root.moving = false;
+                    UserState.wheel-right = right;
+                    UserState.wheel-bottom = bottom;
+                    UserState.floating-wheel-moved();
+                }
+            }
+        }
+
+        moved => {
+            if (root.moving) {
+                // The panel is under the pointer, so how far the pointer is from
+                // where it took hold is how far the panel has to go. Right and
+                // bottom grow as the panel goes left and up.
+                root.live-right = max(root.gap, min(root.live-right - (self.mouse-x - self.start-x),
+                    max(root.gap, root.view-width - root.shown-size - root.gap)));
+                root.live-bottom = max(root.gap, min(root.live-bottom - (self.mouse-y - self.start-y),
+                    max(root.gap, root.view-height - root.panel-height - root.gap)));
+            }
+        }
+    }
+
+    ColorWheel {
+        x: root.pad;
+        y: root.strip-height;
+        width: root.shown-size - 2 * root.pad;
+        surface: Styles.panel-background;
+        hue: root.hue;
+        saturation: root.saturation;
+        value: root.value;
+        current: Colors.hsv(root.hue, root.saturation, root.value, 1);
+        hue-color: Colors.hsv(root.hue, 1, 1, 1);
+
+        ring-picked(u, v) => {
+            let dx = u - 0.5;
+            let dy = v - 0.5;
+            if (dx != 0 || dy != 0) {
+                // Zero degrees is the top of the ring and the hue grows
+                // clockwise, as the ring is painted.
+                root.hue = mod(Math.atan2(dx, -dy) / 1deg + 360, 360);
+                root.apply();
+            }
+        }
+        square-picked(u, v) => {
+            root.saturation = max(0, min(1, u));
+            root.value = max(0, min(1, 1 - v));
+            root.apply();
+        }
+    }
+
+    // The corner that sizes the panel: the one far from the corner it is
+    // anchored to, so that growing it never pushes the panel out of the view.
+    size-touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 14px;
+        height: 14px;
+        mouse-cursor: MouseCursor.nwse-resize;
+        property <length> start-x;
+        property <length> start-y;
+
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                self.start-x = self.mouse-x;
+                self.start-y = self.mouse-y;
+                root.live-size = root.shown-size;
+                root.sizing = true;
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                if (root.sizing) {
+                    let size = root.shown-size;
+                    root.sizing = false;
+                    UserState.wheel-size = size;
+                    UserState.floating-wheel-moved();
+                }
+            }
+        }
+
+        moved => {
+            if (root.sizing) {
+                // The corner is under the pointer: the panel is as much wider
+                // and taller as the pointer is left of and above where it took
+                // hold.
+                root.live-size = root.shown-size - ((self.mouse-x - self.start-x) + (self.mouse-y - self.start-y)) / 2;
+            }
+        }
+    }
+}

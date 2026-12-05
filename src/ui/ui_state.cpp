@@ -837,6 +837,15 @@ UiState::UiState(AppWindow& window, AppController& controller)
     m_window.global<UserState>().on_edit_colors([this] { do_open_color_dialog(); });
     m_window.global<UserState>().on_about([this] { do_open_about(); });
     m_window.global<UserState>().on_settings([this] { do_open_settings(); });
+    m_window.global<UserState>().on_floating_color_picked([this] { sync_colors(); });
+    m_window.global<UserState>().on_floating_wheel_moved([this] {
+        if (!m_settings) return;
+        const UserState& user = m_window.global<UserState>();
+        m_settings->set(kStoreKeyWheelRight, std::to_string(round_to_int(user.get_wheel_right())));
+        m_settings->set(kStoreKeyWheelBottom, std::to_string(round_to_int(user.get_wheel_bottom())));
+        m_settings->set(kStoreKeyWheelSize, std::to_string(round_to_int(user.get_wheel_size())));
+        m_settings->save();
+    });
 
     // The window's close button asks the same question as File > Exit.
     m_window.window().on_close_requested([this] {
@@ -895,6 +904,15 @@ void UiState::load_settings() {
     m_preferences.show_circle_color_picker = stored_bool(*m_settings, kStoreKeyCirclePicker).value_or(false);
     m_preferences.dark_mode = stored_bool(*m_settings, kStoreKeyDarkMode).value_or(false);
     apply_preferences();
+    {
+        const UserState& user = m_window.global<UserState>();
+        if (const std::optional<int> right = stored_int(*m_settings, kStoreKeyWheelRight))
+            user.set_wheel_right(static_cast<float>(*right));
+        if (const std::optional<int> bottom = stored_int(*m_settings, kStoreKeyWheelBottom))
+            user.set_wheel_bottom(static_cast<float>(*bottom));
+        if (const std::optional<int> size = stored_int(*m_settings, kStoreKeyWheelSize))
+            user.set_wheel_size(static_cast<float>(*size));
+    }
 
     restore_settings();
 

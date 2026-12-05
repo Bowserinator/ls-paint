@@ -35,6 +35,15 @@ set(DEFAULT_SLINT_EMBED_RESOURCES embed-files CACHE STRING "How the Slint compil
 
 FetchContent_MakeAvailable(Slint)
 
+# Cargo warns on every build about a workspace package description that no
+# Slint crate inherits. Drop the unused field from the fetched source.
+set(_slint_cargo_toml "${slint_SOURCE_DIR}/Cargo.toml")
+file(READ "${_slint_cargo_toml}" _slint_cargo)
+if(_slint_cargo MATCHES "description = \"Declarative GUI toolkit")
+    string(REGEX REPLACE "description = \"Declarative GUI toolkit[^\n]*\n" "" _slint_cargo "${_slint_cargo}")
+    file(WRITE "${_slint_cargo_toml}" "${_slint_cargo}")
+endif()
+
 # jemalloc appends inherited Make flags to Cargo's flags, turning options into targets.
 corrosion_set_env_vars(slint_cpp "MAKEFLAGS=")
 corrosion_set_env_vars(slint-compiler "MAKEFLAGS=")
@@ -153,16 +162,16 @@ find_package(Threads REQUIRED)
 target_link_libraries(ls_paint PRIVATE lsp_core Slint::Slint Threads::Threads)
 # Keep scale overrides at runtime, not frozen into separately generated windows.
 list(APPEND SLINT_COMPILER_ENV_VARS --unset=SLINT_SCALE_FACTOR)
-slint_target_sources(ls_paint ui/appwindow.slint)
+slint_target_sources(ls_paint ui/appwindow.slint EDITION 1.19)
 # The two dialogs are real windows, shown from the application code. Each is
 # compiled in its own namespace: the files they share with the ribbon would
 # otherwise put the same symbols in the generated code twice.
-slint_target_sources(ls_paint ui/dialogs/edit-colors-window.slint NAMESPACE lsp_colors)
-slint_target_sources(ls_paint ui/dialogs/about-window.slint NAMESPACE lsp_about)
-slint_target_sources(ls_paint ui/dialogs/confirm-dialog.slint NAMESPACE lsp_confirm)
-slint_target_sources(ls_paint ui/dialogs/message-dialog.slint NAMESPACE lsp_message)
-slint_target_sources(ls_paint ui/dialogs/resize-dialog.slint NAMESPACE lsp_resize)
-slint_target_sources(ls_paint ui/dialogs/settings-window.slint NAMESPACE lsp_settings)
+slint_target_sources(ls_paint ui/dialogs/edit-colors-window.slint NAMESPACE lsp_colors EDITION 1.19)
+slint_target_sources(ls_paint ui/dialogs/about-window.slint NAMESPACE lsp_about EDITION 1.19)
+slint_target_sources(ls_paint ui/dialogs/confirm-dialog.slint NAMESPACE lsp_confirm EDITION 1.19)
+slint_target_sources(ls_paint ui/dialogs/message-dialog.slint NAMESPACE lsp_message EDITION 1.19)
+slint_target_sources(ls_paint ui/dialogs/resize-dialog.slint NAMESPACE lsp_resize EDITION 1.19)
+slint_target_sources(ls_paint ui/dialogs/settings-window.slint NAMESPACE lsp_settings EDITION 1.19)
 
 if(WIN32)
     target_sources(ls_paint PRIVATE icons/ls_paint.rc)

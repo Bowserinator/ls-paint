@@ -1,0 +1,164 @@
+import { WinSunken } from "../win10.slint";
+import { Styles } from "../styles.slint";
+
+// A hue ring with the saturation and value square inside it, and a marker on
+// each. It draws what it is told and reports where the pointer picked, as
+// fractions of its own width and height; whoever owns it turns that into a
+// color. It is as large as its width, and it keeps the proportions of the Edit
+// Colors dialog's picker at any size.
+//
+// A rounded box does not clip a gradient, so the corners the gradient paints
+// outside the ring are covered with the `surface` color: the even-odd rule
+// leaves the circle itself alone.
+export component ColorWheel inherits Rectangle {
+    // The color behind the ring, which shows in its corners and its middle.
+    in property <color> surface: white;
+    in property <float> hue: 0;         // degrees
+    in property <float> saturation: 0;  // 0..1
+    in property <float> value: 0;       // 0..1
+    // The color the markers show, and the hue at full saturation and value,
+    // which the square shades.
+    in property <color> current: black;
+    in property <color> hue-color: red;
+
+    // The pointer went down or moved on the ring or the square, where on the
+    // box it is.
+    callback ring-picked(float, float);
+    callback square-picked(float, float);
+
+    height: self.width;
+
+    // The inner edge of the ring and the side of the square, in the proportions
+    // of the Edit Colors dialog.
+    property <length> ring-inner: root.width * Styles.dialog-ring-inner / Styles.dialog-ring-size;
+    property <length> square-size: root.width * Styles.dialog-square-size / Styles.dialog-ring-size;
+    // Whether the button went down on the ring and is still held.
+    property <bool> ring-drag: false;
+
+    Rectangle {
+        background: @conic-gradient(from 0deg,
+            #ff0000 0deg, #ffff00 60deg, #00ff00 120deg,
+            #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg,
+            #ff0000 360deg);
+    }
+
+    // It reaches one pixel past the box on every side, so the edge of the
+    // gradient never shows through where the path is anti-aliased.
+    Path {
+        x: -1px;
+        y: -1px;
+        width: parent.width + 2px;
+        height: parent.height + 2px;
+        viewbox-width: 232;
+        viewbox-height: 232;
+        fill: root.surface;
+        fill-rule: evenodd;
+        commands: "M 0 0 L 232 0 L 232 232 L 0 232 Z "
+                + "M 116 1 A 115 115 0 1 0 116 231 A 115 115 0 1 0 116 1 Z";
+    }
+
+    Rectangle {
+        x: (parent.width - root.ring-inner) / 2;
+        y: (parent.height - root.ring-inner) / 2;
+        width: root.ring-inner;
+        height: root.ring-inner;
+        border-radius: root.ring-inner / 2;
+        background: root.surface;
+    }
+
+    // The square sits in the same sunken edge as a swatch, one pixel wide.
+    WinSunken {
+        x: (parent.width - root.square-size) / 2 - 1phx;
+        y: (parent.height - root.square-size) / 2 - 1phx;
+        width: root.square-size + 2phx;
+        height: root.square-size + 2phx;
+        deep: false;
+        face: root.hue-color;
+    }
+
+    // White on the left edge, black on the bottom edge, so the square reads as
+    // a saturation and value chart.
+    Rectangle {
+        x: (parent.width - root.square-size) / 2;
+        y: (parent.height - root.square-size) / 2;
+        width: root.square-size;
+        height: root.square-size;
+
+        Rectangle {
+            background: @linear-gradient(90deg, #ffffffff 0%, #ffffff00 100%);
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, #00000000 0%, #000000ff 100%);
+        }
+    }
+
+    // Where the hue is on the ring: halfway between its two edges.
+    Rectangle {
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        border-width: 2phx;
+        border-color: white;
+        background: root.hue-color;
+        x: parent.width / 2 + sin(root.hue * 1deg) * (root.width + root.ring-inner) / 4 - 7px;
+        y: parent.height / 2 - cos(root.hue * 1deg) * (root.width + root.ring-inner) / 4 - 7px;
+    }
+
+    // Where the saturation and the value are on the square.
+    Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        border-width: 1phx;
+        border-color: white;
+        background: root.current;
+        x: (parent.width - root.square-size) / 2 + root.saturation * root.square-size - 5px;
+        y: (parent.height - root.square-size) / 2 + (1 - root.value) * root.square-size - 5px;
+    }
+
+    // Both pickers follow the pointer only while the left button is held, from
+    // the press until the release, wherever the pointer wanders in between: the
+    // square clamps to its edges and the ring turns to the direction of the
+    // pointer. Moving over them with the button up changes nothing.
+    ring-touch := TouchArea {
+        mouse-cursor: MouseCursor.crosshair;
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                // A press starts a drag only on the ring itself, not on the
+                // corners outside it or the circle inside it.
+                let dx = (self.mouse-x - self.width / 2) / 1px;
+                let dy = (self.mouse-y - self.height / 2) / 1px;
+                let reach = sqrt(dx * dx + dy * dy) * 1px;
+                root.ring-drag = reach <= root.width / 2 && reach >= root.ring-inner / 2;
+                if (root.ring-drag) {
+                    root.ring-picked(self.mouse-x / self.width, self.mouse-y / self.height);
+                }
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                root.ring-drag = false;
+            }
+        }
+        moved => {
+            if (self.pressed && root.ring-drag) {
+                root.ring-picked(self.mouse-x / self.width, self.mouse-y / self.height);
+            }
+        }
+    }
+
+    TouchArea {
+        x: (parent.width - root.square-size) / 2;
+        y: (parent.height - root.square-size) / 2;
+        width: root.square-size;
+        height: root.square-size;
+        mouse-cursor: MouseCursor.crosshair;
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                root.square-picked(self.mouse-x / self.width, self.mouse-y / self.height);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.square-picked(self.mouse-x / self.width, self.mouse-y / self.height);
+            }
+        }
+    }
+}

@@ -21,7 +21,6 @@ component BrushGlyphButton inherits Rectangle {
 
     width: Styles.bar-brush-cell-size;
     height: Styles.bar-brush-cell-size;
-    background: transparent;
 
     changed hovered => { root.hover-changed(root.index, root.name, self.hovered); }
 
@@ -631,7 +630,6 @@ export component HomeBar inherits Bar {
         BarDivider {}
 
         grp-brushes := BarItemGroup {
-            title: "";
             brushes-btn := ImageButtonVerticalDropdown {
                 // "Brushes" is the longest group name, so its button is wider
                 // than the other merged buttons.
@@ -910,7 +908,6 @@ export component HomeBar inherits Bar {
                     visible: root.shapes-scrolls;
                     width: root.shapes-scrolls ? Styles.ribbon-shape-scrollbar : 0px;
                     height: 100%;
-                    spacing: 0px;
 
                     Rectangle {
                         width: 100%;
@@ -1032,7 +1029,6 @@ export component HomeBar inherits Bar {
         BarDivider {}
 
         grp-size := BarItemGroup {
-            title: "";
 
             size-dropdown := PopupWindow {
                 y: Styles.bar-dropdown-y;
@@ -1106,7 +1102,6 @@ export component HomeBar inherits Bar {
         }
 
         grp-about := BarItemGroup {
-            title: "";
             visible: about-fits;
             width: about-fits ? Styles.ribbon-width-about : 0px;
             ImageButtonVertical {

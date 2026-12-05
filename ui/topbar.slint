@@ -54,7 +54,6 @@ component RibbonTab inherits Rectangle {
         width: parent.width;
         height: parent.height;
         text: root.title;
-        wrap: no-wrap;
         color: root.backstage ? white : Styles.bar-text-color;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -84,7 +83,6 @@ component RibbonToggle inherits Rectangle {
         viewbox-width: 10;
         viewbox-height: 6;
         commands: root.open ? "M 1 5 L 5 1 L 9 5" : "M 1 1 L 5 5 L 9 1";
-        fill: transparent;
         stroke: Styles.bar-text-color;
         stroke-width: 1px;
     }
@@ -181,7 +179,6 @@ export component TopBar inherits Rectangle {
         y: 0px;
         height: Styles.tab-height;
         alignment: start;
-        spacing: 0;
 
         RibbonTab {
             width: Styles.tab-width-file;

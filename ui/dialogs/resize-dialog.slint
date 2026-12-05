@@ -8,7 +8,6 @@ component AxisGlyph inherits Rectangle {
 
     width: 34px;
     height: 26px;
-    background: transparent;
 
     if (!root.vertical) : Path {
         x: 2px;
@@ -100,8 +99,6 @@ export component ResizeDialog inherits Window {
     callback vertical-edited();
 
     Rectangle {
-        width: parent.width;
-        height: parent.height;
         background: Win10.face-color;
         border-width: Win10.frame-width;
         border-color: Win10.frame-color;

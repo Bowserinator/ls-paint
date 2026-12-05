@@ -143,8 +143,16 @@ export global UserState  {
     in-out property <bool> keep-transparency: false;
     // The sliders for brush size and brush opacity beside the canvas.
     in-out property <bool> show-brush-size-sliders: false;
-    // The circular color picker.
+    // The color wheel that floats over the canvas.
     in-out property <bool> show-circle-color-picker: false;
+    // Where the floating color wheel sits and how wide it is: its distances from
+    // the right and the bottom of the canvas view, kept between runs.
+    in-out property <length> wheel-right: 30px;
+    in-out property <length> wheel-bottom: 30px;
+    in-out property <length> wheel-size: 200px;
+    // The wheel was moved or sized, and the wheel picked a color.
+    callback floating-wheel-moved();
+    callback floating-color-picked();
 
     in property <[color]> color_palette;
     in-out property <int> color_idx: 0;

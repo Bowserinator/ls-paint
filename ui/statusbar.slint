@@ -41,7 +41,6 @@ component ZoomButton inherits Rectangle {
     }
 
     touch := TouchArea {
-        mouse-cursor: default;
         clicked => { root.clicked(); }
     }
 }
@@ -90,7 +89,6 @@ component ZoomSlider inherits Rectangle {
     }
 
     touch := TouchArea {
-        mouse-cursor: default;
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down
                 || (event.kind == PointerEventKind.move && touch.pressed)) {
@@ -166,7 +164,6 @@ export component StatusBar inherits Rectangle {
     HorizontalLayout {
         x: 0px;
         padding: 3px;
-        spacing: 0px;
 
         // Pointer position, in document pixels.
         StatusReadout {

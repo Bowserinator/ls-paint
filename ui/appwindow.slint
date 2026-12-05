@@ -8,6 +8,7 @@ import { CanvasResizeHandle } from "components/canvas-resize-handle.slint";
 import { CanvasMenuItem, CanvasMenuDivider, CanvasMenuFrame } from "components/canvas-menu.slint";
 import { CanvasRuler } from "components/canvas-ruler.slint";
 import { SideSlider } from "components/side-slider.slint";
+import { FloatingColorWheel } from "components/floating-color-wheel.slint";
 import { CanvasCursor } from "components/canvas-cursor.slint";
 
 import { UserState, DocumentState, DebugState, ETool, EContentTransform, ZoomScale, ShapeStyle, ShapeOverlay, FontStyle, TextOverlay, RotateOverlay, ResizeOverlay, MoveOverlay, EResizeCursor, ToolOptions, ViewArea, CanvasTile, StrokePatch } from "globals.slint";
@@ -424,8 +425,6 @@ export component AppWindow inherits Window {
     }
 
     focus-scope := FocusScope {
-        width: 100%;
-        height: 100%;
 
         key-pressed(event) => {
             if (root.follows-shift) {
@@ -605,7 +604,6 @@ export component AppWindow inherits Window {
                         y: root.canvas-origin;
                         width: root.canvas-w;
                         height: root.canvas-h;
-                        background: transparent;
 
                         canvas-menu := PopupWindow {
                             x: root.menu-x;
@@ -720,8 +718,6 @@ export component AppWindow inherits Window {
 
                         touch := TouchArea {
                             enabled: root.canvas-ready;
-                            width: 100%;
-                            height: 100%;
                             // Over the rotate zone the arrow the window draws at
                             // the pointer takes the cursor's place, so the system
                             // one is turned off while it shows.
@@ -955,7 +951,6 @@ export component AppWindow inherits Window {
                         y: root.canvas-origin;
                         width: root.canvas-w;
                         height: root.canvas-h;
-                        background: transparent;
                         clip: true;
 
                         for i in max(0.0, root.grid-last-col - root.grid-first-col + 1.0) : Rectangle {
@@ -1019,17 +1014,13 @@ export component AppWindow inherits Window {
                         changed mark-size => { UserState.measure-text(TextOverlay.content); }
                         changed mark-style => { UserState.measure-text(TextOverlay.content); }
                         changed mark-background => { UserState.measure-text(TextOverlay.content); }
-                        background: transparent;
                         // The frame is drawn as runs, so the solid border only
                         // holds the text one pixel clear of it.
                         border-width: root.hairline;
-                        border-color: transparent;
 
                         // A box with a size of its own cuts off what lies outside
                         // it, as the commit does.
                         Rectangle {
-                            width: 100%;
-                            height: 100%;
                             clip: TextOverlay.sized;
 
                             Image {
@@ -1063,9 +1054,7 @@ export component AppWindow inherits Window {
                                 font-size: FontStyle.size * UserState.zoom * FontStyle.preview-scale;
                                 font-italic: FontStyle.italic;
                                 font-weight: FontStyle.bold ? 700 : 400;
-                                wrap: no-wrap;
                                 single-line: false;
-                                vertical-alignment: top;
                                 horizontal-alignment: left;
                                 init => { self.focus(); }
                                 changed cursor-position-byte-offset => {
@@ -1242,7 +1231,6 @@ export component AppWindow inherits Window {
                         y: max(self.view-top, root.canvas-origin);
                         width: max(0px, root.snap(min(self.view-left + self.view-w, root.canvas-origin + root.canvas-w)) - self.x);
                         height: max(0px, root.snap(min(self.view-top + self.view-h, root.canvas-origin + root.canvas-h)) - self.y);
-                        background: transparent;
                         border-width: root.hairline;
                         border-color: #000000;
                     }
@@ -1325,7 +1313,6 @@ export component AppWindow inherits Window {
                         color: #9dff9d;
                         font-size: 11px;
                         font-family: "monospace";
-                        overflow: clip;
                     }
                 }
 
@@ -1352,6 +1339,13 @@ export component AppWindow inherits Window {
                     readout: "\{Math.round(ToolOptions.brush-size / 1px)} px";
                     moved(p) => { ToolOptions.brush-size = Math.round(1 + 99 * p * p) * 1px; }
                 }
+
+                // The color wheel, floating at the view's bottom right until it is
+                // moved.
+                if UserState.show-circle-color-picker : FloatingColorWheel {
+                    view-width: workspace.width;
+                    view-height: workspace.height;
+                }
             }
 
             // The bottom strip: pointer position, selection size, paper size,
@@ -1359,7 +1353,6 @@ export component AppWindow inherits Window {
             // The View tab's Status Bar box holds it out of the layout when it
             // is clear, so the canvas takes the space back.
             if UserState.show-status-bar : StatusBar {
-                vertical-stretch: 0;
 
                 zoom-chosen(pct) => {
                     root.set-zoom(pct / 100,
