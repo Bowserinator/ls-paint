@@ -327,7 +327,10 @@ void GlCanvasBackend::begin_stroke(const BrushParams& params) {
         m_planner.reset();
         return;
     }
-    m_reads = !(params.brush.kind == BrushKind::Brush && std::max(1, params.brush.size) <= kMaxHardTipSize);
+    // A tip whose stamps put the colour on whole needs nothing of what is under it.
+    const BrushProfile& profile = m_planner->profile();
+    m_reads = !(params.brush.kind == BrushKind::Brush && profile.alpha >= 1.0f && !profile.flat &&
+                std::max(1, params.brush.size) <= kMaxHardTipSize);
     m_stroking = true;
 }
 

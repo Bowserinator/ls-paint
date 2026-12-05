@@ -57,6 +57,17 @@ public:
     [[nodiscard]] const std::optional<Rgba8>& transparent_color() const noexcept { return m_transparent_color; }
     void set_transparent_color(std::optional<Rgba8> color);
 
+    // Whether the picture is see-through where nothing has been painted, so
+    // vacated and newly added space is left clear instead of taking the
+    // background color.
+    [[nodiscard]] bool transparent_background() const noexcept { return m_transparent_background; }
+    void set_transparent_background(bool on) noexcept { m_transparent_background = on; }
+    // What space the picture gives up shows: `background`, or nothing at all
+    // when the picture is see-through.
+    [[nodiscard]] Rgba8 vacated(Rgba8 background) const noexcept {
+        return m_transparent_background ? kTransparent : background;
+    }
+
     void restore(PixelBuffer pixels);
     // Exchanges the canvas pixels with `pixels`.
     void swap_pixels(PixelBuffer& pixels);
@@ -87,6 +98,7 @@ private:
     SelectionMask m_selection;
     std::optional<FloatingContents> m_floating;
     std::optional<Rgba8> m_transparent_color;
+    bool m_transparent_background = false;
     std::uint64_t m_generation = 0;
 };
 

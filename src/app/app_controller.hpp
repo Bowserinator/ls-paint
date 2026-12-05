@@ -72,6 +72,10 @@ public:
     [[nodiscard]] bool transparent_selection() const noexcept { return m_transparent_selection; }
     // Re-reads the background color the transparent selection leaves out.
     void refresh_transparent_color();
+    // With this on, an image that is opened or pasted keeps its transparency.
+    // With it off, the transparent parts take the background color.
+    void set_keep_transparency(bool on) noexcept { m_keep_transparency = on; }
+    [[nodiscard]] bool keep_transparency() const noexcept { return m_keep_transparency; }
 
     // Selection content clipboard (cut/copy/paste/delete and friends). All of
     // these act on the active layer inside the current selection.
@@ -123,6 +127,8 @@ private:
         change();
         push_geometry_edit(std::move(before), std::move(selection_before));
     }
+    // What the space a selection leaves behind is filled with.
+    [[nodiscard]] Rgba8 vacated_fill() const;
     // The selection's bounds, or the whole canvas when nothing is selected.
     [[nodiscard]] RectI copy_source_rect() const;
 
@@ -133,6 +139,7 @@ private:
     ClipboardContent m_clipboard;
     PixelBuffer m_system_copy;
     bool m_transparent_selection = false;
+    bool m_keep_transparency = false;
     SelectionShape m_selection_shape = SelectionShape::Rectangular;
     // Declared before m_context: it binds references to these.
     ShapeOptions m_shape_options;

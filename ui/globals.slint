@@ -247,6 +247,8 @@ export global DocumentState {
     in property <bool> modified: false;
     in property <int> canvas-width;
     in property <int> canvas-height;
+    // Whether the picture has see-through parts, which show a checkerboard.
+    in property <bool> transparent-background;
     in property <bool> has-selection;
     in property <bool> has-clipboard;
     in property <int> selection-x;
@@ -268,6 +270,8 @@ export global DocumentState {
 
 export global ToolOptions {
     in-out property <length> brush-size: 8px;
+    // How much of its ink a stroke lays down, 0.01 to 1.
+    in-out property <float> brush-alpha: 1.0;
     // The brush type picks the tip and how tightly the stamps are laid down on
     // the next stroke; the plain brush keeps the settings below.
     in-out property <EBrushKind> brush-kind: BRUSH;

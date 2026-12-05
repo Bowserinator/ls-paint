@@ -1,0 +1,112 @@
+import { Styles } from "../styles.slint";
+
+// A vertical slider that sits over the canvas view: an icon naming what it sets
+// above a thin track, the thumb at the bottom for the least and at the top for
+// the most. It reports where the pointer put the thumb and leaves the value to
+// its owner, so whatever the value is bound to stays the one truth.
+export component SideSlider inherits Rectangle {
+    // The picture at the top of the slider.
+    in property <image> icon;
+    // Where the thumb sits, from 0 (bottom) to 1 (top).
+    in property <float> fraction: 0;
+    // What the value reads as, shown beside the thumb while it is held.
+    in property <string> readout: "";
+    // The pointer put the thumb at this position.
+    callback moved(float);
+
+    property <length> track-top: 34px;
+    property <length> track-bottom: 16px;
+    property <length> track-height: max(1px, root.height - root.track-top - root.track-bottom);
+    property <length> thumb-size: 14px;
+    property <bool> dragging: false;
+    property <float> dragged: 0;
+    property <float> shown: root.dragging ? root.dragged : root.fraction;
+
+    width: Styles.slider-width;
+    background: Styles.panel-background;
+    border-width: 1phx;
+    border-color: Styles.bar-border-light;
+    drop-shadow-blur: 6px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: rgba(0, 0, 0, 0.18);
+
+    Image {
+        x: (parent.width - self.width) / 2;
+        y: 10px;
+        width: 18px;
+        height: 18px;
+        source: root.icon;
+        image-fit: contain;
+    }
+
+    // The groove.
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.track-top;
+        width: 4px;
+        height: root.track-height;
+        border-radius: 2px;
+        background: Styles.scroll-thumb-hover;
+    }
+
+    // The part of the groove from the bottom to the thumb.
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.track-top + (1 - root.shown) * root.track-height;
+        width: 4px;
+        height: root.shown * root.track-height;
+        border-radius: 2px;
+        background: #0078d7;
+    }
+
+    // The thumb: a blue dot in a ring of the panel's own color.
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.track-top + (1 - root.shown) * root.track-height - self.height / 2;
+        width: root.thumb-size;
+        height: root.thumb-size;
+        border-radius: root.thumb-size / 2;
+        background: #0078d7;
+        border-width: 3px;
+        border-color: touch.has-hover || root.dragging ? #0f5da8 : Styles.panel-background;
+    }
+
+    if root.dragging && root.readout != "" : Rectangle {
+        x: parent.width + 6px;
+        y: root.track-top + (1 - root.shown) * root.track-height - self.height / 2;
+        width: label.preferred-width + 12px;
+        height: 22px;
+        background: Styles.panel-background;
+        border-width: 1phx;
+        border-color: Styles.bar-border-light;
+
+        label := Text {
+            text: root.readout;
+            color: Styles.bar-text-color;
+            font-size: Styles.bar-font-size;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.dragging = true;
+                root.dragged = clamp(1 - (self.mouse-y - root.track-top) / root.track-height, 0, 1);
+                root.moved(root.dragged);
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                root.dragging = false;
+            }
+        }
+
+        moved => {
+            if (root.dragging) {
+                root.dragged = clamp(1 - (self.mouse-y - root.track-top) / root.track-height, 0, 1);
+                root.moved(root.dragged);
+            }
+        }
+    }
+}

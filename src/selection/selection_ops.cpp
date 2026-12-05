@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/blend_modes.hpp"
 #include "utils/math.hpp"
 
 namespace lsp {
@@ -73,6 +74,7 @@ bool see_through(const std::optional<Rgba8>& transparent, Rgba8 pixel) {
 }
 
 // Draws a region-local pixel block into `target` where its mask byte is set.
+// Pixels that are not opaque are laid over what is under them.
 void stamp_from_bytes(PixelBuffer& target, RectI rect, const PixelBuffer& content,
                       const std::vector<std::uint8_t>& bytes, RectI region,
                       const std::optional<Rgba8>& transparent) {
@@ -82,7 +84,9 @@ void stamp_from_bytes(PixelBuffer& target, RectI rect, const PixelBuffer& conten
         for (int x = region.x; x < region.right(); ++x) {
             if (!bytes[grid_index(x - rect.x, y - rect.y, rect.width)]) continue;
             const Rgba8 pixel = content.at(x - rect.x, y - rect.y);
-            if (!see_through(transparent, pixel)) target.at(x, y) = pixel;
+            if (see_through(transparent, pixel) || pixel.a == 0) continue;
+            Rgba8& under = target.at(x, y);
+            under = pixel.a == kChannelMax ? pixel : blend_fn_for(BlendMode::Normal)(under, pixel, 1.0f);
         }
 }
 

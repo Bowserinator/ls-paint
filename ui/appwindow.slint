@@ -7,6 +7,7 @@ import { Theme } from "theme.slint";
 import { CanvasResizeHandle } from "components/canvas-resize-handle.slint";
 import { CanvasMenuItem, CanvasMenuDivider, CanvasMenuFrame } from "components/canvas-menu.slint";
 import { CanvasRuler } from "components/canvas-ruler.slint";
+import { SideSlider } from "components/side-slider.slint";
 import { CanvasCursor } from "components/canvas-cursor.slint";
 
 import { UserState, DocumentState, DebugState, ETool, EContentTransform, ZoomScale, ShapeStyle, ShapeOverlay, FontStyle, TextOverlay, RotateOverlay, ResizeOverlay, MoveOverlay, EResizeCursor, ToolOptions, ViewArea, CanvasTile, StrokePatch } from "globals.slint";
@@ -159,6 +160,8 @@ export component AppWindow inherits Window {
     // the place of the tiles when it is on.
     in property <image> direct-canvas;
     in property <bool> direct-active: false;
+    // One repeat of the checkerboard shown behind see-through parts.
+    in property <image> canvas-checker;
     in property <string> canvas-message: "Preparing canvas...";
     in property <float> device-ratio: 1.0;
 
@@ -404,6 +407,10 @@ export component AppWindow inherits Window {
     // Whether the window draws the pointer over the paper instead of the system.
     // The magnifier draws its own pointer, and the text tool keeps the system
     // one while its box is open, because the box has a pointer of its own.
+    // What the rulers and the brush sliders take from the canvas view's left
+    // and top edges while they show.
+    property <length> ruler-inset: UserState.show-rulers ? Styles.ruler-size : 0px;
+    property <length> slider-inset: UserState.show-brush-size-sliders ? Styles.slider-column-width : 0px;
     property <bool> custom-cursor: UserState.selected-tool != ETool.MAGNIFY
         && !(UserState.selected-tool == ETool.TEXT && TextOverlay.visible);
 
@@ -464,10 +471,15 @@ export component AppWindow inherits Window {
                 vertical-stretch: 0;
             }
 
-            Rectangle {
+            workspace := Rectangle {
                 background: Styles.workspace-background;
                 vertical-stretch: 1;
                 min-height: 100px;
+
+                // The two brush sliders share the height of the view under the
+                // rulers, with a margin above, between and below them.
+                property <length> slider-height:
+                    max(60px, (self.height - root.ruler-inset - 3 * Styles.slider-margin) / 2);
 
                 // The rulers sit on the view's top and left edges and hold it
                 // clear, so what shrinks while they show is the canvas. The top
@@ -481,7 +493,7 @@ export component AppWindow inherits Window {
                     doc-length: root.doc-w;
                     view-length: scroll.visible-width;
                     scroll-offset: scroll.viewport-x;
-                    start-in: Styles.ruler-size;
+                    start-in: Styles.ruler-size + root.slider-inset;
                     show-pointer: UserState.cursor-on-canvas;
                     pointer: UserState.cursor-x;
                     show-selection: DocumentState.has-selection;
@@ -506,10 +518,10 @@ export component AppWindow inherits Window {
                 }
 
                 scroll := ScrollView {
-                    x: UserState.show-rulers ? Styles.ruler-size : 0px;
-                    y: UserState.show-rulers ? Styles.ruler-size : 0px;
-                    width: parent.width - (UserState.show-rulers ? Styles.ruler-size : 0px);
-                    height: parent.height - (UserState.show-rulers ? Styles.ruler-size : 0px);
+                    x: root.ruler-inset + root.slider-inset;
+                    y: root.ruler-inset;
+                    width: parent.width - root.ruler-inset - root.slider-inset;
+                    height: parent.height - root.ruler-inset;
                     viewport-width: corner-handle.x + corner-handle.width + root.canvas-origin;
                     viewport-height: corner-handle.y + corner-handle.height + root.canvas-origin;
                     // The scroll bars can leave the offset between pixels.
@@ -871,6 +883,19 @@ export component AppWindow inherits Window {
                             width: max(0px, self.view-right - self.view-left);
                             height: max(0px, self.view-bottom - self.view-top);
                             clip: true;
+
+                            // Behind the picture, so where it is see-through
+                            // the checkerboard shows.
+                            if DocumentState.transparent-background : Image {
+                                x: root.edge-x(0) - canvas.x;
+                                y: root.edge-y(0) - canvas.y;
+                                width: root.edge-x(DocumentState.canvas-width) - root.edge-x(0);
+                                height: root.edge-y(DocumentState.canvas-height) - root.edge-y(0);
+                                source: root.canvas-checker;
+                                horizontal-tiling: repeat;
+                                vertical-tiling: repeat;
+                                image-rendering: ImageRendering.pixelated;
+                            }
 
                             // Each tile reaches a little under the next one, so
                             // no gap shows between them at any zoom.
@@ -1302,6 +1327,30 @@ export component AppWindow inherits Window {
                         font-family: "monospace";
                         overflow: clip;
                     }
+                }
+
+                // The brush sliders, held at the view's left edge whatever the
+                // canvas is scrolled to: opacity above, size below, each about
+                // half the height of the view.
+                if UserState.show-brush-size-sliders : SideSlider {
+                    x: root.ruler-inset + Styles.slider-margin;
+                    y: root.ruler-inset + Styles.slider-margin;
+                    height: workspace.slider-height;
+                    icon: @image-url("../icons/alpha.png");
+                    fraction: (ToolOptions.brush-alpha - 0.01) / 0.99;
+                    readout: "\{Math.round(ToolOptions.brush-alpha * 100)}%";
+                    moved(p) => { ToolOptions.brush-alpha = Math.round((0.01 + 0.99 * p) * 100) / 100; }
+                }
+
+                if UserState.show-brush-size-sliders : SideSlider {
+                    x: root.ruler-inset + Styles.slider-margin;
+                    y: root.ruler-inset + 2 * Styles.slider-margin + workspace.slider-height;
+                    height: workspace.slider-height;
+                    icon: @image-url("../icons/brushes.png");
+                    // Finer steps for small brushes, where a pixel matters most.
+                    fraction: Math.sqrt(clamp((ToolOptions.brush-size / 1px - 1) / 99, 0, 1));
+                    readout: "\{Math.round(ToolOptions.brush-size / 1px)} px";
+                    moved(p) => { ToolOptions.brush-size = Math.round(1 + 99 * p * p) * 1px; }
                 }
             }
 

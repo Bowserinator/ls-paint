@@ -44,7 +44,7 @@ void AppController::commit_text(Point2f origin, std::string_view text, Rgba8 col
 
 void AppController::resize_canvas(int width, int height, Rgba8 fill) {
     if (width == m_document.width() && height == m_document.height()) return;
-    edit_geometry([&] { m_document.resize(width, height, fill); });
+    edit_geometry([&] { m_document.resize(width, height, m_document.vacated(fill)); });
 }
 
 void AppController::crop_to_selection() {
@@ -72,7 +72,7 @@ void AppController::resize_and_skew(int width, int height, float horizontal_degr
 
     if (m_document.selection().active()) {
         const RectI bounds = m_document.selection().bounds();
-        const Rgba8 vacated = m_colors.ink(PointerButton::Secondary);
+        const Rgba8 vacated = vacated_fill();
         SelectionEdit edit;
         // Both steps work on the floating contents, so together they undo as one.
         auto absorb = [&edit](SelectionEdit step) {
@@ -98,7 +98,7 @@ void AppController::resize_and_skew(int width, int height, float horizontal_degr
     if (!resized && !skewed) return;
     edit_geometry([&] {
         if (resized) m_document.scale(width, height);
-        if (skewed) m_document.skew(horizontal_degrees, vertical_degrees, fill);
+        if (skewed) m_document.skew(horizontal_degrees, vertical_degrees, m_document.vacated(fill));
     });
 }
 
@@ -150,6 +150,10 @@ void AppController::set_transparent_selection(bool on) {
     refresh_transparent_color();
 }
 
+Rgba8 AppController::vacated_fill() const {
+    return m_document.vacated(m_colors.ink(PointerButton::Secondary));
+}
+
 void AppController::refresh_transparent_color() {
     const std::lock_guard lock(m_document_mutex);
     m_document.set_transparent_color(
@@ -186,8 +190,7 @@ void AppController::cut_selection() {
 
 void AppController::delete_selection_contents() {
     PixelBuffer pixels = m_document.snapshot();
-    SelectionEdit edit = erase_contents(pixels, m_document.selection(), m_document.floating(),
-                                        m_colors.ink(PointerButton::Secondary));
+    SelectionEdit edit = erase_contents(pixels, m_document.selection(), m_document.floating(), vacated_fill());
     m_document.write_pixels(pixels, edit.region);
     push_selection_edit(std::move(edit));
 }
@@ -215,7 +218,7 @@ void AppController::paste_clipboard() {
     const int height = std::max(m_document.height(), m_clipboard.height);
     if (width != m_document.width() || height != m_document.height()) {
         edit_geometry([&] {
-            m_document.resize(width, height, kWhite);
+            m_document.resize(width, height, m_document.vacated(kWhite));
             install_floating(float_block(m_clipboard.pixels, m_clipboard.mask, 0, 0));
         });
         return;
@@ -233,12 +236,12 @@ void AppController::paste_clipboard() {
 
 void AppController::transform_selection_contents(ContentTransform transform) {
     push_selection_edit(transform_contents(m_document.snapshot(), m_document.selection(),
-                                           m_document.floating(), transform,
-                                           m_colors.ink(PointerButton::Secondary)));
+                                           m_document.floating(), transform, vacated_fill()));
 }
 
 IoResult AppController::new_document() {
     m_document.restore(PixelBuffer(kDefaultCanvasWidth, kDefaultCanvasHeight, kWhite));
+    m_document.set_transparent_background(false);
     m_history.clear();
     m_current_path.clear();
     return IoResult::success();
@@ -250,7 +253,10 @@ IoResult AppController::open_document(const std::filesystem::path& path) {
     if (loaded.pixels.width() > kMaxCanvasDimension || loaded.pixels.height() > kMaxCanvasDimension)
         return IoResult::failure("Image is larger than the canvas limit: " + utf8_from_path(path));
 
-    m_document.restore(flatten_to_opaque(loaded.pixels, m_colors.ink(PointerButton::Secondary)));
+    const bool transparent = m_keep_transparency && has_transparency(loaded.pixels);
+    m_document.restore(m_keep_transparency ? std::move(loaded.pixels)
+                                           : flatten_to_opaque(loaded.pixels, m_colors.ink(PointerButton::Secondary)));
+    m_document.set_transparent_background(transparent);
     m_history.clear();
     m_current_path = path;
     return IoResult::success();
@@ -319,6 +325,9 @@ IoResult AppController::paste_image(PixelBuffer image) {
     if (image.width() > kMaxCanvasDimension || image.height() > kMaxCanvasDimension)
         return IoResult::failure("The image is larger than the canvas limit");
 
+    if (!m_keep_transparency && has_transparency(image))
+        image = flatten_to_opaque(image, m_colors.ink(PointerButton::Secondary));
+
     const int width = std::max(m_document.width(), image.width());
     const int height = std::max(m_document.height(), image.height());
 
@@ -327,7 +336,7 @@ IoResult AppController::paste_image(PixelBuffer image) {
     // which is what lets it be moved and resized first.
     edit_geometry([&] {
         if (width != m_document.width() || height != m_document.height())
-            m_document.resize(width, height, kWhite);
+            m_document.resize(width, height, m_document.vacated(kWhite));
         install_floating(float_block(std::move(image), {}, 0, 0));
     });
     return IoResult::success();

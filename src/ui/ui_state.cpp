@@ -511,6 +511,28 @@ slint::Image ant_edge_frame(bool horizontal, int length, int first_step, int sig
     return slint::Image(std::move(pixels));
 }
 
+// The pattern behind see-through parts of the picture: two squares of each
+// shade, repeated across the paper.
+constexpr std::uint32_t kCheckerCell = 8;
+constexpr slint::Rgba8Pixel kCheckerLightA{0xff, 0xff, 0xff, 0xff};
+constexpr slint::Rgba8Pixel kCheckerLightB{0xcc, 0xcc, 0xcc, 0xff};
+constexpr slint::Rgba8Pixel kCheckerDarkA{0x4d, 0x4d, 0x4d, 0xff};
+constexpr slint::Rgba8Pixel kCheckerDarkB{0x38, 0x38, 0x38, 0xff};
+
+slint::Image checkerboard_image(bool dark) {
+    const std::uint32_t side = kCheckerCell * 2;
+    slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(side, side);
+    slint::Rgba8Pixel* out = pixels.begin();
+    for (std::uint32_t y = 0; y < side; ++y) {
+        for (std::uint32_t x = 0; x < side; ++x) {
+            const bool first = ((x / kCheckerCell) + (y / kCheckerCell)) % 2 == 0;
+            out[y * side + x] = dark ? (first ? kCheckerDarkA : kCheckerDarkB)
+                                     : (first ? kCheckerLightA : kCheckerLightB);
+        }
+    }
+    return slint::Image(std::move(pixels));
+}
+
 }  // namespace
 
 UiState::UiState(AppWindow& window, AppController& controller)
@@ -603,6 +625,12 @@ UiState::UiState(AppWindow& window, AppController& controller)
         m_controller.brush().shape =
             tool_options.get_brush_square() ? BrushShape::Square : BrushShape::Round;
         m_controller.brush().spacing = tool_options.get_brush_spacing();
+        // The pencil and the brush paint with the chosen opacity; the eraser and
+        // the other tools always lay down all of their color.
+        m_controller.brush().opacity =
+            state.get_selected_tool() == ETool::BRUSH || state.get_selected_tool() == ETool::PENCIL
+                ? std::clamp(tool_options.get_brush_alpha(), 0.01f, 1.0f)
+                : 1.0f;
         // Only the brush tool paints with the picked brush type. Every other
         // stroke tool, the eraser included, uses the plain tip.
         m_controller.brush().kind = state.get_selected_tool() == ETool::BRUSH
@@ -1502,6 +1530,8 @@ void UiState::apply_preferences() {
     user.set_show_brush_size_sliders(m_preferences.show_brush_size_sliders);
     user.set_show_circle_color_picker(m_preferences.show_circle_color_picker);
     m_window.set_dark_mode(m_preferences.dark_mode);
+    m_window.set_canvas_checker(checkerboard_image(m_preferences.dark_mode));
+    m_controller.set_keep_transparency(m_preferences.keep_transparency);
     theme_dialog(m_about_window);
     theme_dialog(m_confirm_window);
     theme_dialog(m_message_window);
@@ -2018,6 +2048,7 @@ void UiState::refresh() {
     auto& state = m_window.global<DocumentState>();
     state.set_canvas_width(document.width());
     state.set_canvas_height(document.height());
+    state.set_transparent_background(document.transparent_background());
 
     const SelectionMask& selection = document.selection();
     const RectI bounds = selection.bounds();

@@ -184,6 +184,11 @@ export global Styles {
     out property<color> ants-dark: #0063e5;
     // Thickness of a ruler strip along the canvas view's top and left edges.
     out property<length> ruler-size: 18px;
+    // The brush sliders: each one's width, the gap around them, and the column
+    // they take from the canvas view's left edge while they show.
+    out property<length> slider-width: 40px;
+    out property<length> slider-margin: 10px;
+    out property<length> slider-column-width: slider-width + 2 * slider-margin;
     // The ruler's numbers, lighter than the ribbon's text so they read as a
     // scale rather than as controls.
     out property<color> ruler-label-color: Theme.dark ? #b0b0b0 : #6f6f6f;

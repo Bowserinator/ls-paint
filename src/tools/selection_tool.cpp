@@ -362,7 +362,7 @@ void SelectionTool::on_pointer_move(ToolContext& context, Point2f position) {
         std::optional<FloatingContents>& floating = context.document.floating();
         if (!floating)
             lift_contents(context.document.snapshot(), selection, floating,
-                          context.colors.ink(PointerButton::Secondary));
+                          context.vacated_fill());
         if (floating) translate_contents(selection, *floating, dx - m_contents_dx, dy - m_contents_dy);
 
         m_contents_dx = dx;
@@ -505,12 +505,12 @@ void SelectionTool::rotate_to(ToolContext& context, Point2f position) {
     if (std::abs(degrees) < kMinRotateDegrees) return;
 
     (void)rotate_contents(context.document.snapshot(), selection, floating, degrees,
-                          context.colors.ink(PointerButton::Secondary));
+                          context.vacated_fill());
 }
 
 void SelectionTool::lift_for_resize(ToolContext& context) {
     lift_contents(context.document.snapshot(), context.document.selection(),
-                  context.document.floating(), context.colors.ink(PointerButton::Secondary));
+                  context.document.floating(), context.vacated_fill());
 }
 
 void SelectionTool::finish_rotate_drag(ToolContext& context, Point2f position) {

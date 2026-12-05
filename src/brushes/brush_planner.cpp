@@ -62,6 +62,12 @@ BrushProfile BrushPlanner::effective_profile(const Brush& brush) {
         }
         default: break;
     }
+    if (brush.opacity < 1.0f) {
+        profile.alpha *= std::max(brush.opacity, 0.0f);
+        // The plain brush would lay its translucent ink again with every stamp
+        // and show them; asking for only what is missing keeps the stroke even.
+        if (brush.kind == BrushKind::Brush) profile.flat = true;
+    }
     return profile;
 }
 

@@ -104,6 +104,11 @@ struct ToolContext {
     // Screen pixels per document pixel of the view the pointer works in.
     float zoom = 1.0f;
 
+    // What the space a selection leaves behind is filled with.
+    [[nodiscard]] Rgba8 vacated_fill() const noexcept {
+        return document.vacated(colors.ink(PointerButton::Secondary));
+    }
+
     // Applies a floating selection: the contents are stamped into the canvas and
     // the background color they were lifted with becomes real pixels. Anything
     // that makes the selection stop being "live" — deselect, a new marquee,

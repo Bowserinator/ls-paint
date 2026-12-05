@@ -448,7 +448,15 @@ void main() {
         vec4 block = texelFetch(u_content, placed, 0);
         bool see_through = u_transparent.w != 0 &&
                            (block.a == 0.0 || ivec3(block.rgb * 255.0 + 0.5) == u_transparent.xyz);
-        if (!see_through) shown = block;
+        if (!see_through && block.a > 0.0) {
+            if (block.a >= 1.0) {
+                shown = block;
+            } else {
+                float covered = block.a + shown.a * (1.0 - block.a);
+                vec3 color = (block.rgb * block.a + shown.rgb * shown.a * (1.0 - block.a)) / covered;
+                shown = vec4(color, covered);
+            }
+        }
     }
     result = shown;
 }

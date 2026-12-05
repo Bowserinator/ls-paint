@@ -167,6 +167,15 @@ const char* extension_for(ImageFormat format) {
     return ".png";
 }
 
+bool has_transparency(const PixelBuffer& source) {
+    for (int y = 0; y < source.height(); ++y) {
+        for (const Rgba8& pixel : source.row(y)) {
+            if (pixel.a != kChannelMax) return true;
+        }
+    }
+    return false;
+}
+
 PixelBuffer flatten_to_opaque(const PixelBuffer& source, Rgba8 background) {
     PixelBuffer result(source.width(), source.height());
     for (int y = 0; y < source.height(); ++y) {

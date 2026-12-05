@@ -50,3 +50,5 @@ tools/
 
 # Agent goal/task state
 .pi/
+archive.zip
+*.patch

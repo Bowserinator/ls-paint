@@ -32,6 +32,9 @@ struct LoadResult {
 [[nodiscard]] std::optional<ImageFormat> format_from_extension(const std::filesystem::path& path);
 [[nodiscard]] const char* extension_for(ImageFormat format);
 
+// Whether any pixel is not fully opaque.
+[[nodiscard]] bool has_transparency(const PixelBuffer& source);
+
 // Composites translucent pixels over an opaque background.
 [[nodiscard]] PixelBuffer flatten_to_opaque(const PixelBuffer& source,
                                             Rgba8 background = kWhite);

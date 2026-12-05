@@ -72,6 +72,9 @@ struct Brush {
     float spacing = kDefaultBrushSpacing;
     BrushShape shape = BrushShape::Round;
     BrushKind kind = BrushKind::Brush;
+    // How much of its ink a stroke lays down, from nearly nothing to all of it.
+    // The stroke is as dense where its stamps overlap as where they do not.
+    float opacity = 1.0f;
 };
 
 }  // namespace lsp
