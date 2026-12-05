@@ -45,7 +45,7 @@ export component TextBar inherits Bar {
         BarDivider {}
 
         grp-font := BarItemGroup {
-            title: "Font";
+            title: @tr("Font");
             width: Styles.ribbon-width-font;
 
             VerticalLayout {
@@ -111,7 +111,7 @@ export component TextBar inherits Bar {
         BarDivider {}
 
         BarItemGroup {
-            title: "Background";
+            title: @tr("Background");
             width: Styles.ribbon-width-background;
 
             VerticalLayout {
@@ -122,13 +122,13 @@ export component TextBar inherits Bar {
                 // is under it or lets it show through.
                 ImageButtonHorizontal {
                     icon: @image-url("../../icons/text/background-opaque.png");
-                    text: "Opaque";
+                    text: @tr("Opaque");
                     focused: FontStyle.opaque-background;
                     clicked => { FontStyle.opaque-background = true; }
                 }
                 ImageButtonHorizontal {
                     icon: @image-url("../../icons/text/background-transparent.png");
-                    text: "Transparent";
+                    text: @tr("Transparent");
                     focused: !FontStyle.opaque-background;
                     clicked => { FontStyle.opaque-background = false; }
                 }
@@ -161,7 +161,7 @@ export component TextBar inherits Bar {
             family-filter := WinLineEdit {
                 width: family-button.width - 2px;
                 text <=> root.family-query;
-                placeholder-text: "Filter";
+                placeholder-text: @tr("Filter");
                 edited(text) => { FontStyle.filter-families(text); }
             }
 

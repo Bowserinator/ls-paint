@@ -5,7 +5,7 @@
 //   Linux    $XDG_CONFIG_HOME/ls_paint/config.sqlite3
 //            (falls back to ~/.config/ls_paint/config.sqlite3)
 //   macOS    ~/Library/Application Support/ls_paint/config.sqlite3
-//   Windows  %APPDATA%/ls_paint/config.sqlite3
+//   Windows  the roaming AppData folder, /ls_paint/config.sqlite3
 
 #include <filesystem>
 #include <optional>
@@ -15,6 +15,7 @@
 
 #include "config.hpp"
 #include "utils/env.hpp"
+#include "utils/platform_paths.hpp"
 #include "utils/text.hpp"
 
 namespace lsp {
@@ -64,6 +65,7 @@ public:
 // Per-user config directory for this app.
 inline std::filesystem::path default_config_dir() {
 #if defined(_WIN32)
+    if (const auto roaming = roaming_settings_dir()) return *roaming / kAppId;
     if (const auto appdata = env_path("APPDATA")) return *appdata / kAppId;
     if (const auto profile = env_path("USERPROFILE"))
         return *profile / "AppData" / "Roaming" / kAppId;

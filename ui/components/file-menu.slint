@@ -25,33 +25,33 @@ export component FileMenu {
         LargeDropdown {
             LargeDropdownItem {
                 icon: @image-url("../../icons/file-new.png");
-                key: "N"; after: "ew";
+                key: @tr("File menu, New: underlined letter" => "N"); after: @tr("File menu, New: text after the underlined letter" => "ew");
                 clicked => { UserState.file-new(); }
             }
             LargeDropdownItem {
                 icon: @image-url("../../icons/file-open.png");
-                key: "O"; after: "pen";
+                key: @tr("File menu, Open: underlined letter" => "O"); after: @tr("File menu, Open: text after the underlined letter" => "pen");
                 clicked => { UserState.file-open(); }
             }
             LargeDropdownItem {
                 icon: @image-url("../../icons/file-save.png");
-                key: "S"; after: "ave";
+                key: @tr("File menu, Save: underlined letter" => "S"); after: @tr("File menu, Save: text after the underlined letter" => "ave");
                 clicked => { UserState.file-save(); }
             }
             LargeDropdownItem {
                 icon: @image-url("../../icons/file-save-as.png");
-                before: "Save "; key: "a"; after: "s";
+                before: @tr("File menu, Save as: text before the underlined letter" => "Save "); key: @tr("File menu, Save as: underlined letter" => "a"); after: @tr("File menu, Save as: text after the underlined letter" => "s");
                 clicked => { UserState.file-save-as(); }
             }
             LargeDropdownDivider {}
             LargeDropdownItem {
                 icon: @image-url("../../icons/settings.png");
-                before: "Set"; key: "t"; after: "ings";
+                before: @tr("File menu, Settings: text before the underlined letter" => "Set"); key: @tr("File menu, Settings: underlined letter" => "t"); after: @tr("File menu, Settings: text after the underlined letter" => "ings");
                 clicked => { UserState.settings(); }
             }
             LargeDropdownItem {
                 icon: @image-url("../../icons/file-exit.png");
-                before: "E"; key: "x"; after: "it";
+                before: @tr("File menu, Exit: text before the underlined letter" => "E"); key: @tr("File menu, Exit: underlined letter" => "x"); after: @tr("File menu, Exit: text after the underlined letter" => "it");
                 clicked => { UserState.file-exit(); }
             }
         }
@@ -75,7 +75,7 @@ export component FileMenu {
 
                 Text {
                     x: 7px;
-                    text: "Recent pictures";
+                    text: @tr("Recent pictures");
                     color: Styles.large-menu-title-color;
                     font-size: Styles.bar-font-size;
                     font-weight: 700;

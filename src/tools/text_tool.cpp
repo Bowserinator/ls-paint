@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <string>
 #include <utility>
@@ -18,7 +17,9 @@
 #include "text/font_catalog.hpp"
 #include "tools/tool_context.hpp"
 #include "utils/math.hpp"
+#include "utils/file_open.hpp"
 #include "utils/path_text.hpp"
+#include "utils/platform_paths.hpp"
 
 #ifndef LSP_FONT_DIR
 #define LSP_FONT_DIR ""
@@ -29,15 +30,15 @@ namespace {
 
 std::string font_dir() {
     static const std::string dir = [] {
-#ifdef __linux__
-        std::error_code ec;
-        const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
-        if (!ec) {
-            const auto candidate = exe.parent_path() / ".." / "share" / "ls-paint" / "fonts";
-            if (std::filesystem::is_directory(candidate, ec))
-                return utf8_from_path(candidate.lexically_normal());
+        // The faces ship with the program, in the folder it was installed to
+        // or beside it, wherever that is.
+        if (const std::optional<std::filesystem::path> exe = executable_path()) {
+            std::error_code ec;
+            for (const auto& candidate :
+                 {exe->parent_path() / ".." / "share" / "ls-paint" / "fonts", exe->parent_path() / "fonts"}) {
+                if (std::filesystem::is_directory(candidate, ec)) return utf8_from_path(candidate.lexically_normal());
+            }
         }
-#endif
         return std::string(LSP_FONT_DIR);
     }();
     return dir;
@@ -70,10 +71,9 @@ struct LoadedFont {
 
 // Reads and initializes the face in `path`, false when the file is unusable.
 bool read_font(LoadedFont& font, const std::string& path) {
-    std::ifstream stream{path_from_utf8(path), std::ios::binary};
-    if (!stream) return false;
-    font.bytes.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
-    if (font.bytes.empty()) return false;
+    const std::optional<std::vector<std::uint8_t>> bytes = read_file(path_from_utf8(path));
+    if (!bytes || bytes->empty()) return false;
+    font.bytes = *bytes;
     const int offset = stbtt_GetFontOffsetForIndex(font.bytes.data(), 0);
     font.ready = offset >= 0 && stbtt_InitFont(&font.info, font.bytes.data(), offset) != 0;
     return font.ready;

@@ -13,6 +13,7 @@ import { CanvasCursor } from "components/canvas-cursor.slint";
 
 import { UserState, DocumentState, DebugState, ETool, EContentTransform, ZoomScale, ShapeStyle, ShapeOverlay, FontStyle, TextOverlay, RotateOverlay, ResizeOverlay, MoveOverlay, EResizeCursor, ToolOptions, ViewArea, CanvasTile, StrokePatch } from "globals.slint";
 export * from "globals.slint";
+export { Strings } from "strings.slint";
 
 import "../assets/weblysleek/weblysleekuil.ttf";
 import "../assets/weblysleek/weblysleekuisl.ttf";
@@ -163,7 +164,7 @@ export component AppWindow inherits Window {
     in property <bool> direct-active: false;
     // One repeat of the checkerboard shown behind see-through parts.
     in property <image> canvas-checker;
-    in property <string> canvas-message: "Preparing canvas...";
+    in property <string> canvas-message: @tr("Preparing canvas...");
     in property <float> device-ratio: 1.0;
 
     // The zoom and screen scale both determine the backend's pixel grid.

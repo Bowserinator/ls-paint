@@ -1,0 +1,735 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: ls_paint (French)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: ui/appwindow.slint:166
+#: ui/strings.slint:6
+msgid "Preparing canvas..."
+msgstr "Préparation du canevas..."
+
+#: ui/appwindow.slint:658
+#: ui/components/clipboard-group.slint:38
+#: ui/components/clipboard-group.slint:71
+msgid "Cut"
+msgstr "Couper"
+
+#: ui/appwindow.slint:664
+#: ui/components/clipboard-group.slint:43
+#: ui/components/clipboard-group.slint:77
+msgid "Copy"
+msgstr "Copier"
+
+#: ui/appwindow.slint:670
+#: ui/components/clipboard-group.slint:28
+#: ui/components/clipboard-group.slint:55
+msgid "Paste"
+msgstr "Coller"
+
+#: ui/appwindow.slint:679
+#: ui/bar/bar-home.slint:437
+#: ui/bar/bar-home.slint:509
+msgid "Crop"
+msgstr "Rogner"
+
+#: ui/appwindow.slint:685
+#: ui/bar/bar-home.slint:359
+#: ui/bar/bar-home.slint:417
+msgid "Select all"
+msgstr "Tout sélectionner"
+
+#: ui/appwindow.slint:690
+#: ui/bar/bar-home.slint:363
+#: ui/bar/bar-home.slint:421
+msgid "Invert selection"
+msgstr "Inverser la sélection"
+
+#: ui/appwindow.slint:696
+msgid "Delete"
+msgstr "Supprimer"
+
+#: ui/appwindow.slint:702
+msgid "Deselect"
+msgstr "Désélectionner"
+
+#: ui/appwindow.slint:711
+msgid "Rotate 90° right"
+msgstr "Pivoter de 90° vers la droite"
+
+#: ui/appwindow.slint:717
+msgid "Rotate 90° left"
+msgstr "Pivoter de 90° vers la gauche"
+
+#: ui/appwindow.slint:723
+#: ui/bar/bar-home.slint:315
+#: ui/bar/bar-home.slint:455
+msgid "Rotate 180°"
+msgstr "Pivoter de 180°"
+
+#: ui/appwindow.slint:732
+#: ui/bar/bar-home.slint:320
+#: ui/bar/bar-home.slint:459
+msgid "Flip horizontal"
+msgstr "Retourner horizontalement"
+
+#: ui/appwindow.slint:738
+#: ui/bar/bar-home.slint:324
+#: ui/bar/bar-home.slint:463
+msgid "Flip vertical"
+msgstr "Retourner verticalement"
+
+#: ui/appwindow.slint:747
+msgid "Invert color"
+msgstr "Inverser les couleurs"
+
+#: ui/appwindow.slint:752
+#: ui/bar/bar-home.slint:442
+#: ui/bar/bar-home.slint:515
+msgid "Resize"
+msgstr "Redimensionner"
+
+#: ui/bar/bar-home.slint:65
+msgid "No fill"
+msgstr "Sans remplissage"
+
+#: ui/bar/bar-home.slint:65
+msgid "No outline"
+msgstr "Sans contour"
+
+#: ui/bar/bar-home.slint:72
+msgid "Solid color"
+msgstr "Couleur unie"
+
+#: ui/bar/bar-home.slint:80
+#: ui/globals.slint:349
+msgid "Crayon"
+msgstr "Crayon gras"
+
+#: ui/bar/bar-home.slint:87
+#: ui/globals.slint:350
+msgid "Marker"
+msgstr "Marqueur"
+
+#: ui/bar/bar-home.slint:94
+#: ui/globals.slint:348
+msgid "Oil"
+msgstr "Peinture à l'huile"
+
+#: ui/bar/bar-home.slint:101
+msgid "Natural pencil"
+msgstr "Crayon naturel"
+
+#: ui/bar/bar-home.slint:108
+#: ui/globals.slint:352
+msgid "Watercolor"
+msgstr "Aquarelle"
+
+#: ui/bar/bar-home.slint:298
+#: ui/bar/bar-home.slint:476
+msgid "Image"
+msgstr "Image"
+
+#: ui/bar/bar-home.slint:307
+#: ui/bar/bar-home.slint:447
+msgid "Rotate 90° CW"
+msgstr "Pivoter de 90° vers la droite"
+
+#: ui/bar/bar-home.slint:311
+#: ui/bar/bar-home.slint:451
+msgid "Rotate 90° CCW"
+msgstr "Pivoter de 90° vers la gauche"
+
+#: ui/bar/bar-home.slint:335
+#: ui/bar/bar-home.slint:384
+msgid "Selection Shapes"
+msgstr "Formes de sélection"
+
+#: ui/bar/bar-home.slint:339
+#: ui/bar/bar-home.slint:388
+msgid "Rectangular selection"
+msgstr "Sélection rectangulaire"
+
+#: ui/bar/bar-home.slint:344
+#: ui/bar/bar-home.slint:396
+msgid "Free-hand selection"
+msgstr "Sélection à main levée"
+
+#: ui/bar/bar-home.slint:349
+#: ui/bar/bar-home.slint:404
+msgid "Polygon selection"
+msgstr "Sélection polygonale"
+
+#: ui/bar/bar-home.slint:355
+#: ui/bar/bar-home.slint:413
+msgid "Selection Options"
+msgstr "Options de sélection"
+
+#: ui/bar/bar-home.slint:367
+#: ui/bar/bar-home.slint:425
+msgid "Clear selection"
+msgstr "Effacer la sélection"
+
+#: ui/bar/bar-home.slint:371
+#: ui/bar/bar-home.slint:429
+msgid "Transparent selection"
+msgstr "Sélection transparente"
+
+#: ui/bar/bar-home.slint:489
+msgid "Select"
+msgstr "Sélectionner"
+
+#: ui/bar/bar-home.slint:520
+msgid "Rotate"
+msgstr "Pivoter"
+
+#: ui/bar/bar-home.slint:531
+#: ui/bar/bar-home.slint:579
+msgid "Tools"
+msgstr "Outils"
+
+#: ui/bar/bar-home.slint:540
+msgid "Pencil"
+msgstr "Crayon"
+
+#: ui/bar/bar-home.slint:545
+msgid "Fill with color"
+msgstr "Remplir avec une couleur"
+
+#: ui/bar/bar-home.slint:550
+#: ui/topbar.slint:209
+msgid "Text"
+msgstr "Texte"
+
+#: ui/bar/bar-home.slint:555
+msgid "Eraser"
+msgstr "Gomme"
+
+#: ui/bar/bar-home.slint:560
+msgid "Color picker"
+msgstr "Sélecteur de couleur"
+
+#: ui/bar/bar-home.slint:565
+msgid "Magnifier"
+msgstr "Loupe"
+
+#: ui/bar/bar-home.slint:639
+msgid "Brushes"
+msgstr "Pinceaux"
+
+#: ui/bar/bar-home.slint:719
+#: ui/bar/bar-home.slint:783
+#: ui/bar/bar-home.slint:860
+msgid "Shapes"
+msgstr "Formes"
+
+#: ui/bar/bar-home.slint:765
+#: ui/bar/bar-home.slint:1018
+msgid "Outline"
+msgstr "Contour"
+
+#: ui/bar/bar-home.slint:772
+#: ui/bar/bar-home.slint:1025
+msgid "Fill"
+msgstr "Remplissage"
+
+#: ui/bar/bar-home.slint:1087
+msgid "Size"
+msgstr "Taille"
+
+#: ui/bar/bar-home.slint:1116
+msgid "About"
+msgstr "À propos"
+
+#: ui/bar/bar-text.slint:49
+msgid "Font"
+msgstr "Police"
+
+#: ui/bar/bar-text.slint:115
+msgid "Background"
+msgstr "Arrière-plan"
+
+#: ui/bar/bar-text.slint:126
+msgid "Opaque"
+msgstr "Opaque"
+
+#: ui/bar/bar-text.slint:132
+msgid "Transparent"
+msgstr "Transparent"
+
+#: ui/bar/bar-text.slint:165
+msgid "Filter"
+msgstr "Filtrer"
+
+#: ui/bar/bar-view.slint:67
+msgid "Zoom"
+msgstr "Zoom"
+
+#: ui/bar/bar-view.slint:77
+msgid "Zoom\nin"
+msgstr "Zoom\navant"
+
+#: ui/bar/bar-view.slint:82
+msgid "Zoom\nout"
+msgstr "Zoom\narrière"
+
+#: ui/bar/bar-view.slint:97
+msgid "Show or hide"
+msgstr "Afficher ou masquer"
+
+#: ui/bar/bar-view.slint:109
+msgid "Rulers"
+msgstr "Règles"
+
+#: ui/bar/bar-view.slint:113
+msgid "Gridlines"
+msgstr "Quadrillage"
+
+#: ui/bar/bar-view.slint:117
+msgid "Status bar"
+msgstr "Barre d'état"
+
+#: ui/components/clipboard-group.slint:16
+#: ui/components/clipboard-group.slint:55
+msgid "Clipboard"
+msgstr "Presse-papiers"
+
+#: ui/components/clipboard-group.slint:33
+#: ui/strings.slint:13
+msgid "Paste from file"
+msgstr "Coller depuis un fichier"
+
+#: ui/components/colors-group.slint:24
+#: ui/components/colors-group.slint:91
+#: ui/components/colors-group.slint:165
+msgid "Colors"
+msgstr "Couleurs"
+
+#: ui/components/colors-group.slint:49
+#: ui/components/colors-group.slint:108
+msgid "Color\n1"
+msgstr "Couleur\n1"
+
+#: ui/components/colors-group.slint:55
+#: ui/components/colors-group.slint:114
+msgid "Color\n2"
+msgstr "Couleur\n2"
+
+#: ui/components/colors-group.slint:84
+#: ui/components/colors-group.slint:148
+msgid "Edit\ncolors"
+msgstr "Modifier\nles couleurs"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: underlined letter"
+msgid "N"
+msgstr "N"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: text after the underlined letter"
+msgid "ew"
+msgstr "ouveau"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: underlined letter"
+msgid "O"
+msgstr "O"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: text after the underlined letter"
+msgid "pen"
+msgstr "uvrir"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: underlined letter"
+msgid "S"
+msgstr "E"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: text after the underlined letter"
+msgid "ave"
+msgstr "nregistrer"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text before the underlined letter"
+msgid "Save "
+msgstr "Enregistrer "
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: underlined letter"
+msgid "a"
+msgstr "s"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text after the underlined letter"
+msgid "s"
+msgstr "ous"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text before the underlined letter"
+msgid "Set"
+msgstr "Par"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: underlined letter"
+msgid "t"
+msgstr "a"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text after the underlined letter"
+msgid "ings"
+msgstr "mètres"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text before the underlined letter"
+msgid "E"
+msgstr "Quit"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: underlined letter"
+msgid "x"
+msgstr "t"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text after the underlined letter"
+msgid "it"
+msgstr "er"
+
+#: ui/components/file-menu.slint:78
+msgid "Recent pictures"
+msgstr "Images récentes"
+
+#: ui/dialogs/about-window.slint:8
+msgid "About Program"
+msgstr "À propos du programme"
+
+#: ui/dialogs/about-window.slint:46
+msgid "LS paint: A FOSS MS paint clone."
+msgstr "LS paint : un clone libre de MS Paint."
+
+#: ui/dialogs/about-window.slint:75
+msgid "Made with Slint  |  https://slint.dev/"
+msgstr "Réalisé avec Slint  |  https://slint.dev/"
+
+#: ui/dialogs/about-window.slint:84
+#: ui/dialogs/edit-colors-window.slint:174
+#: ui/dialogs/message-dialog.slint:49
+msgid "OK"
+msgstr "OK"
+
+#: ui/dialogs/confirm-dialog.slint:59
+msgid "Save"
+msgstr "Enregistrer"
+
+#: ui/dialogs/confirm-dialog.slint:64
+msgid "Don't Save"
+msgstr "Ne pas enregistrer"
+
+#: ui/dialogs/confirm-dialog.slint:68
+#: ui/dialogs/edit-colors-window.slint:182
+#: ui/dialogs/resize-dialog.slint:197
+msgid "Cancel"
+msgstr "Annuler"
+
+#: ui/dialogs/edit-colors-window.slint:63
+msgid "Edit Colors"
+msgstr "Modifier les couleurs"
+
+#: ui/dialogs/edit-colors-window.slint:125
+msgid "Basic colors:"
+msgstr "Couleurs de base :"
+
+#: ui/dialogs/edit-colors-window.slint:146
+msgid "Custom colors:"
+msgstr "Couleurs personnalisées :"
+
+#: ui/dialogs/edit-colors-window.slint:167
+msgid "Define Custom Colors >>"
+msgstr "Définir les couleurs personnalisées >>"
+
+#: ui/dialogs/edit-colors-window.slint:351
+msgid "Color|Solid"
+msgstr "Couleur|Unie"
+
+#: ui/dialogs/edit-colors-window.slint:358
+msgid "Hue:"
+msgstr "Teinte :"
+
+#: ui/dialogs/edit-colors-window.slint:360
+msgid "Sat:"
+msgstr "Sat :"
+
+#: ui/dialogs/edit-colors-window.slint:362
+msgid "Lum:"
+msgstr "Lum :"
+
+#: ui/dialogs/edit-colors-window.slint:365
+msgid "Red:"
+msgstr "Rouge :"
+
+#: ui/dialogs/edit-colors-window.slint:374
+msgid "Green:"
+msgstr "Vert :"
+
+#: ui/dialogs/edit-colors-window.slint:383
+msgid "Blue:"
+msgstr "Bleu :"
+
+#: ui/dialogs/edit-colors-window.slint:397
+msgid "Hex:"
+msgstr "Hex :"
+
+#: ui/dialogs/edit-colors-window.slint:411
+msgid "Add to Custom Colors"
+msgstr "Ajouter aux couleurs personnalisées"
+
+#: ui/dialogs/resize-dialog.slint:73
+#: ui/strings.slint:23
+msgid "Resize and Skew"
+msgstr "Redimensionner et incliner"
+
+#: ui/dialogs/resize-dialog.slint:123
+msgid "By:"
+msgstr "Par :"
+
+#: ui/dialogs/resize-dialog.slint:127
+msgid "Percentage"
+msgstr "Pourcentage"
+
+#: ui/dialogs/resize-dialog.slint:137
+msgid "Pixels"
+msgstr "Pixels"
+
+#: ui/dialogs/resize-dialog.slint:150
+#: ui/dialogs/resize-dialog.slint:174
+msgid "Horizontal:"
+msgstr "Horizontal :"
+
+#: ui/dialogs/resize-dialog.slint:156
+#: ui/dialogs/resize-dialog.slint:179
+msgid "Vertical:"
+msgstr "Vertical :"
+
+#: ui/dialogs/resize-dialog.slint:164
+msgid "Maintain aspect ratio"
+msgstr "Conserver les proportions"
+
+#: ui/dialogs/resize-dialog.slint:170
+msgid "Skew (Degrees)"
+msgstr "Inclinaison (degrés)"
+
+#: ui/dialogs/settings-window.slint:8
+msgid "Settings"
+msgstr "Paramètres"
+
+#: ui/dialogs/settings-window.slint:42
+msgid "Keep transparency from images"
+msgstr "Conserver la transparence des images"
+
+#: ui/dialogs/settings-window.slint:48
+msgid "Show brush size sliders"
+msgstr "Afficher les curseurs de taille du pinceau"
+
+#: ui/dialogs/settings-window.slint:52
+msgid "Floating color wheel"
+msgstr "Roue chromatique flottante"
+
+#: ui/dialogs/settings-window.slint:60
+msgid "Dark mode"
+msgstr "Mode sombre"
+
+#: ui/globals.slint:246
+#: ui/strings.slint:5
+msgid "untitled"
+msgstr "sans titre"
+
+#: ui/globals.slint:344
+msgid "Brush"
+msgstr "Pinceau"
+
+#: ui/globals.slint:345
+msgid "Calligraphy 1"
+msgstr "Calligraphie 1"
+
+#: ui/globals.slint:346
+msgid "Calligraphy 2"
+msgstr "Calligraphie 2"
+
+#: ui/globals.slint:347
+msgid "Airbrush"
+msgstr "Aérographe"
+
+#: ui/globals.slint:351
+msgid "Natural Pencil"
+msgstr "Crayon naturel"
+
+#: ui/globals.slint:353
+msgid "Blur"
+msgstr "Flou"
+
+#: ui/globals.slint:354
+msgid "Liquify"
+msgstr "Fluidifier"
+
+#: ui/strings.slint:7
+msgid "Canvas preview could not be allocated"
+msgstr "L'aperçu du canevas n'a pas pu être alloué"
+
+#: ui/strings.slint:8
+msgid "Do you want to save changes to {0}?"
+msgstr "Voulez-vous enregistrer les modifications apportées à {0} ?"
+
+#: ui/strings.slint:11
+msgid "Open"
+msgstr "Ouvrir"
+
+#: ui/strings.slint:12
+msgid "Save As"
+msgstr "Enregistrer sous"
+
+#: ui/strings.slint:14
+msgid "Images"
+msgstr "Images"
+
+#: ui/strings.slint:15
+msgid "All Files"
+msgstr "Tous les fichiers"
+
+#: ui/strings.slint:16
+msgid "Open failed"
+msgstr "Échec de l'ouverture"
+
+#: ui/strings.slint:17
+msgid "Save failed"
+msgstr "Échec de l'enregistrement"
+
+#: ui/strings.slint:18
+msgid "Paste failed"
+msgstr "Échec du collage"
+
+#: ui/strings.slint:19
+msgid "No file dialog"
+msgstr "Aucune boîte de dialogue de fichier"
+
+#: ui/strings.slint:21
+msgid "This system has no file dialog to show. Install zenity or kdialog."
+msgstr "Ce système n'a aucune boîte de dialogue de fichier à afficher. Installez zenity ou kdialog."
+
+#: ui/strings.slint:25
+msgid "Enter a whole percentage that keeps the size between 1 and {0} pixels."
+msgstr "Saisissez un pourcentage entier qui garde la taille entre 1 et {0} pixels."
+
+#: ui/strings.slint:28
+msgid "Enter a whole number of pixels between 1 and {0}."
+msgstr "Saisissez un nombre entier de pixels compris entre 1 et {0}."
+
+#: ui/strings.slint:31
+msgid "Enter a whole number of degrees between -{0} and {0}."
+msgstr "Saisissez un nombre entier de degrés compris entre -{0} et {0}."
+
+#: ui/strings.slint:34
+msgid "The canvas cannot be drawn from the graphics card"
+msgstr "Le canevas ne peut pas être dessiné depuis la carte graphique"
+
+#: ui/strings.slint:36
+msgid "The graphics card cannot be used"
+msgstr "La carte graphique ne peut pas être utilisée"
+
+#: ui/strings.slint:39
+msgid "File not found: {0}"
+msgstr "Fichier introuvable : {0}"
+
+#: ui/strings.slint:40
+msgid "Image too large: {0}"
+msgstr "Image trop grande : {0}"
+
+#: ui/strings.slint:41
+msgid "Not a file: {0}"
+msgstr "Ce n'est pas un fichier : {0}"
+
+#: ui/strings.slint:42
+msgid "Cannot open: {0}"
+msgstr "Impossible d'ouvrir : {0}"
+
+#: ui/strings.slint:43
+msgid "Cannot decode image: {0}"
+msgstr "Impossible de décoder l'image : {0}"
+
+#: ui/strings.slint:44
+msgid "Directory does not exist: {0}"
+msgstr "Le dossier n'existe pas : {0}"
+
+#: ui/strings.slint:45
+msgid "Nothing to save: {0}"
+msgstr "Rien à enregistrer : {0}"
+
+#: ui/strings.slint:46
+msgid "Cannot write {0}"
+msgstr "Impossible d'écrire {0}"
+
+#: ui/strings.slint:47
+msgid "Failed to write {0}"
+msgstr "Échec de l'écriture de {0}"
+
+#: ui/strings.slint:49
+msgid "Image is larger than the canvas limit: {0}"
+msgstr "L'image dépasse la limite du canevas : {0}"
+
+#: ui/strings.slint:51
+msgid "Unknown file extension: {0}"
+msgstr "Extension de fichier inconnue : {0}"
+
+#: ui/strings.slint:52
+msgid "No file name yet"
+msgstr "Pas encore de nom de fichier"
+
+#: ui/strings.slint:53
+msgid "There is nothing to copy"
+msgstr "Il n'y a rien à copier"
+
+#: ui/strings.slint:54
+msgid "The system clipboard is not available"
+msgstr "Le presse-papiers du système n'est pas disponible"
+
+#: ui/strings.slint:55
+msgid "There is nothing to paste"
+msgstr "Il n'y a rien à coller"
+
+#: ui/strings.slint:56
+msgid "The image is larger than the canvas limit"
+msgstr "L'image dépasse la limite du canevas"
+
+#: ui/strings.slint:57
+msgid "The clipboard image is too large to paste"
+msgstr "L'image du presse-papiers est trop grande pour être collée"
+
+#: ui/strings.slint:58
+msgid "The WebP file is not valid"
+msgstr "Le fichier WebP n'est pas valide"
+
+#: ui/strings.slint:59
+msgid "The JPEG XL file is not valid"
+msgstr "Le fichier JPEG XL n'est pas valide"
+
+#: ui/strings.slint:61
+msgid "The canvas is shown as tiles instead, which is slower.\n\n{0}"
+msgstr "Le canevas est affiché en tuiles à la place, ce qui est plus lent.\n\n{0}"
+
+#: ui/strings.slint:64
+msgid "Painting falls back to the processor.\n\n{0}"
+msgstr "Le dessin repasse sur le processeur.\n\n{0}"
+
+#: ui/topbar.slint:188
+msgid "File"
+msgstr "Fichier"
+
+#: ui/topbar.slint:195
+msgid "Home"
+msgstr "Accueil"
+
+#: ui/topbar.slint:202
+msgid "View"
+msgstr "Affichage"

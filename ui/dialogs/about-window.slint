@@ -5,7 +5,7 @@ import { Win10, WinButton } from "../win10.slint";
 // The About window. A real window, so the window manager moves, resizes and
 // closes it; the notice scrolls, so a longer text never pushes the buttons out.
 export component AboutWindow inherits Window {
-    title: "About Program";
+    title: @tr("About Program");
     width: Win10.about-width;
     height: Win10.about-height;
     default-font-family: "WeblySleek UI";
@@ -41,7 +41,7 @@ export component AboutWindow inherits Window {
 
                 licence := Text {
                     width: parent.width;
-                    text: "LS paint: A FOSS MS paint clone.\n\n" +
+                    text: @tr("LS paint: A FOSS MS paint clone.") + "\n\n" +
                         "-- LICENSE: --\n" +
                         "Copyright (C) 2024 Bowserinator\n" +
                         "\n" +
@@ -70,7 +70,7 @@ export component AboutWindow inherits Window {
             x: 12px;
             width: parent.width - 24px;
             y: parent.height - 12px - self.height;
-            text: "Made with Slint  |  https://slint.dev/";
+            text: @tr("Made with Slint  |  https://slint.dev/");
             font-size: Win10.font-size;
             color: Win10.text-color;
             vertical-alignment: center;
@@ -79,7 +79,7 @@ export component AboutWindow inherits Window {
         WinButton {
             x: parent.width - 12px - self.width;
             y: parent.height - 12px - self.height;
-            text: "OK";
+            text: @tr("OK");
             is-default: true;
             clicked => { root.closed(); }
         }

@@ -251,7 +251,7 @@ export global ZoomScale {
 
 export global DocumentState {
     // The document's name and whether it has been touched since it was saved.
-    in property <string> title: "untitled";
+    in property <string> title: @tr("untitled");
     in property <bool> modified: false;
     in property <int> canvas-width;
     in property <int> canvas-height;
@@ -349,17 +349,17 @@ export struct BrushGlyph {
 }
 export global BrushGallery {
     in property <[BrushGlyph]> items: [
-        { kind: EBrushKind.BRUSH, image: @image-url("../icons/brushes/brush.png"), name: "Brush" },
-        { kind: EBrushKind.CALLIGRAPHY_1, image: @image-url("../icons/brushes/calligraphy-1.png"), name: "Calligraphy 1" },
-        { kind: EBrushKind.CALLIGRAPHY_2, image: @image-url("../icons/brushes/calligraphy-2.png"), name: "Calligraphy 2" },
-        { kind: EBrushKind.AIRBRUSH, image: @image-url("../icons/brushes/airbrush.png"), name: "Airbrush" },
-        { kind: EBrushKind.OIL, image: @image-url("../icons/brushes/oil.png"), name: "Oil" },
-        { kind: EBrushKind.CRAYON, image: @image-url("../icons/brushes/crayon.png"), name: "Crayon" },
-        { kind: EBrushKind.MARKER, image: @image-url("../icons/brushes/marker.png"), name: "Marker" },
-        { kind: EBrushKind.NATURAL_PENCIL, image: @image-url("../icons/brushes/natural-pencil.png"), name: "Natural Pencil" },
-        { kind: EBrushKind.WATERCOLOR, image: @image-url("../icons/brushes/watercolor.png"), name: "Watercolor" },
-        { kind: EBrushKind.BLUR, image: @image-url("../icons/brushes/blur.png"), name: "Blur" },
-        { kind: EBrushKind.LIQUIFY, image: @image-url("../icons/brushes/liquify.png"), name: "Liquify" },
+        { kind: EBrushKind.BRUSH, image: @image-url("../icons/brushes/brush.png"), name: @tr("Brush") },
+        { kind: EBrushKind.CALLIGRAPHY_1, image: @image-url("../icons/brushes/calligraphy-1.png"), name: @tr("Calligraphy 1") },
+        { kind: EBrushKind.CALLIGRAPHY_2, image: @image-url("../icons/brushes/calligraphy-2.png"), name: @tr("Calligraphy 2") },
+        { kind: EBrushKind.AIRBRUSH, image: @image-url("../icons/brushes/airbrush.png"), name: @tr("Airbrush") },
+        { kind: EBrushKind.OIL, image: @image-url("../icons/brushes/oil.png"), name: @tr("Oil") },
+        { kind: EBrushKind.CRAYON, image: @image-url("../icons/brushes/crayon.png"), name: @tr("Crayon") },
+        { kind: EBrushKind.MARKER, image: @image-url("../icons/brushes/marker.png"), name: @tr("Marker") },
+        { kind: EBrushKind.NATURAL_PENCIL, image: @image-url("../icons/brushes/natural-pencil.png"), name: @tr("Natural Pencil") },
+        { kind: EBrushKind.WATERCOLOR, image: @image-url("../icons/brushes/watercolor.png"), name: @tr("Watercolor") },
+        { kind: EBrushKind.BLUR, image: @image-url("../icons/brushes/blur.png"), name: @tr("Blur") },
+        { kind: EBrushKind.LIQUIFY, image: @image-url("../icons/brushes/liquify.png"), name: @tr("Liquify") },
     ];
 
     // The picture of one brush type.

@@ -179,7 +179,11 @@ add_library(lsp_core STATIC
     src/tools/text_tool.cpp
     src/tools/tool_registry.cpp
     src/ui/shortcuts.cpp
+    src/utils/file_open.cpp
+    src/utils/language.cpp
     src/utils/parallel.cpp
+    src/utils/path_text.cpp
+    src/utils/platform_paths.cpp
 )
 target_include_directories(lsp_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(lsp_core PUBLIC Threads::Threads)
@@ -194,7 +198,7 @@ target_compile_definitions(lsp_core PRIVATE LSP_FONT_DIR="${CMAKE_SOURCE_DIR}/th
 # on Windows.
 if (WIN32)
     target_sources(lsp_core PRIVATE src/text/font_catalog_windows.cpp src/gl/gl_context_wgl.cpp)
-    target_link_libraries(lsp_core PRIVATE dwrite shell32 user32 gdi32 opengl32)
+    target_link_libraries(lsp_core PRIVATE dwrite shell32 ole32 user32 gdi32 opengl32)
 else()
     find_package(Fontconfig REQUIRED)
     target_sources(lsp_core PRIVATE src/text/font_catalog_linux.cpp src/gl/gl_context_egl.cpp)
@@ -211,6 +215,7 @@ add_executable(ls_paint
     src/render/slint_bridge.cpp
     src/ui/cursor_overlay.cpp
     src/ui/file_picker.cpp
+    src/ui/messages.cpp
     src/ui/ui_state.cpp
 )
 target_include_directories(ls_paint PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -232,6 +237,13 @@ if(UNIX AND NOT APPLE)
 endif()
 # Keep scale overrides at runtime, not frozen into separately generated windows.
 list(APPEND SLINT_COMPILER_ENV_VARS --unset=SLINT_SCALE_FACTOR)
+# The translations of the interface are compiled into the program, one
+# lang/<locale>/LC_MESSAGES/ls_paint.po for each language.
+set_property(TARGET ls_paint PROPERTY SLINT_BUNDLE_TRANSLATIONS ${CMAKE_SOURCE_DIR}/lang)
+# The catalogs carry no context for the ordinary strings, only for the few that
+# share a message id (the File menu's underlined letters). Keep the compiler
+# from looking them up under a component-name context.
+set_property(TARGET ls_paint PROPERTY SLINT_NO_DEFAULT_TRANSLATION_CONTEXT TRUE)
 slint_target_sources(ls_paint ui/appwindow.slint EDITION 1.19)
 # The two dialogs are real windows, shown from the application code. Each is
 # compiled in its own namespace: the files they share with the ribbon would

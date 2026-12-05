@@ -1,0 +1,735 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: ls_paint (Chinese (Simplified))\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_CN\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: ui/appwindow.slint:166
+#: ui/strings.slint:6
+msgid "Preparing canvas..."
+msgstr "正在准备画布..."
+
+#: ui/appwindow.slint:658
+#: ui/components/clipboard-group.slint:38
+#: ui/components/clipboard-group.slint:71
+msgid "Cut"
+msgstr "剪切"
+
+#: ui/appwindow.slint:664
+#: ui/components/clipboard-group.slint:43
+#: ui/components/clipboard-group.slint:77
+msgid "Copy"
+msgstr "复制"
+
+#: ui/appwindow.slint:670
+#: ui/components/clipboard-group.slint:28
+#: ui/components/clipboard-group.slint:55
+msgid "Paste"
+msgstr "粘贴"
+
+#: ui/appwindow.slint:679
+#: ui/bar/bar-home.slint:437
+#: ui/bar/bar-home.slint:509
+msgid "Crop"
+msgstr "裁剪"
+
+#: ui/appwindow.slint:685
+#: ui/bar/bar-home.slint:359
+#: ui/bar/bar-home.slint:417
+msgid "Select all"
+msgstr "全选"
+
+#: ui/appwindow.slint:690
+#: ui/bar/bar-home.slint:363
+#: ui/bar/bar-home.slint:421
+msgid "Invert selection"
+msgstr "反向选择"
+
+#: ui/appwindow.slint:696
+msgid "Delete"
+msgstr "删除"
+
+#: ui/appwindow.slint:702
+msgid "Deselect"
+msgstr "取消选择"
+
+#: ui/appwindow.slint:711
+msgid "Rotate 90° right"
+msgstr "向右旋转 90°"
+
+#: ui/appwindow.slint:717
+msgid "Rotate 90° left"
+msgstr "向左旋转 90°"
+
+#: ui/appwindow.slint:723
+#: ui/bar/bar-home.slint:315
+#: ui/bar/bar-home.slint:455
+msgid "Rotate 180°"
+msgstr "旋转 180°"
+
+#: ui/appwindow.slint:732
+#: ui/bar/bar-home.slint:320
+#: ui/bar/bar-home.slint:459
+msgid "Flip horizontal"
+msgstr "水平翻转"
+
+#: ui/appwindow.slint:738
+#: ui/bar/bar-home.slint:324
+#: ui/bar/bar-home.slint:463
+msgid "Flip vertical"
+msgstr "垂直翻转"
+
+#: ui/appwindow.slint:747
+msgid "Invert color"
+msgstr "反色"
+
+#: ui/appwindow.slint:752
+#: ui/bar/bar-home.slint:442
+#: ui/bar/bar-home.slint:515
+msgid "Resize"
+msgstr "调整大小"
+
+#: ui/bar/bar-home.slint:65
+msgid "No fill"
+msgstr "无填充"
+
+#: ui/bar/bar-home.slint:65
+msgid "No outline"
+msgstr "无轮廓"
+
+#: ui/bar/bar-home.slint:72
+msgid "Solid color"
+msgstr "纯色"
+
+#: ui/bar/bar-home.slint:80
+#: ui/globals.slint:349
+msgid "Crayon"
+msgstr "蜡笔"
+
+#: ui/bar/bar-home.slint:87
+#: ui/globals.slint:350
+msgid "Marker"
+msgstr "记号笔"
+
+#: ui/bar/bar-home.slint:94
+#: ui/globals.slint:348
+msgid "Oil"
+msgstr "油画"
+
+#: ui/bar/bar-home.slint:101
+msgid "Natural pencil"
+msgstr "自然铅笔"
+
+#: ui/bar/bar-home.slint:108
+#: ui/globals.slint:352
+msgid "Watercolor"
+msgstr "水彩"
+
+#: ui/bar/bar-home.slint:298
+#: ui/bar/bar-home.slint:476
+msgid "Image"
+msgstr "图像"
+
+#: ui/bar/bar-home.slint:307
+#: ui/bar/bar-home.slint:447
+msgid "Rotate 90° CW"
+msgstr "向右旋转 90°"
+
+#: ui/bar/bar-home.slint:311
+#: ui/bar/bar-home.slint:451
+msgid "Rotate 90° CCW"
+msgstr "向左旋转 90°"
+
+#: ui/bar/bar-home.slint:335
+#: ui/bar/bar-home.slint:384
+msgid "Selection Shapes"
+msgstr "选择形状"
+
+#: ui/bar/bar-home.slint:339
+#: ui/bar/bar-home.slint:388
+msgid "Rectangular selection"
+msgstr "矩形选择"
+
+#: ui/bar/bar-home.slint:344
+#: ui/bar/bar-home.slint:396
+msgid "Free-hand selection"
+msgstr "自由选择"
+
+#: ui/bar/bar-home.slint:349
+#: ui/bar/bar-home.slint:404
+msgid "Polygon selection"
+msgstr "多边形选择"
+
+#: ui/bar/bar-home.slint:355
+#: ui/bar/bar-home.slint:413
+msgid "Selection Options"
+msgstr "选择选项"
+
+#: ui/bar/bar-home.slint:367
+#: ui/bar/bar-home.slint:425
+msgid "Clear selection"
+msgstr "清除选择"
+
+#: ui/bar/bar-home.slint:371
+#: ui/bar/bar-home.slint:429
+msgid "Transparent selection"
+msgstr "透明选择"
+
+#: ui/bar/bar-home.slint:489
+msgid "Select"
+msgstr "选择"
+
+#: ui/bar/bar-home.slint:520
+msgid "Rotate"
+msgstr "旋转"
+
+#: ui/bar/bar-home.slint:531
+#: ui/bar/bar-home.slint:579
+msgid "Tools"
+msgstr "工具"
+
+#: ui/bar/bar-home.slint:540
+msgid "Pencil"
+msgstr "铅笔"
+
+#: ui/bar/bar-home.slint:545
+msgid "Fill with color"
+msgstr "颜色填充"
+
+#: ui/bar/bar-home.slint:550
+#: ui/topbar.slint:209
+msgid "Text"
+msgstr "文本"
+
+#: ui/bar/bar-home.slint:555
+msgid "Eraser"
+msgstr "橡皮擦"
+
+#: ui/bar/bar-home.slint:560
+msgid "Color picker"
+msgstr "颜色选取器"
+
+#: ui/bar/bar-home.slint:565
+msgid "Magnifier"
+msgstr "放大镜"
+
+#: ui/bar/bar-home.slint:639
+msgid "Brushes"
+msgstr "刷子"
+
+#: ui/bar/bar-home.slint:719
+#: ui/bar/bar-home.slint:783
+#: ui/bar/bar-home.slint:860
+msgid "Shapes"
+msgstr "形状"
+
+#: ui/bar/bar-home.slint:765
+#: ui/bar/bar-home.slint:1018
+msgid "Outline"
+msgstr "轮廓"
+
+#: ui/bar/bar-home.slint:772
+#: ui/bar/bar-home.slint:1025
+msgid "Fill"
+msgstr "填充"
+
+#: ui/bar/bar-home.slint:1087
+msgid "Size"
+msgstr "大小"
+
+#: ui/bar/bar-home.slint:1116
+msgid "About"
+msgstr "关于"
+
+#: ui/bar/bar-text.slint:49
+msgid "Font"
+msgstr "字体"
+
+#: ui/bar/bar-text.slint:115
+msgid "Background"
+msgstr "背景"
+
+#: ui/bar/bar-text.slint:126
+msgid "Opaque"
+msgstr "不透明"
+
+#: ui/bar/bar-text.slint:132
+msgid "Transparent"
+msgstr "透明"
+
+#: ui/bar/bar-text.slint:165
+msgid "Filter"
+msgstr "筛选"
+
+#: ui/bar/bar-view.slint:67
+msgid "Zoom"
+msgstr "缩放"
+
+#: ui/bar/bar-view.slint:77
+msgid "Zoom\nin"
+msgstr "放大"
+
+#: ui/bar/bar-view.slint:82
+msgid "Zoom\nout"
+msgstr "缩小"
+
+#: ui/bar/bar-view.slint:97
+msgid "Show or hide"
+msgstr "显示或隐藏"
+
+#: ui/bar/bar-view.slint:109
+msgid "Rulers"
+msgstr "标尺"
+
+#: ui/bar/bar-view.slint:113
+msgid "Gridlines"
+msgstr "网格线"
+
+#: ui/bar/bar-view.slint:117
+msgid "Status bar"
+msgstr "状态栏"
+
+#: ui/components/clipboard-group.slint:16
+#: ui/components/clipboard-group.slint:55
+msgid "Clipboard"
+msgstr "剪贴板"
+
+#: ui/components/clipboard-group.slint:33
+#: ui/strings.slint:13
+msgid "Paste from file"
+msgstr "从文件粘贴"
+
+#: ui/components/colors-group.slint:24
+#: ui/components/colors-group.slint:91
+#: ui/components/colors-group.slint:165
+msgid "Colors"
+msgstr "颜色"
+
+#: ui/components/colors-group.slint:49
+#: ui/components/colors-group.slint:108
+msgid "Color\n1"
+msgstr "颜色\n1"
+
+#: ui/components/colors-group.slint:55
+#: ui/components/colors-group.slint:114
+msgid "Color\n2"
+msgstr "颜色\n2"
+
+#: ui/components/colors-group.slint:84
+#: ui/components/colors-group.slint:148
+msgid "Edit\ncolors"
+msgstr "编辑\n颜色"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: underlined letter"
+msgid "N"
+msgstr "新"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: text after the underlined letter"
+msgid "ew"
+msgstr "建"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: underlined letter"
+msgid "O"
+msgstr "打"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: text after the underlined letter"
+msgid "pen"
+msgstr "开"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: underlined letter"
+msgid "S"
+msgstr "保"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: text after the underlined letter"
+msgid "ave"
+msgstr "存"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text before the underlined letter"
+msgid "Save "
+msgstr "另"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: underlined letter"
+msgid "a"
+msgstr "存"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text after the underlined letter"
+msgid "s"
+msgstr "为"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text before the underlined letter"
+msgid "Set"
+msgstr "设"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: underlined letter"
+msgid "t"
+msgstr "置"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text after the underlined letter"
+msgid "ings"
+msgstr " "
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text before the underlined letter"
+msgid "E"
+msgstr "退"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: underlined letter"
+msgid "x"
+msgstr "出"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text after the underlined letter"
+msgid "it"
+msgstr " "
+
+#: ui/components/file-menu.slint:78
+msgid "Recent pictures"
+msgstr "最近的图片"
+
+#: ui/dialogs/about-window.slint:8
+msgid "About Program"
+msgstr "关于本程序"
+
+#: ui/dialogs/about-window.slint:46
+msgid "LS paint: A FOSS MS paint clone."
+msgstr "LS paint:MS 画图的自由开源克隆。"
+
+#: ui/dialogs/about-window.slint:75
+msgid "Made with Slint  |  https://slint.dev/"
+msgstr "使用 Slint 构建  |  https://slint.dev/"
+
+#: ui/dialogs/about-window.slint:84
+#: ui/dialogs/edit-colors-window.slint:174
+#: ui/dialogs/message-dialog.slint:49
+msgid "OK"
+msgstr "确定"
+
+#: ui/dialogs/confirm-dialog.slint:59
+msgid "Save"
+msgstr "保存"
+
+#: ui/dialogs/confirm-dialog.slint:64
+msgid "Don't Save"
+msgstr "不保存"
+
+#: ui/dialogs/confirm-dialog.slint:68
+#: ui/dialogs/edit-colors-window.slint:182
+#: ui/dialogs/resize-dialog.slint:197
+msgid "Cancel"
+msgstr "取消"
+
+#: ui/dialogs/edit-colors-window.slint:63
+msgid "Edit Colors"
+msgstr "编辑颜色"
+
+#: ui/dialogs/edit-colors-window.slint:125
+msgid "Basic colors:"
+msgstr "基本颜色:"
+
+#: ui/dialogs/edit-colors-window.slint:146
+msgid "Custom colors:"
+msgstr "自定义颜色:"
+
+#: ui/dialogs/edit-colors-window.slint:167
+msgid "Define Custom Colors >>"
+msgstr "规定自定义颜色 >>"
+
+#: ui/dialogs/edit-colors-window.slint:351
+msgid "Color|Solid"
+msgstr "颜色|纯色"
+
+#: ui/dialogs/edit-colors-window.slint:358
+msgid "Hue:"
+msgstr "色调:"
+
+#: ui/dialogs/edit-colors-window.slint:360
+msgid "Sat:"
+msgstr "饱和度:"
+
+#: ui/dialogs/edit-colors-window.slint:362
+msgid "Lum:"
+msgstr "亮度:"
+
+#: ui/dialogs/edit-colors-window.slint:365
+msgid "Red:"
+msgstr "红:"
+
+#: ui/dialogs/edit-colors-window.slint:374
+msgid "Green:"
+msgstr "绿:"
+
+#: ui/dialogs/edit-colors-window.slint:383
+msgid "Blue:"
+msgstr "蓝:"
+
+#: ui/dialogs/edit-colors-window.slint:397
+msgid "Hex:"
+msgstr "十六进制:"
+
+#: ui/dialogs/edit-colors-window.slint:411
+msgid "Add to Custom Colors"
+msgstr "添加到自定义颜色"
+
+#: ui/dialogs/resize-dialog.slint:73
+#: ui/strings.slint:23
+msgid "Resize and Skew"
+msgstr "调整大小和倾斜"
+
+#: ui/dialogs/resize-dialog.slint:123
+msgid "By:"
+msgstr "按:"
+
+#: ui/dialogs/resize-dialog.slint:127
+msgid "Percentage"
+msgstr "百分比"
+
+#: ui/dialogs/resize-dialog.slint:137
+msgid "Pixels"
+msgstr "像素"
+
+#: ui/dialogs/resize-dialog.slint:150
+#: ui/dialogs/resize-dialog.slint:174
+msgid "Horizontal:"
+msgstr "水平:"
+
+#: ui/dialogs/resize-dialog.slint:156
+#: ui/dialogs/resize-dialog.slint:179
+msgid "Vertical:"
+msgstr "垂直:"
+
+#: ui/dialogs/resize-dialog.slint:164
+msgid "Maintain aspect ratio"
+msgstr "保持纵横比"
+
+#: ui/dialogs/resize-dialog.slint:170
+msgid "Skew (Degrees)"
+msgstr "倾斜(度)"
+
+#: ui/dialogs/settings-window.slint:8
+msgid "Settings"
+msgstr "设置"
+
+#: ui/dialogs/settings-window.slint:42
+msgid "Keep transparency from images"
+msgstr "保留图像的透明度"
+
+#: ui/dialogs/settings-window.slint:48
+msgid "Show brush size sliders"
+msgstr "显示画笔大小滑块"
+
+#: ui/dialogs/settings-window.slint:52
+msgid "Floating color wheel"
+msgstr "浮动色轮"
+
+#: ui/dialogs/settings-window.slint:60
+msgid "Dark mode"
+msgstr "深色模式"
+
+#: ui/globals.slint:246
+#: ui/strings.slint:5
+msgid "untitled"
+msgstr "无标题"
+
+#: ui/globals.slint:344
+msgid "Brush"
+msgstr "刷子"
+
+#: ui/globals.slint:345
+msgid "Calligraphy 1"
+msgstr "书法 1"
+
+#: ui/globals.slint:346
+msgid "Calligraphy 2"
+msgstr "书法 2"
+
+#: ui/globals.slint:347
+msgid "Airbrush"
+msgstr "喷枪"
+
+#: ui/globals.slint:351
+msgid "Natural Pencil"
+msgstr "自然铅笔"
+
+#: ui/globals.slint:353
+msgid "Blur"
+msgstr "模糊"
+
+#: ui/globals.slint:354
+msgid "Liquify"
+msgstr "液化"
+
+#: ui/strings.slint:7
+msgid "Canvas preview could not be allocated"
+msgstr "无法分配画布预览所需的内存"
+
+#: ui/strings.slint:8
+msgid "Do you want to save changes to {0}?"
+msgstr "是否要保存对 {0} 的更改?"
+
+#: ui/strings.slint:11
+msgid "Open"
+msgstr "打开"
+
+#: ui/strings.slint:12
+msgid "Save As"
+msgstr "另存为"
+
+#: ui/strings.slint:14
+msgid "Images"
+msgstr "图像"
+
+#: ui/strings.slint:15
+msgid "All Files"
+msgstr "所有文件"
+
+#: ui/strings.slint:16
+msgid "Open failed"
+msgstr "打开失败"
+
+#: ui/strings.slint:17
+msgid "Save failed"
+msgstr "保存失败"
+
+#: ui/strings.slint:18
+msgid "Paste failed"
+msgstr "粘贴失败"
+
+#: ui/strings.slint:19
+msgid "No file dialog"
+msgstr "没有文件对话框"
+
+#: ui/strings.slint:21
+msgid "This system has no file dialog to show. Install zenity or kdialog."
+msgstr "此系统没有可显示的文件对话框。请安装 zenity 或 kdialog。"
+
+#: ui/strings.slint:25
+msgid "Enter a whole percentage that keeps the size between 1 and {0} pixels."
+msgstr "请输入一个整数百分比,使大小保持在 1 到 {0} 像素之间。"
+
+#: ui/strings.slint:28
+msgid "Enter a whole number of pixels between 1 and {0}."
+msgstr "请输入 1 到 {0} 之间的整数像素值。"
+
+#: ui/strings.slint:31
+msgid "Enter a whole number of degrees between -{0} and {0}."
+msgstr "请输入 -{0} 到 {0} 之间的整数角度。"
+
+#: ui/strings.slint:34
+msgid "The canvas cannot be drawn from the graphics card"
+msgstr "无法从显卡绘制画布"
+
+#: ui/strings.slint:36
+msgid "The graphics card cannot be used"
+msgstr "无法使用显卡"
+
+#: ui/strings.slint:39
+msgid "File not found: {0}"
+msgstr "找不到文件: {0}"
+
+#: ui/strings.slint:40
+msgid "Image too large: {0}"
+msgstr "图像过大: {0}"
+
+#: ui/strings.slint:41
+msgid "Not a file: {0}"
+msgstr "不是文件: {0}"
+
+#: ui/strings.slint:42
+msgid "Cannot open: {0}"
+msgstr "无法打开: {0}"
+
+#: ui/strings.slint:43
+msgid "Cannot decode image: {0}"
+msgstr "无法解码图像: {0}"
+
+#: ui/strings.slint:44
+msgid "Directory does not exist: {0}"
+msgstr "目录不存在: {0}"
+
+#: ui/strings.slint:45
+msgid "Nothing to save: {0}"
+msgstr "没有可保存的内容: {0}"
+
+#: ui/strings.slint:46
+msgid "Cannot write {0}"
+msgstr "无法写入 {0}"
+
+#: ui/strings.slint:47
+msgid "Failed to write {0}"
+msgstr "写入 {0} 失败"
+
+#: ui/strings.slint:49
+msgid "Image is larger than the canvas limit: {0}"
+msgstr "图像超出画布上限: {0}"
+
+#: ui/strings.slint:51
+msgid "Unknown file extension: {0}"
+msgstr "未知的文件扩展名: {0}"
+
+#: ui/strings.slint:52
+msgid "No file name yet"
+msgstr "尚无文件名"
+
+#: ui/strings.slint:53
+msgid "There is nothing to copy"
+msgstr "没有可复制的内容"
+
+#: ui/strings.slint:54
+msgid "The system clipboard is not available"
+msgstr "系统剪贴板不可用"
+
+#: ui/strings.slint:55
+msgid "There is nothing to paste"
+msgstr "没有可粘贴的内容"
+
+#: ui/strings.slint:56
+msgid "The image is larger than the canvas limit"
+msgstr "图像超出画布上限"
+
+#: ui/strings.slint:57
+msgid "The clipboard image is too large to paste"
+msgstr "剪贴板中的图像过大,无法粘贴"
+
+#: ui/strings.slint:58
+msgid "The WebP file is not valid"
+msgstr "WebP 文件无效"
+
+#: ui/strings.slint:59
+msgid "The JPEG XL file is not valid"
+msgstr "JPEG XL 文件无效"
+
+#: ui/strings.slint:61
+msgid "The canvas is shown as tiles instead, which is slower.\n\n{0}"
+msgstr "画布将改为以图块显示,速度较慢。\n\n{0}"
+
+#: ui/strings.slint:64
+msgid "Painting falls back to the processor.\n\n{0}"
+msgstr "绘制将回退到处理器。\n\n{0}"
+
+#: ui/topbar.slint:188
+msgid "File"
+msgstr "文件"
+
+#: ui/topbar.slint:195
+msgid "Home"
+msgstr "主页"
+
+#: ui/topbar.slint:202
+msgid "View"
+msgstr "查看"

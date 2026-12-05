@@ -537,6 +537,7 @@ slint::Image checkerboard_image(bool dark) {
 
 UiState::UiState(AppWindow& window, AppController& controller)
     : m_window(window),
+      m_messages(window),
       m_controller(controller) {
     m_canvas_tiles = std::make_shared<slint::VectorModel<CanvasTile>>();
     m_window.set_canvas_tiles(m_canvas_tiles);
@@ -557,10 +558,10 @@ UiState::UiState(AppWindow& window, AppController& controller)
     };
     m_direct = std::make_unique<DirectCanvas>(
         m_window, m_controller, [this] { enter_direct(); },
-        [this](std::string reason) { show_message("The canvas cannot be drawn from the graphics card", reason); });
+        [this](std::string reason) { show_message(m_messages.canvas_not_from_card(), m_messages.localized(reason)); });
     if (std::optional<std::string> notice = take_backend_notice()) {
         slint::invoke_from_event_loop(
-            [this, text = std::move(*notice)] { show_message("The graphics card cannot be used", text); });
+            [this, text = std::move(*notice)] { show_message(m_messages.card_unusable(), m_messages.localized(text)); });
     }
     m_window.on_view_area_changed(show_view);
     show_view(m_window.get_view_area());
@@ -1112,7 +1113,7 @@ void UiState::publish_canvas() {
     while (m_canvas_tiles->row_count() > picture.tiles.size()) m_canvas_tiles->erase(m_canvas_tiles->row_count() - 1);
     m_canvas_shown = picture.tiles;
     m_window.set_canvas_ready(picture.ready);
-    m_window.set_canvas_message(picture.failed ? "Canvas preview could not be allocated" : "Preparing canvas...");
+    m_window.set_canvas_message(slint::SharedString(picture.failed ? m_messages.canvas_preview_failed() : m_messages.preparing_canvas()));
 }
 
 UiState::SettingsSnapshot UiState::current_settings() const {
@@ -2396,9 +2397,17 @@ void UiState::update_ants() {
     if (zone.get_centre_y() != rotate.centre.y) zone.set_centre_y(rotate.centre.y);
 }
 
+std::string UiState::document_name() const {
+    return m_controller.has_current_path() ? m_controller.display_name() : m_messages.untitled();
+}
+
+PickerWords UiState::picker_words() const {
+    return {m_messages.images(), m_messages.all_files(), m_messages.save_as()};
+}
+
 void UiState::set_title() {
     auto& state = m_window.global<DocumentState>();
-    state.set_title(slint::SharedString(m_controller.display_name()));
+    state.set_title(slint::SharedString(document_name()));
     state.set_modified(m_controller.history().is_modified());
 }
 
@@ -2424,8 +2433,7 @@ void UiState::ask_unsaved(PendingAction action) {
 #    pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
     (*m_confirm_window)
-        ->set_message(slint::SharedString("Do you want to save changes to " +
-                                          m_controller.display_name() + "?"));
+        ->set_message(slint::SharedString(m_messages.save_changes_to(document_name())));
 #if defined(__GNUC__) && !defined(__clang__)
 #    pragma GCC diagnostic pop
 #endif
@@ -2490,7 +2498,7 @@ void UiState::open_recent(int index) {
         const std::filesystem::path missing = m_pending_path;
         m_pending_path.clear();
         forget_recent_file(missing);
-        show_message("Open failed", "File not found: " + utf8_from_path(missing));
+        show_message(m_messages.open_failed(), m_messages.file_not_found(utf8_from_path(missing)));
         return;
     }
     if (m_controller.history().is_modified()) {
@@ -2508,7 +2516,7 @@ bool UiState::open_startup_file(const std::filesystem::path& path) {
 
 bool UiState::open_path(const std::filesystem::path& path) {
     if (const IoResult result = m_controller.open_document(path); !result.ok) {
-        show_message("Open failed", result.error);
+        show_message(m_messages.open_failed(), m_messages.localized(result.error));
         return false;
     }
     after_document_change();
@@ -2537,7 +2545,7 @@ void UiState::do_file_open() {
 bool UiState::save_document() {
     if (!m_controller.can_save_in_place()) return save_document_as();
     if (const IoResult result = m_controller.save_document(); !result.ok) {
-        show_message("Save failed", result.error);
+        show_message(m_messages.save_failed(), m_messages.localized(result.error));
         return false;
     }
     set_title();
@@ -2559,9 +2567,9 @@ std::filesystem::path UiState::dialog_directory() const {
 bool UiState::save_document_as() {
     if (!ensure_file_dialogs()) return false;
     const std::string stem = m_controller.has_current_path() ? utf8_from_path(m_controller.current_path().stem())
-                                                              : std::string("untitled");
+                                                              : m_messages.untitled();
     const std::optional<std::filesystem::path> chosen = pick_image_to_save(
-        dialog_directory(), stem + extension_for(ImageFormat::Png));
+        dialog_directory(), stem + extension_for(ImageFormat::Png), picker_words());
     if (!chosen) return false;
 
     // A name without a known extension is written as a PNG.
@@ -2572,7 +2580,7 @@ bool UiState::save_document_as() {
         path += extension_for(*format);
     }
     if (const IoResult result = m_controller.save_document(path, *format); !result.ok) {
-        show_message("Save failed", result.error);
+        show_message(m_messages.save_failed(), m_messages.localized(result.error));
         return false;
     }
     set_title();
@@ -2583,14 +2591,14 @@ bool UiState::save_document_as() {
 void UiState::open_document() {
     if (!ensure_file_dialogs()) return;
     const std::optional<std::filesystem::path> path =
-        pick_image_to_open("Open", dialog_directory());
+        pick_image_to_open(m_messages.open(), dialog_directory(), picker_words());
     if (!path) return;
     (void)open_path(*path);
 }
 
 bool UiState::ensure_file_dialogs() {
     if (file_dialogs_available()) return true;
-    show_message("No file dialog", "This system has no file dialog to show. Install zenity or kdialog.");
+    show_message(m_messages.no_file_dialog(), m_messages.no_file_dialog_text());
     return false;
 }
 
@@ -2619,14 +2627,14 @@ void UiState::do_paste() {
         if (!m_controller.clipboard().empty()) {
             m_controller.paste_clipboard();
         } else if (!error.empty()) {
-            show_message("Paste failed", error);
+            show_message(m_messages.paste_failed(), m_messages.localized(error));
             return;
         } else {
             std::fprintf(stderr, "Paste failed: the clipboard does not contain an image\n");
             return;
         }
     } else if (const IoResult result = m_controller.paste_image(std::move(*held)); !result.ok) {
-        show_message("Paste failed", result.error);
+        show_message(m_messages.paste_failed(), m_messages.localized(result.error));
         return;
     }
     m_system_clipboard = true;
@@ -2639,10 +2647,10 @@ void UiState::do_paste() {
 void UiState::do_paste_from_file() {
     if (!ensure_file_dialogs()) return;
     const std::optional<std::filesystem::path> path =
-        pick_image_to_open("Paste from file", dialog_directory());
+        pick_image_to_open(m_messages.paste_from_file(), dialog_directory(), picker_words());
     if (!path) return;
     if (const IoResult result = m_controller.paste_from_file(*path); !result.ok) {
-        show_message("Paste failed", result.error);
+        show_message(m_messages.paste_failed(), m_messages.localized(result.error));
         return;
     }
     m_window.global<UserState>().set_selected_tool(ETool::SELECTION);
@@ -2724,19 +2732,14 @@ void UiState::do_resize_ok() {
     const int height = resized_extent(parse_resize_field(dialog.get_vertical_text()),
                                       m_resize_base_height, percentage);
     if (width == 0 || height == 0) {
-        show_message("Resize and Skew",
-                     percentage ? "Enter a whole percentage that keeps the size between 1 and " +
-                                      std::to_string(kMaxCanvasDimension) + " pixels."
-                                : "Enter a whole number of pixels between 1 and " +
-                                      std::to_string(kMaxCanvasDimension) + ".");
+        show_message(m_messages.resize_and_skew(), percentage ? m_messages.percentage_hint(kMaxCanvasDimension)
+                                                              : m_messages.pixels_hint(kMaxCanvasDimension));
         return;
     }
     const std::optional<float> skew_horizontal = parse_skew_field(dialog.get_skew_horizontal_text());
     const std::optional<float> skew_vertical = parse_skew_field(dialog.get_skew_vertical_text());
     if (!skew_horizontal || !skew_vertical) {
-        show_message("Resize and Skew", "Enter a whole number of degrees between -" +
-                                            std::to_string(kMaxSkewDegrees) + " and " +
-                                            std::to_string(kMaxSkewDegrees) + ".");
+        show_message(m_messages.resize_and_skew(), m_messages.degrees_hint(kMaxSkewDegrees));
         return;
     }
     close_resize_window();

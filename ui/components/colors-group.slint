@@ -21,7 +21,7 @@ export component ColorsGroup inherits BarItemGroup {
     property <length> panel-width: Styles.bar-colors-menu-width - 2px + 2phx;
     property <length> palette-cell: floor(Styles.bar-color-cell / 1phx) * 1phx;
 
-    title: "Colors";
+    title: @tr("Colors");
     show-title: !root.merged;
     width: root.merged ? Styles.ribbon-merged-width : Styles.ribbon-width-colors;
 
@@ -46,13 +46,13 @@ export component ColorsGroup inherits BarItemGroup {
                 ColorButtonVertical {
                     colr: UserState.primary-color;
                     // Wrapped like Paint's, so the caption never elides.
-                    text: "Color\n1";
+                    text: @tr("Color\n1");
                     focused: UserState.color_idx == 0;
                     clicked => { UserState.color_idx = 0; }
                 }
                 ColorButtonVertical {
                     colr: UserState.secondary-color;
-                    text: "Color\n2";
+                    text: @tr("Color\n2");
                     focused: UserState.color_idx == 1;
                     clicked => { UserState.color_idx = 1; }
                 }
@@ -81,14 +81,14 @@ export component ColorsGroup inherits BarItemGroup {
                     width: self.preferred-width * 1.2;
                     horizontal-padding: Styles.bar-padding;
                     icon: @image-url("../../icons/edit-colors.png");
-                    text: "Edit\ncolors";
+                    text: @tr("Edit\ncolors");
                 }
             }
 
             Text {
                 width: Styles.bar-colors-menu-width - 2px;
                 height: Styles.bar-dropdown-height;
-                text: "Colors";
+                text: @tr("Colors");
                 font-size: Styles.bar-font-size;
                 color: Styles.large-menu-title-color;
                 horizontal-alignment: center;
@@ -105,13 +105,13 @@ export component ColorsGroup inherits BarItemGroup {
             ColorButtonVertical {
                 colr: UserState.primary-color;
                 // Wrapped like Paint's, so the caption never elides.
-                text: "Color\n1";
+                text: @tr("Color\n1");
                 focused: UserState.color_idx == 0;
                 clicked => { UserState.color_idx = 0; }
             }
             ColorButtonVertical {
                 colr: UserState.secondary-color;
-                text: "Color\n2";
+                text: @tr("Color\n2");
                 focused: UserState.color_idx == 1;
                 clicked => { UserState.color_idx = 1; }
             }
@@ -145,7 +145,7 @@ export component ColorsGroup inherits BarItemGroup {
                 width: self.preferred-width * 1.2;
                 horizontal-padding: Styles.bar-padding;
                 // Two lines, as Paint draws it, so the caption never elides.
-                text: "Edit\ncolors";
+                text: @tr("Edit\ncolors");
                 icon: @image-url("../../icons/edit-colors.png");
                 clicked => { UserState.edit-colors(); }
             }
@@ -161,7 +161,7 @@ export component ColorsGroup inherits BarItemGroup {
             focused1: colors-menu.is-open;
             focused2: colors-menu.is-open;
             width: root.merged ? Styles.ribbon-merged-button : 0px;
-            text: "Colors";
+            text: @tr("Colors");
             icon: @image-url("../../icons/edit-colors.png");
             clicked => { colors-menu.show(); }
             clicked_dropdown => { colors-menu.show(); }

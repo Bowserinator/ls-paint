@@ -54,16 +54,16 @@ export component ConfirmDialog inherits Window {
                 spacing: 8px;
 
                 WinButton {
-                    text: "Save";
+                    text: @tr("Save");
                     is-default: true;
                     clicked => { root.accepted(); }
                 }
                 WinButton {
-                    text: "Don't Save";
+                    text: @tr("Don't Save");
                     clicked => { root.discarded(); }
                 }
                 WinButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     clicked => { root.cancelled(); }
                 }
             }

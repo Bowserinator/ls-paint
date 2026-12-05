@@ -61,14 +61,14 @@ component TextureMenu inherits BarDropdown {
     BarDropdownItem {
         width: root.item-width;
         icon: root.for-fill ? @image-url("../../icons/textures/no-fill.png") : @image-url("../../icons/textures/no-outline.png");
-        text: root.for-fill ? "No fill" : "No outline";
+        text: root.for-fill ? @tr("No fill") : @tr("No outline");
         focused: root.current == EShapeTexture.NONE;
         clicked => { root.picked(EShapeTexture.NONE); }
     }
     BarDropdownItem {
         width: root.item-width;
         icon: @image-url("../../icons/textures/solid.png");
-        text: "Solid color";
+        text: @tr("Solid color");
         focused: root.current == EShapeTexture.SOLID;
         clicked => { root.picked(EShapeTexture.SOLID); }
     }
@@ -76,35 +76,35 @@ component TextureMenu inherits BarDropdown {
     BarDropdownItem {
         width: root.item-width;
         icon: @image-url("../../icons/textures/crayon.png");
-        text: "Crayon";
+        text: @tr("Crayon");
         focused: root.current == EShapeTexture.CRAYON;
         clicked => { root.picked(EShapeTexture.CRAYON); }
     }
     BarDropdownItem {
         width: root.item-width;
         icon: @image-url("../../icons/textures/marker.png");
-        text: "Marker";
+        text: @tr("Marker");
         focused: root.current == EShapeTexture.MARKER;
         clicked => { root.picked(EShapeTexture.MARKER); }
     }
     BarDropdownItem {
         width: root.item-width;
         icon: @image-url("../../icons/textures/oil.png");
-        text: "Oil";
+        text: @tr("Oil");
         focused: root.current == EShapeTexture.OIL;
         clicked => { root.picked(EShapeTexture.OIL); }
     }
     BarDropdownItem {
         width: root.item-width;
         icon: @image-url("../../icons/textures/natural-pencil.png");
-        text: "Natural pencil";
+        text: @tr("Natural pencil");
         focused: root.current == EShapeTexture.NATURAL_PENCIL;
         clicked => { root.picked(EShapeTexture.NATURAL_PENCIL); }
     }
     BarDropdownItem {
         width: root.item-width;
         icon: @image-url("../../icons/textures/watercolor.png");
-        text: "Watercolor";
+        text: @tr("Watercolor");
         focused: root.current == EShapeTexture.WATERCOLOR;
         clicked => { root.picked(EShapeTexture.WATERCOLOR); }
     }
@@ -294,7 +294,7 @@ export component HomeBar inherits Bar {
         BarDivider {}
 
         grp-image := BarItemGroup {
-            title: "Image";
+            title: @tr("Image");
             show-title: !collapsed-image;
 
             rotate-dropdown := PopupWindow {
@@ -303,24 +303,24 @@ export component HomeBar inherits Bar {
 
                 BarDropdown {
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Rotate 90° CW";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Rotate 90° CW");
                         clicked => { UserState.rotate(ERotation.CW90); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Rotate 90° CCW";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Rotate 90° CCW");
                         clicked => { UserState.rotate(ERotation.CCW90); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Rotate 180°";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Rotate 180°");
                         clicked => { UserState.rotate(ERotation.R180); }
                     }
                     BarDropdownDivider {}
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Flip horizontal";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Flip horizontal");
                         clicked => { UserState.flip-horizontal(); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Flip vertical";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Flip vertical");
                         clicked => { UserState.flip-vertical(); }
                     }
                 }
@@ -331,43 +331,43 @@ export component HomeBar inherits Bar {
                 x: select-dropdown-btn.x + Styles.ribbon-group-padding;
 
                 BarDropdown {
-                    BarDropdownTitle { text: "Selection Shapes"; }
+                    BarDropdownTitle { text: @tr("Selection Shapes"); }
                     BarDropdownDivider {}
 
                     BarDropdownItem {
-                        icon: @image-url("../../icons/selection.png"); text: "Rectangular selection";
+                        icon: @image-url("../../icons/selection.png"); text: @tr("Rectangular selection");
                         focused: UserState.selection-type == ESelectionType.RECTANGULAR;
                         clicked => { UserState.select-shape(ESelectionType.RECTANGULAR); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/free-selection.png"); text: "Free-hand selection";
+                        icon: @image-url("../../icons/free-selection.png"); text: @tr("Free-hand selection");
                         focused: UserState.selection-type == ESelectionType.FREEHAND;
                         clicked => { UserState.select-shape(ESelectionType.FREEHAND); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/selection.png"); text: "Polygon selection";
+                        icon: @image-url("../../icons/selection.png"); text: @tr("Polygon selection");
                         focused: UserState.selection-type == ESelectionType.POLYGON;
                         clicked => { UserState.select-shape(ESelectionType.POLYGON); }
                     }
 
                     BarDropdownDivider {}
-                    BarDropdownTitle { text: "Selection Options"; }
+                    BarDropdownTitle { text: @tr("Selection Options"); }
                     BarDropdownDivider {}
 
                     BarDropdownItem {
-                        icon: @image-url("../../icons/select-all.png"); text: "Select all";
+                        icon: @image-url("../../icons/select-all.png"); text: @tr("Select all");
                         clicked => { UserState.select-all(); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/invert-selection.png"); text: "Invert selection";
+                        icon: @image-url("../../icons/invert-selection.png"); text: @tr("Invert selection");
                         clicked => { UserState.invert-selection(); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/clear-selection.png"); text: "Clear selection";
+                        icon: @image-url("../../icons/clear-selection.png"); text: @tr("Clear selection");
                         clicked => { UserState.clear-selection(); }
                     }
                     BarDropdownItem {
-                        text: "Transparent selection";
+                        text: @tr("Transparent selection");
                         checkable: true;
                         checked: UserState.transparent-selection;
                         clicked => { UserState.toggle-transparent-selection(); }
@@ -380,11 +380,11 @@ export component HomeBar inherits Bar {
                 x: image-merged.x;
 
                 BarDropdown {
-                    BarDropdownTitle { text: "Selection Shapes"; }
+                    BarDropdownTitle { text: @tr("Selection Shapes"); }
                     BarDropdownDivider {}
 
                     BarDropdownItem {
-                        icon: @image-url("../../icons/selection.png"); text: "Rectangular selection";
+                        icon: @image-url("../../icons/selection.png"); text: @tr("Rectangular selection");
                         focused: UserState.selection-type == ESelectionType.RECTANGULAR;
                         clicked => {
                             UserState.select-shape(ESelectionType.RECTANGULAR);
@@ -392,7 +392,7 @@ export component HomeBar inherits Bar {
                         }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/free-selection.png"); text: "Free-hand selection";
+                        icon: @image-url("../../icons/free-selection.png"); text: @tr("Free-hand selection");
                         focused: UserState.selection-type == ESelectionType.FREEHAND;
                         clicked => {
                             UserState.select-shape(ESelectionType.FREEHAND);
@@ -400,7 +400,7 @@ export component HomeBar inherits Bar {
                         }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/selection.png"); text: "Polygon selection";
+                        icon: @image-url("../../icons/selection.png"); text: @tr("Polygon selection");
                         focused: UserState.selection-type == ESelectionType.POLYGON;
                         clicked => {
                             UserState.select-shape(ESelectionType.POLYGON);
@@ -409,23 +409,23 @@ export component HomeBar inherits Bar {
                     }
 
                     BarDropdownDivider {}
-                    BarDropdownTitle { text: "Selection Options"; }
+                    BarDropdownTitle { text: @tr("Selection Options"); }
                     BarDropdownDivider {}
 
                     BarDropdownItem {
-                        icon: @image-url("../../icons/select-all.png"); text: "Select all";
+                        icon: @image-url("../../icons/select-all.png"); text: @tr("Select all");
                         clicked => { UserState.select-all(); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/invert-selection.png"); text: "Invert selection";
+                        icon: @image-url("../../icons/invert-selection.png"); text: @tr("Invert selection");
                         clicked => { UserState.invert-selection(); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/clear-selection.png"); text: "Clear selection";
+                        icon: @image-url("../../icons/clear-selection.png"); text: @tr("Clear selection");
                         clicked => { UserState.clear-selection(); }
                     }
                     BarDropdownItem {
-                        text: "Transparent selection";
+                        text: @tr("Transparent selection");
                         checkable: true;
                         checked: UserState.transparent-selection;
                         clicked => { UserState.toggle-transparent-selection(); }
@@ -433,33 +433,33 @@ export component HomeBar inherits Bar {
 
                     BarDropdownDivider {}
                     BarDropdownItem {
-                        icon: @image-url("../../icons/crop.png"); text: "Crop";
+                        icon: @image-url("../../icons/crop.png"); text: @tr("Crop");
                         enabled: DocumentState.has-selection;
                         clicked => { UserState.crop-to-selection(); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/resize.png"); text: "Resize";
+                        icon: @image-url("../../icons/resize.png"); text: @tr("Resize");
                         clicked => { UserState.resize-dialog(); }
                     }
                     BarDropdownDivider {}
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Rotate 90° CW";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Rotate 90° CW");
                         clicked => { UserState.rotate(ERotation.CW90); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Rotate 90° CCW";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Rotate 90° CCW");
                         clicked => { UserState.rotate(ERotation.CCW90); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Rotate 180°";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Rotate 180°");
                         clicked => { UserState.rotate(ERotation.R180); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Flip horizontal";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Flip horizontal");
                         clicked => { UserState.flip-horizontal(); }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/rotate.png"); text: "Flip vertical";
+                        icon: @image-url("../../icons/rotate.png"); text: @tr("Flip vertical");
                         clicked => { UserState.flip-vertical(); }
                     }
                 }
@@ -472,7 +472,7 @@ export component HomeBar inherits Bar {
                 // No width while the group is expanded: an invisible element
                 // still holds its slot, which would squeeze the group's content.
                 width: collapsed-image ? Styles.ribbon-merged-button : 0px;
-                text: "Image";
+                text: @tr("Image");
                 icon: @image-url("../../icons/resize_large.png");
                 boxed-icon: true;
                 clicked => { image-menu.show(); }
@@ -485,7 +485,7 @@ export component HomeBar inherits Bar {
                 visible: !collapsed-image;
                 width: collapsed-image ? 0px : Styles.ribbon-width-image - 2 * Styles.ribbon-group-padding;
                 select-dropdown-btn := ImageButtonVerticalDropdown {
-                    text: "Select";
+                    text: @tr("Select");
                     icon:
                         UserState.selection-type == ESelectionType.RECTANGULAR ? @image-url("../../icons/selection.png") :
                         UserState.selection-type == ESelectionType.FREEHAND ? @image-url("../../icons/free-selection.png") :
@@ -505,18 +505,18 @@ export component HomeBar inherits Bar {
                     spacing: Styles.bar-list-spacing;
 
                     ImageButtonHorizontal {
-                        text: "Crop";
+                        text: @tr("Crop");
                         icon: @image-url("../../icons/crop.png");
                         enabled: DocumentState.has-selection;
                         clicked => { UserState.crop-to-selection(); }
                     }
                     ImageButtonHorizontal {
-                        text: "Resize";
+                        text: @tr("Resize");
                         icon: @image-url("../../icons/resize.png");
                         clicked => { UserState.resize-dialog(); }
                     }
                     rotate-btn := ImageButtonHorizontalDropdown {
-                        text: "Rotate";
+                        text: @tr("Rotate");
                         icon: @image-url("../../icons/rotate.png");
                         clicked => { rotate-dropdown.show(); }
                     }
@@ -527,7 +527,7 @@ export component HomeBar inherits Bar {
         BarDivider {}
 
         grp-tools := BarItemGroup {
-            title: "Tools";
+            title: @tr("Tools");
             show-title: !collapsed-tools;
 
             tools-menu := PopupWindow {
@@ -536,32 +536,32 @@ export component HomeBar inherits Bar {
 
                 BarDropdown {
                     BarDropdownItem {
-                        icon: @image-url("../../icons/pencil.png"); text: "Pencil";
+                        icon: @image-url("../../icons/pencil.png"); text: @tr("Pencil");
                         focused: UserState.selected-tool == ETool.PENCIL;
                         clicked => { UserState.selected-tool = ETool.PENCIL; }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/paint.png"); text: "Fill with color";
+                        icon: @image-url("../../icons/paint.png"); text: @tr("Fill with color");
                         focused: UserState.selected-tool == ETool.FILL;
                         clicked => { UserState.selected-tool = ETool.FILL; }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/text.png"); text: "Text";
+                        icon: @image-url("../../icons/text.png"); text: @tr("Text");
                         focused: UserState.selected-tool == ETool.TEXT;
                         clicked => { UserState.selected-tool = ETool.TEXT; }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/eraser.png"); text: "Eraser";
+                        icon: @image-url("../../icons/eraser.png"); text: @tr("Eraser");
                         focused: UserState.selected-tool == ETool.ERASER;
                         clicked => { UserState.selected-tool = ETool.ERASER; }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/colorpicker.png"); text: "Color picker";
+                        icon: @image-url("../../icons/colorpicker.png"); text: @tr("Color picker");
                         focused: UserState.selected-tool == ETool.DROPPER;
                         clicked => { UserState.selected-tool = ETool.DROPPER; }
                     }
                     BarDropdownItem {
-                        icon: @image-url("../../icons/magnify.png"); text: "Magnifier";
+                        icon: @image-url("../../icons/magnify.png"); text: @tr("Magnifier");
                         focused: UserState.selected-tool == ETool.MAGNIFY;
                         clicked => { UserState.selected-tool = ETool.MAGNIFY; }
                     }
@@ -575,7 +575,7 @@ export component HomeBar inherits Bar {
                 // No width while the group is expanded: an invisible element
                 // still holds its slot, which would squeeze the group's content.
                 width: collapsed-tools ? Styles.ribbon-merged-button : 0px;
-                text: "Tools";
+                text: @tr("Tools");
                 icon: @image-url("../../icons/tools.png");
                 boxed-icon: true;
                 clicked => { tools-menu.show(); }
@@ -634,7 +634,7 @@ export component HomeBar inherits Bar {
                 // "Brushes" is the longest group name, so its button is wider
                 // than the other merged buttons.
                 width: Styles.ribbon-merged-button + 8px;
-                text: "Brushes";
+                text: @tr("Brushes");
                 icon: BrushGallery.image-of(ToolOptions.brush-kind);
                 boxed-icon: true;
                 focused1: brushes-dropdown.is-open || UserState.selected-tool == ETool.BRUSH;
@@ -714,7 +714,7 @@ export component HomeBar inherits Bar {
         BarDivider {}
 
         grp-shapes := BarItemGroup {
-            title: "Shapes";
+            title: @tr("Shapes");
             // The merged button carries the group name already.
             show-title: !collapsed-shapes;
 
@@ -760,14 +760,14 @@ export component HomeBar inherits Bar {
                             // turns the picker over to that part's list.
                             shape-outline-btn := ImageButtonHorizontalDropdown {
                                 width: Styles.ribbon-shape-mode-width;
-                                text: "Outline";
+                                text: @tr("Outline");
                                 icon: @image-url("../../icons/shape-outline.png");
                                 focused: ShapeStyle.outline != EShapeTexture.NONE;
                                 clicked => { shape-outline-page.show(); }
                             }
                             shape-fill-btn := ImageButtonHorizontalDropdown {
                                 width: Styles.ribbon-shape-mode-width;
-                                text: "Fill";
+                                text: @tr("Fill");
                                 icon: @image-url("../../icons/shape-fill.png");
                                 focused: ShapeStyle.fill != EShapeTexture.NONE;
                                 clicked => { shape-fill-page.show(); }
@@ -778,7 +778,7 @@ export component HomeBar inherits Bar {
                     Text {
                         width: Styles.bar-shapes-menu-width - 2px;
                         height: Styles.bar-dropdown-height;
-                        text: "Shapes";
+                        text: @tr("Shapes");
                         font-size: Styles.bar-font-size;
                         color: Styles.large-menu-title-color;
                         horizontal-alignment: center;
@@ -855,7 +855,7 @@ export component HomeBar inherits Bar {
                 // No width while the group is expanded: an invisible element
                 // still holds its slot, which would squeeze the group's content.
                 width: collapsed-shapes ? Styles.ribbon-merged-button : 0px;
-                text: "Shapes";
+                text: @tr("Shapes");
                 icon: @image-url("../../icons/shapes.png");
                 boxed-icon: true;
                 focused1: UserState.selected-tool == ETool.SHAPE || shape-gallery-dropdown.is-open;
@@ -1012,14 +1012,14 @@ export component HomeBar inherits Bar {
 
                 outline-btn := ImageButtonHorizontalDropdown {
                     width: Styles.ribbon-shape-mode-width;
-                    text: "Outline";
+                    text: @tr("Outline");
                     icon: @image-url("../../icons/shape-outline.png");
                     clicked => { outline-dropdown.show(); }
                 }
 
                 fill-btn := ImageButtonHorizontalDropdown {
                     width: Styles.ribbon-shape-mode-width;
-                    text: "Fill";
+                    text: @tr("Fill");
                     icon: @image-url("../../icons/shape-fill.png");
                     clicked => { fill-dropdown.show(); }
                 }
@@ -1080,7 +1080,7 @@ export component HomeBar inherits Bar {
             }
 
             size-dropdown-btn := ImageButtonVerticalDropdown {
-                text: "Size";
+                text: @tr("Size");
                 icon: @image-url("../../icons/size.png");
                 focused1: size-dropdown.is-open;
                 focused2: size-dropdown.is-open;
@@ -1108,7 +1108,7 @@ export component HomeBar inherits Bar {
                 width: self.preferred-width * 1.2;
                 horizontal-padding: Styles.bar-padding;
                 icon: @image-url("../../icons/about.png");
-                text: "About";
+                text: @tr("About");
 
                 clicked => { UserState.about(); }
             }

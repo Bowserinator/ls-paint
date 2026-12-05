@@ -92,8 +92,7 @@ std::optional<PixelBuffer> wayland_image(std::string* error) {
         if (decoded.ok) return std::move(decoded.pixels);
     }
     if (too_large && error != nullptr)
-        *error = "The clipboard image is larger than the " +
-                 std::to_string(kMaxClipboardBytes / kBytesPerMiB) + " MB this program reads.";
+        *error = "The clipboard image is too large to paste";
     return std::nullopt;
 }
 
@@ -151,8 +150,7 @@ std::optional<PixelBuffer> Clipboard::get_image(std::string* error) {
     if (spec.width > static_cast<unsigned long>(kMaxImageDimension) ||
         spec.height > static_cast<unsigned long>(kMaxImageDimension)) {
         if (error != nullptr)
-            *error = "The clipboard image is larger than the " +
-                     std::to_string(kMaxImageDimension) + " pixel limit.";
+            *error = "The clipboard image is too large to paste";
         return std::nullopt;
     }
 

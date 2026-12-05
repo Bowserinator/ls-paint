@@ -60,7 +60,7 @@ export component ViewBar inherits Bar {
         alignment: start;
 
         BarItemGroup {
-            title: "Zoom";
+            title: @tr("Zoom");
             width: Styles.ribbon-width-zoom;
 
             // Lifted 5px: a Rectangle keeps the group's own layout untouched.
@@ -70,12 +70,12 @@ export component ViewBar inherits Bar {
 
                     ImageButtonVertical {
                         icon: @image-url("../../icons/zoom-in.png");
-                        text: "Zoom\nin";
+                        text: @tr("Zoom\nin");
                         clicked => { UserState.zoom = min(UserState.zoom * ZoomScale.step, ZoomScale.max-zoom); }
                     }
                     ImageButtonVertical {
                         icon: @image-url("../../icons/zoom-out.png");
-                        text: "Zoom\nout";
+                        text: @tr("Zoom\nout");
                         clicked => { UserState.zoom = max(UserState.zoom / ZoomScale.step, ZoomScale.min-zoom); }
                     }
                     ImageButtonVertical {
@@ -90,7 +90,7 @@ export component ViewBar inherits Bar {
         BarDivider {}
 
         BarItemGroup {
-            title: "Show or hide";
+            title: @tr("Show or hide");
             width: Styles.ribbon-width-show-hide;
 
             // Lifted 5px the same way, so the check rows line up with the
@@ -102,15 +102,15 @@ export component ViewBar inherits Bar {
                     spacing: 6px;
 
                     CheckRow {
-                        text: "Rulers";
+                        text: @tr("Rulers");
                         checked <=> UserState.show-rulers;
                     }
                     CheckRow {
-                        text: "Gridlines";
+                        text: @tr("Gridlines");
                         checked <=> UserState.show-gridlines;
                     }
                     CheckRow {
-                        text: "Status bar";
+                        text: @tr("Status bar");
                         checked <=> UserState.show-status-bar;
                     }
                 }

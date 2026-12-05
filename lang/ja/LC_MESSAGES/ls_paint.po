@@ -1,0 +1,735 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: ls_paint (Japanese)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: ja\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: ui/appwindow.slint:166
+#: ui/strings.slint:6
+msgid "Preparing canvas..."
+msgstr "キャンバスを準備しています..."
+
+#: ui/appwindow.slint:658
+#: ui/components/clipboard-group.slint:38
+#: ui/components/clipboard-group.slint:71
+msgid "Cut"
+msgstr "切り取り"
+
+#: ui/appwindow.slint:664
+#: ui/components/clipboard-group.slint:43
+#: ui/components/clipboard-group.slint:77
+msgid "Copy"
+msgstr "コピー"
+
+#: ui/appwindow.slint:670
+#: ui/components/clipboard-group.slint:28
+#: ui/components/clipboard-group.slint:55
+msgid "Paste"
+msgstr "貼り付け"
+
+#: ui/appwindow.slint:679
+#: ui/bar/bar-home.slint:437
+#: ui/bar/bar-home.slint:509
+msgid "Crop"
+msgstr "トリミング"
+
+#: ui/appwindow.slint:685
+#: ui/bar/bar-home.slint:359
+#: ui/bar/bar-home.slint:417
+msgid "Select all"
+msgstr "すべて選択"
+
+#: ui/appwindow.slint:690
+#: ui/bar/bar-home.slint:363
+#: ui/bar/bar-home.slint:421
+msgid "Invert selection"
+msgstr "選択の反転"
+
+#: ui/appwindow.slint:696
+msgid "Delete"
+msgstr "削除"
+
+#: ui/appwindow.slint:702
+msgid "Deselect"
+msgstr "選択解除"
+
+#: ui/appwindow.slint:711
+msgid "Rotate 90° right"
+msgstr "右へ 90° 回転"
+
+#: ui/appwindow.slint:717
+msgid "Rotate 90° left"
+msgstr "左へ 90° 回転"
+
+#: ui/appwindow.slint:723
+#: ui/bar/bar-home.slint:315
+#: ui/bar/bar-home.slint:455
+msgid "Rotate 180°"
+msgstr "180° 回転"
+
+#: ui/appwindow.slint:732
+#: ui/bar/bar-home.slint:320
+#: ui/bar/bar-home.slint:459
+msgid "Flip horizontal"
+msgstr "左右反転"
+
+#: ui/appwindow.slint:738
+#: ui/bar/bar-home.slint:324
+#: ui/bar/bar-home.slint:463
+msgid "Flip vertical"
+msgstr "上下反転"
+
+#: ui/appwindow.slint:747
+msgid "Invert color"
+msgstr "色の反転"
+
+#: ui/appwindow.slint:752
+#: ui/bar/bar-home.slint:442
+#: ui/bar/bar-home.slint:515
+msgid "Resize"
+msgstr "サイズ変更"
+
+#: ui/bar/bar-home.slint:65
+msgid "No fill"
+msgstr "塗りつぶしなし"
+
+#: ui/bar/bar-home.slint:65
+msgid "No outline"
+msgstr "輪郭なし"
+
+#: ui/bar/bar-home.slint:72
+msgid "Solid color"
+msgstr "単色"
+
+#: ui/bar/bar-home.slint:80
+#: ui/globals.slint:349
+msgid "Crayon"
+msgstr "クレヨン"
+
+#: ui/bar/bar-home.slint:87
+#: ui/globals.slint:350
+msgid "Marker"
+msgstr "マーカー"
+
+#: ui/bar/bar-home.slint:94
+#: ui/globals.slint:348
+msgid "Oil"
+msgstr "油彩"
+
+#: ui/bar/bar-home.slint:101
+msgid "Natural pencil"
+msgstr "自然鉛筆"
+
+#: ui/bar/bar-home.slint:108
+#: ui/globals.slint:352
+msgid "Watercolor"
+msgstr "水彩"
+
+#: ui/bar/bar-home.slint:298
+#: ui/bar/bar-home.slint:476
+msgid "Image"
+msgstr "画像"
+
+#: ui/bar/bar-home.slint:307
+#: ui/bar/bar-home.slint:447
+msgid "Rotate 90° CW"
+msgstr "右へ 90° 回転"
+
+#: ui/bar/bar-home.slint:311
+#: ui/bar/bar-home.slint:451
+msgid "Rotate 90° CCW"
+msgstr "左へ 90° 回転"
+
+#: ui/bar/bar-home.slint:335
+#: ui/bar/bar-home.slint:384
+msgid "Selection Shapes"
+msgstr "選択範囲の形"
+
+#: ui/bar/bar-home.slint:339
+#: ui/bar/bar-home.slint:388
+msgid "Rectangular selection"
+msgstr "四角形選択"
+
+#: ui/bar/bar-home.slint:344
+#: ui/bar/bar-home.slint:396
+msgid "Free-hand selection"
+msgstr "フリーハンド選択"
+
+#: ui/bar/bar-home.slint:349
+#: ui/bar/bar-home.slint:404
+msgid "Polygon selection"
+msgstr "多角形選択"
+
+#: ui/bar/bar-home.slint:355
+#: ui/bar/bar-home.slint:413
+msgid "Selection Options"
+msgstr "選択オプション"
+
+#: ui/bar/bar-home.slint:367
+#: ui/bar/bar-home.slint:425
+msgid "Clear selection"
+msgstr "選択範囲をクリア"
+
+#: ui/bar/bar-home.slint:371
+#: ui/bar/bar-home.slint:429
+msgid "Transparent selection"
+msgstr "透明選択"
+
+#: ui/bar/bar-home.slint:489
+msgid "Select"
+msgstr "選択"
+
+#: ui/bar/bar-home.slint:520
+msgid "Rotate"
+msgstr "回転"
+
+#: ui/bar/bar-home.slint:531
+#: ui/bar/bar-home.slint:579
+msgid "Tools"
+msgstr "ツール"
+
+#: ui/bar/bar-home.slint:540
+msgid "Pencil"
+msgstr "鉛筆"
+
+#: ui/bar/bar-home.slint:545
+msgid "Fill with color"
+msgstr "色で塗りつぶし"
+
+#: ui/bar/bar-home.slint:550
+#: ui/topbar.slint:209
+msgid "Text"
+msgstr "テキスト"
+
+#: ui/bar/bar-home.slint:555
+msgid "Eraser"
+msgstr "消しゴム"
+
+#: ui/bar/bar-home.slint:560
+msgid "Color picker"
+msgstr "色の選択"
+
+#: ui/bar/bar-home.slint:565
+msgid "Magnifier"
+msgstr "拡大鏡"
+
+#: ui/bar/bar-home.slint:639
+msgid "Brushes"
+msgstr "ブラシ"
+
+#: ui/bar/bar-home.slint:719
+#: ui/bar/bar-home.slint:783
+#: ui/bar/bar-home.slint:860
+msgid "Shapes"
+msgstr "図形"
+
+#: ui/bar/bar-home.slint:765
+#: ui/bar/bar-home.slint:1018
+msgid "Outline"
+msgstr "輪郭"
+
+#: ui/bar/bar-home.slint:772
+#: ui/bar/bar-home.slint:1025
+msgid "Fill"
+msgstr "塗りつぶし"
+
+#: ui/bar/bar-home.slint:1087
+msgid "Size"
+msgstr "サイズ"
+
+#: ui/bar/bar-home.slint:1116
+msgid "About"
+msgstr "バージョン情報"
+
+#: ui/bar/bar-text.slint:49
+msgid "Font"
+msgstr "フォント"
+
+#: ui/bar/bar-text.slint:115
+msgid "Background"
+msgstr "背景"
+
+#: ui/bar/bar-text.slint:126
+msgid "Opaque"
+msgstr "不透明"
+
+#: ui/bar/bar-text.slint:132
+msgid "Transparent"
+msgstr "透明"
+
+#: ui/bar/bar-text.slint:165
+msgid "Filter"
+msgstr "フィルター"
+
+#: ui/bar/bar-view.slint:67
+msgid "Zoom"
+msgstr "ズーム"
+
+#: ui/bar/bar-view.slint:77
+msgid "Zoom\nin"
+msgstr "拡大"
+
+#: ui/bar/bar-view.slint:82
+msgid "Zoom\nout"
+msgstr "縮小"
+
+#: ui/bar/bar-view.slint:97
+msgid "Show or hide"
+msgstr "表示/非表示"
+
+#: ui/bar/bar-view.slint:109
+msgid "Rulers"
+msgstr "ルーラー"
+
+#: ui/bar/bar-view.slint:113
+msgid "Gridlines"
+msgstr "グリッド線"
+
+#: ui/bar/bar-view.slint:117
+msgid "Status bar"
+msgstr "ステータス バー"
+
+#: ui/components/clipboard-group.slint:16
+#: ui/components/clipboard-group.slint:55
+msgid "Clipboard"
+msgstr "クリップボード"
+
+#: ui/components/clipboard-group.slint:33
+#: ui/strings.slint:13
+msgid "Paste from file"
+msgstr "ファイルから貼り付け"
+
+#: ui/components/colors-group.slint:24
+#: ui/components/colors-group.slint:91
+#: ui/components/colors-group.slint:165
+msgid "Colors"
+msgstr "色"
+
+#: ui/components/colors-group.slint:49
+#: ui/components/colors-group.slint:108
+msgid "Color\n1"
+msgstr "色\n1"
+
+#: ui/components/colors-group.slint:55
+#: ui/components/colors-group.slint:114
+msgid "Color\n2"
+msgstr "色\n2"
+
+#: ui/components/colors-group.slint:84
+#: ui/components/colors-group.slint:148
+msgid "Edit\ncolors"
+msgstr "色の\n編集"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: underlined letter"
+msgid "N"
+msgstr "新"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: text after the underlined letter"
+msgid "ew"
+msgstr "規"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: underlined letter"
+msgid "O"
+msgstr "開"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: text after the underlined letter"
+msgid "pen"
+msgstr "く"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: underlined letter"
+msgid "S"
+msgstr "保"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: text after the underlined letter"
+msgid "ave"
+msgstr "存"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text before the underlined letter"
+msgid "Save "
+msgstr "名前を付けて"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: underlined letter"
+msgid "a"
+msgstr "保"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text after the underlined letter"
+msgid "s"
+msgstr "存"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text before the underlined letter"
+msgid "Set"
+msgstr "設"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: underlined letter"
+msgid "t"
+msgstr "定"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text after the underlined letter"
+msgid "ings"
+msgstr " "
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text before the underlined letter"
+msgid "E"
+msgstr "終"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: underlined letter"
+msgid "x"
+msgstr "了"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text after the underlined letter"
+msgid "it"
+msgstr " "
+
+#: ui/components/file-menu.slint:78
+msgid "Recent pictures"
+msgstr "最近使った画像"
+
+#: ui/dialogs/about-window.slint:8
+msgid "About Program"
+msgstr "このプログラムについて"
+
+#: ui/dialogs/about-window.slint:46
+msgid "LS paint: A FOSS MS paint clone."
+msgstr "LS paint: MS ペイントのフリー オープンソース クローン。"
+
+#: ui/dialogs/about-window.slint:75
+msgid "Made with Slint  |  https://slint.dev/"
+msgstr "Slint で作成  |  https://slint.dev/"
+
+#: ui/dialogs/about-window.slint:84
+#: ui/dialogs/edit-colors-window.slint:174
+#: ui/dialogs/message-dialog.slint:49
+msgid "OK"
+msgstr "OK"
+
+#: ui/dialogs/confirm-dialog.slint:59
+msgid "Save"
+msgstr "保存"
+
+#: ui/dialogs/confirm-dialog.slint:64
+msgid "Don't Save"
+msgstr "保存しない"
+
+#: ui/dialogs/confirm-dialog.slint:68
+#: ui/dialogs/edit-colors-window.slint:182
+#: ui/dialogs/resize-dialog.slint:197
+msgid "Cancel"
+msgstr "キャンセル"
+
+#: ui/dialogs/edit-colors-window.slint:63
+msgid "Edit Colors"
+msgstr "色の編集"
+
+#: ui/dialogs/edit-colors-window.slint:125
+msgid "Basic colors:"
+msgstr "基本色:"
+
+#: ui/dialogs/edit-colors-window.slint:146
+msgid "Custom colors:"
+msgstr "作成した色:"
+
+#: ui/dialogs/edit-colors-window.slint:167
+msgid "Define Custom Colors >>"
+msgstr "色の作成 >>"
+
+#: ui/dialogs/edit-colors-window.slint:351
+msgid "Color|Solid"
+msgstr "色|単色"
+
+#: ui/dialogs/edit-colors-window.slint:358
+msgid "Hue:"
+msgstr "色相:"
+
+#: ui/dialogs/edit-colors-window.slint:360
+msgid "Sat:"
+msgstr "彩度:"
+
+#: ui/dialogs/edit-colors-window.slint:362
+msgid "Lum:"
+msgstr "明度:"
+
+#: ui/dialogs/edit-colors-window.slint:365
+msgid "Red:"
+msgstr "赤:"
+
+#: ui/dialogs/edit-colors-window.slint:374
+msgid "Green:"
+msgstr "緑:"
+
+#: ui/dialogs/edit-colors-window.slint:383
+msgid "Blue:"
+msgstr "青:"
+
+#: ui/dialogs/edit-colors-window.slint:397
+msgid "Hex:"
+msgstr "16 進:"
+
+#: ui/dialogs/edit-colors-window.slint:411
+msgid "Add to Custom Colors"
+msgstr "作成した色に追加"
+
+#: ui/dialogs/resize-dialog.slint:73
+#: ui/strings.slint:23
+msgid "Resize and Skew"
+msgstr "サイズ変更と傾斜"
+
+#: ui/dialogs/resize-dialog.slint:123
+msgid "By:"
+msgstr "単位:"
+
+#: ui/dialogs/resize-dialog.slint:127
+msgid "Percentage"
+msgstr "パーセント"
+
+#: ui/dialogs/resize-dialog.slint:137
+msgid "Pixels"
+msgstr "ピクセル"
+
+#: ui/dialogs/resize-dialog.slint:150
+#: ui/dialogs/resize-dialog.slint:174
+msgid "Horizontal:"
+msgstr "水平方向:"
+
+#: ui/dialogs/resize-dialog.slint:156
+#: ui/dialogs/resize-dialog.slint:179
+msgid "Vertical:"
+msgstr "垂直方向:"
+
+#: ui/dialogs/resize-dialog.slint:164
+msgid "Maintain aspect ratio"
+msgstr "縦横比を維持する"
+
+#: ui/dialogs/resize-dialog.slint:170
+msgid "Skew (Degrees)"
+msgstr "傾斜 (度)"
+
+#: ui/dialogs/settings-window.slint:8
+msgid "Settings"
+msgstr "設定"
+
+#: ui/dialogs/settings-window.slint:42
+msgid "Keep transparency from images"
+msgstr "画像の透明度を保持する"
+
+#: ui/dialogs/settings-window.slint:48
+msgid "Show brush size sliders"
+msgstr "ブラシのサイズ スライダーを表示する"
+
+#: ui/dialogs/settings-window.slint:52
+msgid "Floating color wheel"
+msgstr "フローティング カラー ホイール"
+
+#: ui/dialogs/settings-window.slint:60
+msgid "Dark mode"
+msgstr "ダーク モード"
+
+#: ui/globals.slint:246
+#: ui/strings.slint:5
+msgid "untitled"
+msgstr "無題"
+
+#: ui/globals.slint:344
+msgid "Brush"
+msgstr "ブラシ"
+
+#: ui/globals.slint:345
+msgid "Calligraphy 1"
+msgstr "カリグラフィ 1"
+
+#: ui/globals.slint:346
+msgid "Calligraphy 2"
+msgstr "カリグラフィ 2"
+
+#: ui/globals.slint:347
+msgid "Airbrush"
+msgstr "エアブラシ"
+
+#: ui/globals.slint:351
+msgid "Natural Pencil"
+msgstr "自然鉛筆"
+
+#: ui/globals.slint:353
+msgid "Blur"
+msgstr "ぼかし"
+
+#: ui/globals.slint:354
+msgid "Liquify"
+msgstr "ゆがみ"
+
+#: ui/strings.slint:7
+msgid "Canvas preview could not be allocated"
+msgstr "キャンバスのプレビュー用のメモリを確保できませんでした"
+
+#: ui/strings.slint:8
+msgid "Do you want to save changes to {0}?"
+msgstr "{0} への変更を保存しますか?"
+
+#: ui/strings.slint:11
+msgid "Open"
+msgstr "開く"
+
+#: ui/strings.slint:12
+msgid "Save As"
+msgstr "名前を付けて保存"
+
+#: ui/strings.slint:14
+msgid "Images"
+msgstr "画像"
+
+#: ui/strings.slint:15
+msgid "All Files"
+msgstr "すべてのファイル"
+
+#: ui/strings.slint:16
+msgid "Open failed"
+msgstr "開けませんでした"
+
+#: ui/strings.slint:17
+msgid "Save failed"
+msgstr "保存できませんでした"
+
+#: ui/strings.slint:18
+msgid "Paste failed"
+msgstr "貼り付けできませんでした"
+
+#: ui/strings.slint:19
+msgid "No file dialog"
+msgstr "ファイル ダイアログがありません"
+
+#: ui/strings.slint:21
+msgid "This system has no file dialog to show. Install zenity or kdialog."
+msgstr "このシステムには表示できるファイル ダイアログがありません。zenity または kdialog をインストールしてください。"
+
+#: ui/strings.slint:25
+msgid "Enter a whole percentage that keeps the size between 1 and {0} pixels."
+msgstr "サイズが 1 ~ {0} ピクセルの範囲に収まる整数のパーセントを入力してください。"
+
+#: ui/strings.slint:28
+msgid "Enter a whole number of pixels between 1 and {0}."
+msgstr "1 ~ {0} の整数のピクセル数を入力してください。"
+
+#: ui/strings.slint:31
+msgid "Enter a whole number of degrees between -{0} and {0}."
+msgstr "-{0} ~ {0} の整数の角度を入力してください。"
+
+#: ui/strings.slint:34
+msgid "The canvas cannot be drawn from the graphics card"
+msgstr "キャンバスをグラフィックス カードから描画できません"
+
+#: ui/strings.slint:36
+msgid "The graphics card cannot be used"
+msgstr "グラフィックス カードを使用できません"
+
+#: ui/strings.slint:39
+msgid "File not found: {0}"
+msgstr "ファイルが見つかりません: {0}"
+
+#: ui/strings.slint:40
+msgid "Image too large: {0}"
+msgstr "画像が大きすぎます: {0}"
+
+#: ui/strings.slint:41
+msgid "Not a file: {0}"
+msgstr "ファイルではありません: {0}"
+
+#: ui/strings.slint:42
+msgid "Cannot open: {0}"
+msgstr "開けません: {0}"
+
+#: ui/strings.slint:43
+msgid "Cannot decode image: {0}"
+msgstr "画像をデコードできません: {0}"
+
+#: ui/strings.slint:44
+msgid "Directory does not exist: {0}"
+msgstr "ディレクトリが存在しません: {0}"
+
+#: ui/strings.slint:45
+msgid "Nothing to save: {0}"
+msgstr "保存する内容がありません: {0}"
+
+#: ui/strings.slint:46
+msgid "Cannot write {0}"
+msgstr "{0} に書き込めません"
+
+#: ui/strings.slint:47
+msgid "Failed to write {0}"
+msgstr "{0} の書き込みに失敗しました"
+
+#: ui/strings.slint:49
+msgid "Image is larger than the canvas limit: {0}"
+msgstr "画像がキャンバスの上限を超えています: {0}"
+
+#: ui/strings.slint:51
+msgid "Unknown file extension: {0}"
+msgstr "不明なファイル拡張子: {0}"
+
+#: ui/strings.slint:52
+msgid "No file name yet"
+msgstr "ファイル名がまだありません"
+
+#: ui/strings.slint:53
+msgid "There is nothing to copy"
+msgstr "コピーするものがありません"
+
+#: ui/strings.slint:54
+msgid "The system clipboard is not available"
+msgstr "システムのクリップボードを使用できません"
+
+#: ui/strings.slint:55
+msgid "There is nothing to paste"
+msgstr "貼り付けるものがありません"
+
+#: ui/strings.slint:56
+msgid "The image is larger than the canvas limit"
+msgstr "画像がキャンバスの上限を超えています"
+
+#: ui/strings.slint:57
+msgid "The clipboard image is too large to paste"
+msgstr "クリップボードの画像が大きすぎて貼り付けできません"
+
+#: ui/strings.slint:58
+msgid "The WebP file is not valid"
+msgstr "WebP ファイルが無効です"
+
+#: ui/strings.slint:59
+msgid "The JPEG XL file is not valid"
+msgstr "JPEG XL ファイルが無効です"
+
+#: ui/strings.slint:61
+msgid "The canvas is shown as tiles instead, which is slower.\n\n{0}"
+msgstr "代わりにキャンバスをタイルで表示します。こちらは低速です。\n\n{0}"
+
+#: ui/strings.slint:64
+msgid "Painting falls back to the processor.\n\n{0}"
+msgstr "描画はプロセッサに切り替わります。\n\n{0}"
+
+#: ui/topbar.slint:188
+msgid "File"
+msgstr "ファイル"
+
+#: ui/topbar.slint:195
+msgid "Home"
+msgstr "ホーム"
+
+#: ui/topbar.slint:202
+msgid "View"
+msgstr "表示"

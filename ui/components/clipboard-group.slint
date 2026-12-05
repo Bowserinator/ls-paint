@@ -13,7 +13,7 @@ export component ClipboardGroup inherits BarItemGroup {
     // The width of the bar the group sits in.
     in property <length> bar-width: 0px;
 
-    title: "Clipboard";
+    title: @tr("Clipboard");
     show-title: !root.merged;
     // Merged, the group is exactly as wide as its one button, so the button
     // cannot reach past the divider that ends the group.
@@ -25,22 +25,22 @@ export component ClipboardGroup inherits BarItemGroup {
 
         BarDropdown {
             BarDropdownItem {
-                icon: @image-url("../../icons/paste.png"); text: "Paste";
+                icon: @image-url("../../icons/paste.png"); text: @tr("Paste");
                 enabled: DocumentState.has-clipboard;
                 clicked => { UserState.paste-selection(); }
             }
             BarDropdownItem {
-                icon: @image-url("../../icons/paste.png"); text: "Paste from file";
+                icon: @image-url("../../icons/paste.png"); text: @tr("Paste from file");
                 clicked => { UserState.paste-from-file(); }
             }
             BarDropdownDivider {}
             BarDropdownItem {
-                icon: @image-url("../../icons/cut.png"); text: "Cut";
+                icon: @image-url("../../icons/cut.png"); text: @tr("Cut");
                 enabled: DocumentState.has-selection;
                 clicked => { UserState.cut-selection(); }
             }
             BarDropdownItem {
-                icon: @image-url("../../icons/copy.png"); text: "Copy";
+                icon: @image-url("../../icons/copy.png"); text: @tr("Copy");
                 enabled: DocumentState.has-selection;
                 clicked => { UserState.copy-selection(); }
             }
@@ -52,7 +52,7 @@ export component ClipboardGroup inherits BarItemGroup {
             focused1: clipboard-dropdown.is-open;
             focused2: clipboard-dropdown.is-open;
             // Merged, this button speaks for the whole group.
-            text: root.merged ? "Clipboard" : "Paste";
+            text: root.merged ? @tr("Clipboard") : @tr("Paste");
             icon: @image-url("../../icons/paste.png");
             width: root.merged ? Styles.ribbon-merged-width + 8px : Styles.bar-vertical-btn-width;
 
@@ -68,13 +68,13 @@ export component ClipboardGroup inherits BarItemGroup {
 
             ImageButtonHorizontal {
                 icon: @image-url("../../icons/cut.png");
-                text: "Cut";
+                text: @tr("Cut");
                 enabled: DocumentState.has-selection;
                 clicked => { UserState.cut-selection(); }
             }
             ImageButtonHorizontal {
                 icon: @image-url("../../icons/copy.png");
-                text: "Copy";
+                text: @tr("Copy");
                 enabled: DocumentState.has-selection;
                 clicked => { UserState.copy-selection(); }
             }

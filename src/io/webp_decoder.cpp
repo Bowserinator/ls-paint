@@ -28,23 +28,23 @@ struct AnimDecoderDeleter {
 
 LoadResult decode_first_frame(const std::uint8_t* data, std::size_t size) {
     WebPAnimDecoderOptions options;
-    if (!WebPAnimDecoderOptionsInit(&options)) return failure("Cannot decode image: WebP decoder mismatch");
+    if (!WebPAnimDecoderOptionsInit(&options)) return failure("The WebP file is not valid");
     options.color_mode = MODE_RGBA;
     options.use_threads = 0;
 
     const WebPData input{data, size};
     const std::unique_ptr<WebPAnimDecoder, AnimDecoderDeleter> decoder(WebPAnimDecoderNew(&input, &options));
-    if (!decoder) return failure("Cannot decode image: the WebP animation is damaged");
+    if (!decoder) return failure("The WebP file is not valid");
 
     WebPAnimInfo info;
     std::uint8_t* frame = nullptr;
     int timestamp = 0;
     if (!WebPAnimDecoderGetInfo(decoder.get(), &info) ||
         !WebPAnimDecoderGetNext(decoder.get(), &frame, &timestamp) || frame == nullptr)
-        return failure("Cannot decode image: the WebP animation has no frames");
+        return failure("The WebP file is not valid");
     const int width = static_cast<int>(info.canvas_width);
     const int height = static_cast<int>(info.canvas_height);
-    if (!within_limit(width, height)) return failure("Image too large");
+    if (!within_limit(width, height)) return failure("The image is larger than the canvas limit");
     return {true, pixels_from_rgba(frame, width, height), {}};
 }
 
@@ -57,14 +57,14 @@ bool is_webp(const std::uint8_t* data, std::size_t size) {
 LoadResult decode_webp(const std::uint8_t* data, std::size_t size) {
     WebPBitstreamFeatures features;
     if (WebPGetFeatures(data, size, &features) != VP8_STATUS_OK)
-        return failure("Cannot decode image: not a valid WebP file");
-    if (!within_limit(features.width, features.height)) return failure("Image too large");
+        return failure("The WebP file is not valid");
+    if (!within_limit(features.width, features.height)) return failure("The image is larger than the canvas limit");
     if (features.has_animation) return decode_first_frame(data, size);
 
     int width = 0;
     int height = 0;
     const std::unique_ptr<std::uint8_t, WebPFreer> pixels(WebPDecodeRGBA(data, size, &width, &height));
-    if (!pixels) return failure("Cannot decode image: the WebP data is damaged");
+    if (!pixels) return failure("The WebP file is not valid");
     return {true, pixels_from_rgba(pixels.get(), width, height), {}};
 }
 

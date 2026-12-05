@@ -18,6 +18,8 @@
 #include "message-dialog.h"
 #include "resize-dialog.h"
 #include "settings-window.h"
+#include "ui/file_picker.hpp"
+#include "ui/messages.hpp"
 #include "store/store.hpp"
 #include "private/slint_timer.h"
 #include "render/direct_canvas.hpp"
@@ -272,6 +274,10 @@ private:
     void show_message(const std::string& title, const std::string& text);
     // Pushes the file name and the unsaved marker into the window title.
     void set_title();
+    // What the document is called: its file name, or a word for no name yet.
+    [[nodiscard]] std::string document_name() const;
+    // The words the file dialogs use for their own parts.
+    [[nodiscard]] PickerWords picker_words() const;
     // Puts the view back to a state that suits a document nobody has seen yet.
     void after_document_change();
     // Rebuilds the marching-ants outline and the grip positions from the
@@ -279,6 +285,7 @@ private:
     void update_ants();
 
     AppWindow& m_window;
+    Messages m_messages;
     AppController& m_controller;
     SlintBridge m_bridge;
     // Shows the canvas straight from the card when it can.

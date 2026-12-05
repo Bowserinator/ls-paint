@@ -69,7 +69,7 @@ component AxisRow inherits Rectangle {
 // close button; the face, the fields and the two answers wear the Windows 10
 // colors and controls the other dialogs use.
 export component ResizeDialog inherits Window {
-    title: "Resize and Skew";
+    title: @tr("Resize and Skew");
     width: 340px;
     height: body.preferred-height + 2 * Win10.frame-width;
     always-on-top: true;
@@ -108,7 +108,7 @@ export component ResizeDialog inherits Window {
             spacing: 12px;
 
             WinGroupBox {
-                title: "Resize";
+                title: @tr("Resize");
                 height: 178px;
 
                 HorizontalLayout {
@@ -117,11 +117,11 @@ export component ResizeDialog inherits Window {
                     height: 24px;
 
                     WinFieldLabel {
-                        text: "By:";
+                        text: @tr("By:");
                         width: 28px;
                     }
                     WinRadio {
-                        text: "Percentage";
+                        text: @tr("Percentage");
                         checked: root.by-percentage;
                         clicked => {
                             if (!root.by-percentage) {
@@ -131,7 +131,7 @@ export component ResizeDialog inherits Window {
                         }
                     }
                     WinRadio {
-                        text: "Pixels";
+                        text: @tr("Pixels");
                         width: 80px;
                         checked: !root.by-percentage;
                         clicked => {
@@ -144,13 +144,13 @@ export component ResizeDialog inherits Window {
                 }
 
                 AxisRow {
-                    caption: "Horizontal:";
+                    caption: @tr("Horizontal:");
                     value <=> root.horizontal-text;
                     edited => { root.horizontal-edited(); }
                     accepted => { root.accepted(); }
                 }
                 AxisRow {
-                    caption: "Vertical:";
+                    caption: @tr("Vertical:");
                     vertical: true;
                     value <=> root.vertical-text;
                     edited => { root.vertical-edited(); }
@@ -158,22 +158,22 @@ export component ResizeDialog inherits Window {
                 }
 
                 WinCheckBox {
-                    text: "Maintain aspect ratio";
+                    text: @tr("Maintain aspect ratio");
                     checked <=> root.keep-aspect;
                 }
             }
 
             WinGroupBox {
-                title: "Skew (Degrees)";
+                title: @tr("Skew (Degrees)");
                 height: 124px;
 
                 AxisRow {
-                    caption: "Horizontal:";
+                    caption: @tr("Horizontal:");
                     value <=> root.skew-horizontal-text;
                     accepted => { root.accepted(); }
                 }
                 AxisRow {
-                    caption: "Vertical:";
+                    caption: @tr("Vertical:");
                     vertical: true;
                     value <=> root.skew-vertical-text;
                     accepted => { root.accepted(); }
@@ -186,12 +186,12 @@ export component ResizeDialog inherits Window {
                 horizontal-stretch: 1;
 
                 WinButton {
-                    text: "OK";
+                    text: @tr("OK");
                     is-default: true;
                     clicked => { root.accepted(); }
                 }
                 WinButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     clicked => { root.cancelled(); }
                 }
             }

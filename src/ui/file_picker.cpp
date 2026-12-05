@@ -30,8 +30,9 @@ std::string image_glob() {
 bool file_dialogs_available() { return pfd::settings::available(); }
 
 std::optional<std::filesystem::path> pick_image_to_open(const std::string& title,
-                                                        const std::filesystem::path& directory) {
-    const std::vector<std::string> filters{"Images", image_glob(), "All Files", "*"};
+                                                        const std::filesystem::path& directory,
+                                                        const PickerWords& words) {
+    const std::vector<std::string> filters{words.images, image_glob(), words.all_files, "*"};
     const std::vector<std::string> chosen =
         pfd::open_file(title, folder_hint(directory), filters).result();
     if (chosen.empty()) return std::nullopt;
@@ -39,10 +40,10 @@ std::optional<std::filesystem::path> pick_image_to_open(const std::string& title
 }
 
 std::optional<std::filesystem::path> pick_image_to_save(const std::filesystem::path& directory,
-                                                        const std::string& file_name) {
+                                                        const std::string& file_name, const PickerWords& words) {
     const std::vector<std::string> filters{"PNG", "*.png", "BMP", "*.bmp", "JPEG", "*.jpg *.jpeg"};
     const std::string chosen =
-        pfd::save_file("Save As", utf8_from_path(directory / path_from_utf8(file_name)), filters).result();
+        pfd::save_file(words.save_as, utf8_from_path(directory / path_from_utf8(file_name)), filters).result();
     if (chosen.empty()) return std::nullopt;
     return path_from_utf8(chosen);
 }

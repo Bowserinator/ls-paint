@@ -12,6 +12,7 @@
 #include "config.hpp"
 #include "core/canvas_document.hpp"
 #include "io/decoders.hpp"
+#include "utils/file_open.hpp"
 #include "utils/math.hpp"
 #include "utils/path_text.hpp"
 #include "utils/text.hpp"
@@ -26,19 +27,8 @@ constexpr int kJpegQuality = 90;
 constexpr int kRgbChannels = 3;
 constexpr int kRgbaChannels = 4;
 
-// stb reads and writes through fopen, which cannot open a path outside the
-// ANSI code page on Windows, so the file is opened here and handed over as a
-// stream.
-enum class FileMode { Read, Write };
-
-std::FILE* open_file(const std::filesystem::path& path, FileMode mode) {
-#ifdef _WIN32
-    return _wfopen(path.wstring().c_str(), mode == FileMode::Read ? L"rb" : L"wb");
-#else
-    return std::fopen(utf8_from_path(path).c_str(), mode == FileMode::Read ? "rb" : "wb");
-#endif
-}
-
+// stb reads and writes through fopen, which cannot open every path on
+// Windows, so the file is opened here and handed over as a stream.
 // The vendored stb_image_write wants a void callback, so a write error is
 // caught by the fclose check in save() instead of here.
 void write_stream(void* context, void* data, int size) {

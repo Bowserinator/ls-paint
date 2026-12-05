@@ -4,6 +4,7 @@
 #include "app/command_line.hpp"
 #include "appwindow.h"
 #include "ui/ui_state.hpp"
+#include "utils/language.hpp"
 
 #ifdef _WIN32
 #include <stdlib.h>
@@ -18,6 +19,10 @@ int main(int argc, char** argv) {
         {.graphics_api = slint::GraphicsAPI::OpenGL, .min_opengl_version = {{3, 2}}});
 #endif
     auto window = AppWindow::create();
+    // The interface speaks the language the system is set to, and English when
+    // it holds no translation for that one.
+    if (const std::string language = lsp::system_translation(); !language.empty())
+        (void)slint::select_bundled_translation(language);
     // The canvas cannot make a graphics context before the window exists: with
     // the NVIDIA driver EGL has no display to draw on until it is handed the
     // window's. Paint on the processor until DirectCanvas shares the window's

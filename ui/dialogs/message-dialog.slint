@@ -44,7 +44,7 @@ export component MessageDialog inherits Window {
                 horizontal-stretch: 1;
 
                 WinButton {
-                    text: "OK";
+                    text: @tr("OK");
                     is-default: true;
                     clicked => { root.accepted(); }
                 }

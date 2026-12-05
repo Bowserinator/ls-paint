@@ -61,7 +61,7 @@ component Swatch inherits Rectangle {
 // would. The heights are those of the dialog without its title bar.
 export component EditColorsWindow inherits Window {
     // A real window, so the window manager moves, resizes and closes it.
-    title: "Edit Colors";
+    title: @tr("Edit Colors");
     width: Styles.dialog-width;
     height: Styles.dialog-height;
     default-font-family: "WeblySleek UI";
@@ -121,7 +121,7 @@ export component EditColorsWindow inherits Window {
             y: 7px;
             width: 200px;
             height: 20px;
-            text: "Basic colors:";
+            text: @tr("Basic colors:");
             font-size: Win10.font-size;
             color: Win10.text-color;
             vertical-alignment: center;
@@ -142,7 +142,7 @@ export component EditColorsWindow inherits Window {
             y: 211px;
             width: 200px;
             height: 20px;
-            text: "Custom colors:";
+            text: @tr("Custom colors:");
             font-size: Win10.font-size;
             color: Win10.text-color;
             vertical-alignment: center;
@@ -163,14 +163,14 @@ export component EditColorsWindow inherits Window {
             x: 10px;
             y: 330px;
             width: 274px;
-            text: "Define Custom Colors >>";
+            text: @tr("Define Custom Colors >>");
             disabled: true;
         }
 
         WinButton {
             x: 10px;
             y: 362px;
-            text: "OK";
+            text: @tr("OK");
             is-default: true;
             clicked => { accepted(); }
         }
@@ -178,7 +178,7 @@ export component EditColorsWindow inherits Window {
         WinButton {
             x: 106px;
             y: 362px;
-            text: "Cancel";
+            text: @tr("Cancel");
             clicked => { cancelled(); }
         }
 
@@ -212,21 +212,21 @@ export component EditColorsWindow inherits Window {
             y: 301px;
             width: 80px;
             height: 20px;
-            text: "Color|Solid";
+            text: @tr("Color|Solid");
             font-size: Win10.font-size;
             color: Win10.text-color;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
 
-        WinFieldLabel { x: 384px; y: 249px; width: 44px; text: "Hue:"; }
+        WinFieldLabel { x: 384px; y: 249px; width: 44px; text: @tr("Hue:"); }
         WinNumberBox { x: 433px; y: 249px; read-only: true; text: hue-text; }
-        WinFieldLabel { x: 384px; y: 277px; width: 44px; text: "Sat:"; }
+        WinFieldLabel { x: 384px; y: 277px; width: 44px; text: @tr("Sat:"); }
         WinNumberBox { x: 433px; y: 277px; read-only: true; text: sat-text; }
-        WinFieldLabel { x: 384px; y: 305px; width: 44px; text: "Lum:"; }
+        WinFieldLabel { x: 384px; y: 305px; width: 44px; text: @tr("Lum:"); }
         WinNumberBox { x: 433px; y: 305px; read-only: true; text: lum-text; }
 
-        WinFieldLabel { x: 482px; y: 249px; width: 52px; text: "Red:"; }
+        WinFieldLabel { x: 482px; y: 249px; width: 52px; text: @tr("Red:"); }
         WinNumberBox {
             x: 539px;
             y: 249px;
@@ -235,7 +235,7 @@ export component EditColorsWindow inherits Window {
                 color-entered("\{red-text}, \{green-text}, \{blue-text}");
             }
         }
-        WinFieldLabel { x: 482px; y: 277px; width: 52px; text: "Green:"; }
+        WinFieldLabel { x: 482px; y: 277px; width: 52px; text: @tr("Green:"); }
         WinNumberBox {
             x: 539px;
             y: 277px;
@@ -244,7 +244,7 @@ export component EditColorsWindow inherits Window {
                 color-entered("\{red-text}, \{green-text}, \{blue-text}");
             }
         }
-        WinFieldLabel { x: 482px; y: 305px; width: 52px; text: "Blue:"; }
+        WinFieldLabel { x: 482px; y: 305px; width: 52px; text: @tr("Blue:"); }
         WinNumberBox {
             x: 539px;
             y: 305px;
@@ -258,7 +258,7 @@ export component EditColorsWindow inherits Window {
         // pasted "#rgb" or "#rrggbb", which C++ strips of its hash and widens; the
         // box is rewritten whenever any other value moves the color, and a
         // value that is not a color is put back to the one the dialog holds.
-        WinFieldLabel { x: 384px; y: 333px; width: 44px; text: "Hex:"; }
+        WinFieldLabel { x: 384px; y: 333px; width: 44px; text: @tr("Hex:"); }
         WinNumberBox {
             x: 433px;
             y: 333px;
@@ -272,7 +272,7 @@ export component EditColorsWindow inherits Window {
             x: 306px;
             y: 362px;
             width: 282px;
-            text: "Add to Custom Colors";
+            text: @tr("Add to Custom Colors");
             clicked => { add-custom(); }
         }
     }

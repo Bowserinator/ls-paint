@@ -5,7 +5,7 @@ import { Theme } from "../theme.slint";
 // takes effect as it is clicked. A real window, so the window manager moves and
 // closes it, wearing the same frame, face and controls as the other dialogs.
 export component SettingsWindow inherits Window {
-    title: "Settings";
+    title: @tr("Settings");
     width: Win10.settings-width;
     height: Win10.settings-height;
     default-font-family: "WeblySleek UI";
@@ -37,25 +37,25 @@ export component SettingsWindow inherits Window {
 
             WinCheckBox {
                 width: parent.width;
-                text: "Keep transparency from images";
+                text: @tr("Keep transparency from images");
                 checked <=> root.keep-transparency;
                 toggled => { root.options-changed(); }
             }
             WinCheckBox {
                 width: parent.width;
-                text: "Show brush size sliders";
+                text: @tr("Show brush size sliders");
                 checked <=> root.show-brush-size-sliders;
                 toggled => { root.options-changed(); }
             }
             WinCheckBox {
                 width: parent.width;
-                text: "Floating color wheel";
+                text: @tr("Floating color wheel");
                 checked <=> root.show-circle-color-picker;
                 toggled => { root.options-changed(); }
             }
             WinCheckBox {
                 width: parent.width;
-                text: "Dark mode";
+                text: @tr("Dark mode");
                 checked <=> root.dark-mode;
                 toggled => { root.options-changed(); }
             }
@@ -64,7 +64,7 @@ export component SettingsWindow inherits Window {
         WinButton {
             x: parent.width - 16px - self.width;
             y: parent.height - 16px - self.height;
-            text: "OK";
+            text: @tr("OK");
             is-default: true;
             clicked => { root.closed(); }
         }

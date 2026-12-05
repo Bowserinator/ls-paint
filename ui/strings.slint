@@ -1,0 +1,66 @@
+// The messages the program's own code writes, in the language of the
+// interface. They live here so the translations of the whole program stay in
+// one catalog.
+export global Strings {
+    public pure function untitled() -> string { return @tr("untitled"); }
+    public pure function preparing-canvas() -> string { return @tr("Preparing canvas..."); }
+    public pure function canvas-preview-failed() -> string { return @tr("Canvas preview could not be allocated"); }
+    public pure function save-changes-to(name: string) -> string { return @tr("Do you want to save changes to {0}?", name); }
+
+    // The titles of the pickers and messages.
+    public pure function open() -> string { return @tr("Open"); }
+    public pure function save-as() -> string { return @tr("Save As"); }
+    public pure function paste-from-file() -> string { return @tr("Paste from file"); }
+    public pure function images() -> string { return @tr("Images"); }
+    public pure function all-files() -> string { return @tr("All Files"); }
+    public pure function open-failed() -> string { return @tr("Open failed"); }
+    public pure function save-failed() -> string { return @tr("Save failed"); }
+    public pure function paste-failed() -> string { return @tr("Paste failed"); }
+    public pure function no-file-dialog() -> string { return @tr("No file dialog"); }
+    public pure function no-file-dialog-text() -> string {
+        return @tr("This system has no file dialog to show. Install zenity or kdialog.");
+    }
+    public pure function resize-and-skew() -> string { return @tr("Resize and Skew"); }
+    public pure function percentage-hint(limit: string) -> string {
+        return @tr("Enter a whole percentage that keeps the size between 1 and {0} pixels.", limit);
+    }
+    public pure function pixels-hint(limit: string) -> string {
+        return @tr("Enter a whole number of pixels between 1 and {0}.", limit);
+    }
+    public pure function degrees-hint(limit: string) -> string {
+        return @tr("Enter a whole number of degrees between -{0} and {0}.", limit);
+    }
+    public pure function canvas-not-from-card() -> string {
+        return @tr("The canvas cannot be drawn from the graphics card");
+    }
+    public pure function card-unusable() -> string { return @tr("The graphics card cannot be used"); }
+
+    // What the lower layers report, each with the detail that follows it.
+    public pure function file-not-found(path: string) -> string { return @tr("File not found: {0}", path); }
+    public pure function image-too-large(what: string) -> string { return @tr("Image too large: {0}", what); }
+    public pure function not-a-file(path: string) -> string { return @tr("Not a file: {0}", path); }
+    public pure function cannot-open(path: string) -> string { return @tr("Cannot open: {0}", path); }
+    public pure function cannot-decode(reason: string) -> string { return @tr("Cannot decode image: {0}", reason); }
+    public pure function directory-missing(path: string) -> string { return @tr("Directory does not exist: {0}", path); }
+    public pure function nothing-to-save(path: string) -> string { return @tr("Nothing to save: {0}", path); }
+    public pure function cannot-write(path: string) -> string { return @tr("Cannot write {0}", path); }
+    public pure function write-failed(path: string) -> string { return @tr("Failed to write {0}", path); }
+    public pure function beyond-canvas-limit-file(path: string) -> string {
+        return @tr("Image is larger than the canvas limit: {0}", path);
+    }
+    public pure function unknown-extension(path: string) -> string { return @tr("Unknown file extension: {0}", path); }
+    public pure function no-file-name() -> string { return @tr("No file name yet"); }
+    public pure function nothing-to-copy() -> string { return @tr("There is nothing to copy"); }
+    public pure function no-clipboard() -> string { return @tr("The system clipboard is not available"); }
+    public pure function nothing-to-paste() -> string { return @tr("There is nothing to paste"); }
+    public pure function beyond-canvas-limit() -> string { return @tr("The image is larger than the canvas limit"); }
+    public pure function clipboard-too-large() -> string { return @tr("The clipboard image is too large to paste"); }
+    public pure function not-valid-webp() -> string { return @tr("The WebP file is not valid"); }
+    public pure function not-valid-jxl() -> string { return @tr("The JPEG XL file is not valid"); }
+    public pure function tiles-fallback(reason: string) -> string {
+        return @tr("The canvas is shown as tiles instead, which is slower.\n\n{0}", reason);
+    }
+    public pure function processor-fallback(reason: string) -> string {
+        return @tr("Painting falls back to the processor.\n\n{0}", reason);
+    }
+}

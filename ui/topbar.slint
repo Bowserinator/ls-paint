@@ -182,28 +182,28 @@ export component TopBar inherits Rectangle {
 
         RibbonTab {
             width: Styles.tab-width-file;
-            title: "File";
+            title: @tr("File");
             backstage: true;
             pressed: file-menu.is-open;
             clicked => { file-menu.show(); }
         }
         RibbonTab {
             width: Styles.tab-width-home;
-            title: "Home";
+            title: @tr("Home");
             selected: root.ribbon-shown && root.tab == 1;
             clicked => { root.pick-tab(1); }
             double-clicked => { root.toggle-ribbon(); }
         }
         RibbonTab {
             width: Styles.tab-width-view;
-            title: "View";
+            title: @tr("View");
             selected: root.ribbon-shown && root.tab == 2;
             clicked => { root.pick-tab(2); }
             double-clicked => { root.toggle-ribbon(); }
         }
         RibbonTab {
             width: Styles.tab-width-text;
-            title: "Text";
+            title: @tr("Text");
             visible: root.text-tool;
             contextual: true;
             selected: root.ribbon-shown && root.tab == 3;

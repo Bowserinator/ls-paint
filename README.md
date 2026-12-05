@@ -16,6 +16,11 @@ Built with [Slint](https://slint.dev) and C++.
 - Liquify and blur tools
 - Better color picker
 - New shortcuts (See shorts section below)
+- Webp/jxl support
+- GPU accelerated canvas when available
+- **(Enable in File > Settings)**: Image transparency support
+- **(Enable in File > Settings)**: Brush size sliders and floating color picker
+- **(Enable in File > Settings)**: Dark mode
 
 **New Shortcuts:**
 
@@ -58,3 +63,13 @@ mkdir build
 cmake -B build
 cmake --build build -j16
 ```
+
+## Translations
+
+The language follows the system's: the locale on Windows, and `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG` elsewhere.
+
+The translations are compiled into the program from `lang/<locale>/LC_MESSAGES/ls_paint.po`. To add a language, copy `lang/ls_paint.pot` to a new locale folder, translate it and add the locale to `translation_for_locale` in `src/utils/language.cpp`. After the text of the interface changes, make the template again with `slint-tr-extractor` over every `.slint` file in `ui/`.
+
+## Known Issues
+
+- **ZH font fallback may not work properly on windows.**: Known slint issue where ZH falls back onto a font that doesn't have the complete chinese character set.

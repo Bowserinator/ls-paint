@@ -1,0 +1,735 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: ls_paint (Korean)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: ko\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: ui/appwindow.slint:166
+#: ui/strings.slint:6
+msgid "Preparing canvas..."
+msgstr "캔버스를 준비하는 중..."
+
+#: ui/appwindow.slint:658
+#: ui/components/clipboard-group.slint:38
+#: ui/components/clipboard-group.slint:71
+msgid "Cut"
+msgstr "잘라내기"
+
+#: ui/appwindow.slint:664
+#: ui/components/clipboard-group.slint:43
+#: ui/components/clipboard-group.slint:77
+msgid "Copy"
+msgstr "복사"
+
+#: ui/appwindow.slint:670
+#: ui/components/clipboard-group.slint:28
+#: ui/components/clipboard-group.slint:55
+msgid "Paste"
+msgstr "붙여넣기"
+
+#: ui/appwindow.slint:679
+#: ui/bar/bar-home.slint:437
+#: ui/bar/bar-home.slint:509
+msgid "Crop"
+msgstr "자르기"
+
+#: ui/appwindow.slint:685
+#: ui/bar/bar-home.slint:359
+#: ui/bar/bar-home.slint:417
+msgid "Select all"
+msgstr "모두 선택"
+
+#: ui/appwindow.slint:690
+#: ui/bar/bar-home.slint:363
+#: ui/bar/bar-home.slint:421
+msgid "Invert selection"
+msgstr "선택 영역 반전"
+
+#: ui/appwindow.slint:696
+msgid "Delete"
+msgstr "삭제"
+
+#: ui/appwindow.slint:702
+msgid "Deselect"
+msgstr "선택 취소"
+
+#: ui/appwindow.slint:711
+msgid "Rotate 90° right"
+msgstr "오른쪽으로 90° 회전"
+
+#: ui/appwindow.slint:717
+msgid "Rotate 90° left"
+msgstr "왼쪽으로 90° 회전"
+
+#: ui/appwindow.slint:723
+#: ui/bar/bar-home.slint:315
+#: ui/bar/bar-home.slint:455
+msgid "Rotate 180°"
+msgstr "180° 회전"
+
+#: ui/appwindow.slint:732
+#: ui/bar/bar-home.slint:320
+#: ui/bar/bar-home.slint:459
+msgid "Flip horizontal"
+msgstr "좌우 대칭"
+
+#: ui/appwindow.slint:738
+#: ui/bar/bar-home.slint:324
+#: ui/bar/bar-home.slint:463
+msgid "Flip vertical"
+msgstr "상하 대칭"
+
+#: ui/appwindow.slint:747
+msgid "Invert color"
+msgstr "색 반전"
+
+#: ui/appwindow.slint:752
+#: ui/bar/bar-home.slint:442
+#: ui/bar/bar-home.slint:515
+msgid "Resize"
+msgstr "크기 조정"
+
+#: ui/bar/bar-home.slint:65
+msgid "No fill"
+msgstr "채우기 없음"
+
+#: ui/bar/bar-home.slint:65
+msgid "No outline"
+msgstr "윤곽선 없음"
+
+#: ui/bar/bar-home.slint:72
+msgid "Solid color"
+msgstr "단색"
+
+#: ui/bar/bar-home.slint:80
+#: ui/globals.slint:349
+msgid "Crayon"
+msgstr "크레용"
+
+#: ui/bar/bar-home.slint:87
+#: ui/globals.slint:350
+msgid "Marker"
+msgstr "마커"
+
+#: ui/bar/bar-home.slint:94
+#: ui/globals.slint:348
+msgid "Oil"
+msgstr "유화"
+
+#: ui/bar/bar-home.slint:101
+msgid "Natural pencil"
+msgstr "자연 연필"
+
+#: ui/bar/bar-home.slint:108
+#: ui/globals.slint:352
+msgid "Watercolor"
+msgstr "수채화"
+
+#: ui/bar/bar-home.slint:298
+#: ui/bar/bar-home.slint:476
+msgid "Image"
+msgstr "이미지"
+
+#: ui/bar/bar-home.slint:307
+#: ui/bar/bar-home.slint:447
+msgid "Rotate 90° CW"
+msgstr "오른쪽으로 90° 회전"
+
+#: ui/bar/bar-home.slint:311
+#: ui/bar/bar-home.slint:451
+msgid "Rotate 90° CCW"
+msgstr "왼쪽으로 90° 회전"
+
+#: ui/bar/bar-home.slint:335
+#: ui/bar/bar-home.slint:384
+msgid "Selection Shapes"
+msgstr "선택 모양"
+
+#: ui/bar/bar-home.slint:339
+#: ui/bar/bar-home.slint:388
+msgid "Rectangular selection"
+msgstr "사각형 선택"
+
+#: ui/bar/bar-home.slint:344
+#: ui/bar/bar-home.slint:396
+msgid "Free-hand selection"
+msgstr "자유형 선택"
+
+#: ui/bar/bar-home.slint:349
+#: ui/bar/bar-home.slint:404
+msgid "Polygon selection"
+msgstr "다각형 선택"
+
+#: ui/bar/bar-home.slint:355
+#: ui/bar/bar-home.slint:413
+msgid "Selection Options"
+msgstr "선택 옵션"
+
+#: ui/bar/bar-home.slint:367
+#: ui/bar/bar-home.slint:425
+msgid "Clear selection"
+msgstr "선택 영역 지우기"
+
+#: ui/bar/bar-home.slint:371
+#: ui/bar/bar-home.slint:429
+msgid "Transparent selection"
+msgstr "투명 선택"
+
+#: ui/bar/bar-home.slint:489
+msgid "Select"
+msgstr "선택"
+
+#: ui/bar/bar-home.slint:520
+msgid "Rotate"
+msgstr "회전"
+
+#: ui/bar/bar-home.slint:531
+#: ui/bar/bar-home.slint:579
+msgid "Tools"
+msgstr "도구"
+
+#: ui/bar/bar-home.slint:540
+msgid "Pencil"
+msgstr "연필"
+
+#: ui/bar/bar-home.slint:545
+msgid "Fill with color"
+msgstr "색 채우기"
+
+#: ui/bar/bar-home.slint:550
+#: ui/topbar.slint:209
+msgid "Text"
+msgstr "텍스트"
+
+#: ui/bar/bar-home.slint:555
+msgid "Eraser"
+msgstr "지우개"
+
+#: ui/bar/bar-home.slint:560
+msgid "Color picker"
+msgstr "색 선택"
+
+#: ui/bar/bar-home.slint:565
+msgid "Magnifier"
+msgstr "돋보기"
+
+#: ui/bar/bar-home.slint:639
+msgid "Brushes"
+msgstr "브러시"
+
+#: ui/bar/bar-home.slint:719
+#: ui/bar/bar-home.slint:783
+#: ui/bar/bar-home.slint:860
+msgid "Shapes"
+msgstr "도형"
+
+#: ui/bar/bar-home.slint:765
+#: ui/bar/bar-home.slint:1018
+msgid "Outline"
+msgstr "윤곽선"
+
+#: ui/bar/bar-home.slint:772
+#: ui/bar/bar-home.slint:1025
+msgid "Fill"
+msgstr "채우기"
+
+#: ui/bar/bar-home.slint:1087
+msgid "Size"
+msgstr "크기"
+
+#: ui/bar/bar-home.slint:1116
+msgid "About"
+msgstr "정보"
+
+#: ui/bar/bar-text.slint:49
+msgid "Font"
+msgstr "글꼴"
+
+#: ui/bar/bar-text.slint:115
+msgid "Background"
+msgstr "배경"
+
+#: ui/bar/bar-text.slint:126
+msgid "Opaque"
+msgstr "불투명"
+
+#: ui/bar/bar-text.slint:132
+msgid "Transparent"
+msgstr "투명"
+
+#: ui/bar/bar-text.slint:165
+msgid "Filter"
+msgstr "필터"
+
+#: ui/bar/bar-view.slint:67
+msgid "Zoom"
+msgstr "확대/축소"
+
+#: ui/bar/bar-view.slint:77
+msgid "Zoom\nin"
+msgstr "확대"
+
+#: ui/bar/bar-view.slint:82
+msgid "Zoom\nout"
+msgstr "축소"
+
+#: ui/bar/bar-view.slint:97
+msgid "Show or hide"
+msgstr "표시 또는 숨기기"
+
+#: ui/bar/bar-view.slint:109
+msgid "Rulers"
+msgstr "눈금자"
+
+#: ui/bar/bar-view.slint:113
+msgid "Gridlines"
+msgstr "눈금선"
+
+#: ui/bar/bar-view.slint:117
+msgid "Status bar"
+msgstr "상태 표시줄"
+
+#: ui/components/clipboard-group.slint:16
+#: ui/components/clipboard-group.slint:55
+msgid "Clipboard"
+msgstr "클립보드"
+
+#: ui/components/clipboard-group.slint:33
+#: ui/strings.slint:13
+msgid "Paste from file"
+msgstr "파일에서 붙여넣기"
+
+#: ui/components/colors-group.slint:24
+#: ui/components/colors-group.slint:91
+#: ui/components/colors-group.slint:165
+msgid "Colors"
+msgstr "색"
+
+#: ui/components/colors-group.slint:49
+#: ui/components/colors-group.slint:108
+msgid "Color\n1"
+msgstr "색\n1"
+
+#: ui/components/colors-group.slint:55
+#: ui/components/colors-group.slint:114
+msgid "Color\n2"
+msgstr "색\n2"
+
+#: ui/components/colors-group.slint:84
+#: ui/components/colors-group.slint:148
+msgid "Edit\ncolors"
+msgstr "색\n편집"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: underlined letter"
+msgid "N"
+msgstr "새"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: text after the underlined letter"
+msgid "ew"
+msgstr "로 만들기"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: underlined letter"
+msgid "O"
+msgstr "열"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: text after the underlined letter"
+msgid "pen"
+msgstr "기"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: underlined letter"
+msgid "S"
+msgstr "저"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: text after the underlined letter"
+msgid "ave"
+msgstr "장"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text before the underlined letter"
+msgid "Save "
+msgstr "다른 이름으로 "
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: underlined letter"
+msgid "a"
+msgstr "저"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text after the underlined letter"
+msgid "s"
+msgstr "장"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text before the underlined letter"
+msgid "Set"
+msgstr "설"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: underlined letter"
+msgid "t"
+msgstr "정"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text after the underlined letter"
+msgid "ings"
+msgstr " "
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text before the underlined letter"
+msgid "E"
+msgstr "종"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: underlined letter"
+msgid "x"
+msgstr "료"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text after the underlined letter"
+msgid "it"
+msgstr " "
+
+#: ui/components/file-menu.slint:78
+msgid "Recent pictures"
+msgstr "최근 그림"
+
+#: ui/dialogs/about-window.slint:8
+msgid "About Program"
+msgstr "프로그램 정보"
+
+#: ui/dialogs/about-window.slint:46
+msgid "LS paint: A FOSS MS paint clone."
+msgstr "LS paint: MS 그림판의 자유 오픈 소스 클론."
+
+#: ui/dialogs/about-window.slint:75
+msgid "Made with Slint  |  https://slint.dev/"
+msgstr "Slint로 제작  |  https://slint.dev/"
+
+#: ui/dialogs/about-window.slint:84
+#: ui/dialogs/edit-colors-window.slint:174
+#: ui/dialogs/message-dialog.slint:49
+msgid "OK"
+msgstr "확인"
+
+#: ui/dialogs/confirm-dialog.slint:59
+msgid "Save"
+msgstr "저장"
+
+#: ui/dialogs/confirm-dialog.slint:64
+msgid "Don't Save"
+msgstr "저장 안 함"
+
+#: ui/dialogs/confirm-dialog.slint:68
+#: ui/dialogs/edit-colors-window.slint:182
+#: ui/dialogs/resize-dialog.slint:197
+msgid "Cancel"
+msgstr "취소"
+
+#: ui/dialogs/edit-colors-window.slint:63
+msgid "Edit Colors"
+msgstr "색 편집"
+
+#: ui/dialogs/edit-colors-window.slint:125
+msgid "Basic colors:"
+msgstr "기본 색:"
+
+#: ui/dialogs/edit-colors-window.slint:146
+msgid "Custom colors:"
+msgstr "사용자 지정 색:"
+
+#: ui/dialogs/edit-colors-window.slint:167
+msgid "Define Custom Colors >>"
+msgstr "사용자 지정 색 정의 >>"
+
+#: ui/dialogs/edit-colors-window.slint:351
+msgid "Color|Solid"
+msgstr "색|단색"
+
+#: ui/dialogs/edit-colors-window.slint:358
+msgid "Hue:"
+msgstr "색조:"
+
+#: ui/dialogs/edit-colors-window.slint:360
+msgid "Sat:"
+msgstr "채도:"
+
+#: ui/dialogs/edit-colors-window.slint:362
+msgid "Lum:"
+msgstr "명도:"
+
+#: ui/dialogs/edit-colors-window.slint:365
+msgid "Red:"
+msgstr "빨강:"
+
+#: ui/dialogs/edit-colors-window.slint:374
+msgid "Green:"
+msgstr "초록:"
+
+#: ui/dialogs/edit-colors-window.slint:383
+msgid "Blue:"
+msgstr "파랑:"
+
+#: ui/dialogs/edit-colors-window.slint:397
+msgid "Hex:"
+msgstr "16진수:"
+
+#: ui/dialogs/edit-colors-window.slint:411
+msgid "Add to Custom Colors"
+msgstr "사용자 지정 색에 추가"
+
+#: ui/dialogs/resize-dialog.slint:73
+#: ui/strings.slint:23
+msgid "Resize and Skew"
+msgstr "크기 조정 및 기울이기"
+
+#: ui/dialogs/resize-dialog.slint:123
+msgid "By:"
+msgstr "단위:"
+
+#: ui/dialogs/resize-dialog.slint:127
+msgid "Percentage"
+msgstr "백분율"
+
+#: ui/dialogs/resize-dialog.slint:137
+msgid "Pixels"
+msgstr "픽셀"
+
+#: ui/dialogs/resize-dialog.slint:150
+#: ui/dialogs/resize-dialog.slint:174
+msgid "Horizontal:"
+msgstr "가로:"
+
+#: ui/dialogs/resize-dialog.slint:156
+#: ui/dialogs/resize-dialog.slint:179
+msgid "Vertical:"
+msgstr "세로:"
+
+#: ui/dialogs/resize-dialog.slint:164
+msgid "Maintain aspect ratio"
+msgstr "가로 세로 비율 유지"
+
+#: ui/dialogs/resize-dialog.slint:170
+msgid "Skew (Degrees)"
+msgstr "기울이기(각도)"
+
+#: ui/dialogs/settings-window.slint:8
+msgid "Settings"
+msgstr "설정"
+
+#: ui/dialogs/settings-window.slint:42
+msgid "Keep transparency from images"
+msgstr "이미지의 투명도 유지"
+
+#: ui/dialogs/settings-window.slint:48
+msgid "Show brush size sliders"
+msgstr "브러시 크기 슬라이더 표시"
+
+#: ui/dialogs/settings-window.slint:52
+msgid "Floating color wheel"
+msgstr "플로팅 색상환"
+
+#: ui/dialogs/settings-window.slint:60
+msgid "Dark mode"
+msgstr "다크 모드"
+
+#: ui/globals.slint:246
+#: ui/strings.slint:5
+msgid "untitled"
+msgstr "제목 없음"
+
+#: ui/globals.slint:344
+msgid "Brush"
+msgstr "브러시"
+
+#: ui/globals.slint:345
+msgid "Calligraphy 1"
+msgstr "캘리그래피 1"
+
+#: ui/globals.slint:346
+msgid "Calligraphy 2"
+msgstr "캘리그래피 2"
+
+#: ui/globals.slint:347
+msgid "Airbrush"
+msgstr "에어브러시"
+
+#: ui/globals.slint:351
+msgid "Natural Pencil"
+msgstr "자연 연필"
+
+#: ui/globals.slint:353
+msgid "Blur"
+msgstr "흐림 효과"
+
+#: ui/globals.slint:354
+msgid "Liquify"
+msgstr "픽셀 유동화"
+
+#: ui/strings.slint:7
+msgid "Canvas preview could not be allocated"
+msgstr "캔버스 미리 보기에 필요한 메모리를 할당할 수 없습니다"
+
+#: ui/strings.slint:8
+msgid "Do you want to save changes to {0}?"
+msgstr "{0}의 변경 내용을 저장하시겠습니까?"
+
+#: ui/strings.slint:11
+msgid "Open"
+msgstr "열기"
+
+#: ui/strings.slint:12
+msgid "Save As"
+msgstr "다른 이름으로 저장"
+
+#: ui/strings.slint:14
+msgid "Images"
+msgstr "이미지"
+
+#: ui/strings.slint:15
+msgid "All Files"
+msgstr "모든 파일"
+
+#: ui/strings.slint:16
+msgid "Open failed"
+msgstr "열기 실패"
+
+#: ui/strings.slint:17
+msgid "Save failed"
+msgstr "저장 실패"
+
+#: ui/strings.slint:18
+msgid "Paste failed"
+msgstr "붙여넣기 실패"
+
+#: ui/strings.slint:19
+msgid "No file dialog"
+msgstr "파일 대화 상자 없음"
+
+#: ui/strings.slint:21
+msgid "This system has no file dialog to show. Install zenity or kdialog."
+msgstr "이 시스템에는 표시할 파일 대화 상자가 없습니다. zenity 또는 kdialog를 설치하세요."
+
+#: ui/strings.slint:25
+msgid "Enter a whole percentage that keeps the size between 1 and {0} pixels."
+msgstr "크기가 1~{0}픽셀 사이로 유지되는 정수 백분율을 입력하세요."
+
+#: ui/strings.slint:28
+msgid "Enter a whole number of pixels between 1 and {0}."
+msgstr "1~{0} 사이의 정수 픽셀 수를 입력하세요."
+
+#: ui/strings.slint:31
+msgid "Enter a whole number of degrees between -{0} and {0}."
+msgstr "-{0}~{0} 사이의 정수 각도를 입력하세요."
+
+#: ui/strings.slint:34
+msgid "The canvas cannot be drawn from the graphics card"
+msgstr "그래픽 카드에서 캔버스를 그릴 수 없습니다"
+
+#: ui/strings.slint:36
+msgid "The graphics card cannot be used"
+msgstr "그래픽 카드를 사용할 수 없습니다"
+
+#: ui/strings.slint:39
+msgid "File not found: {0}"
+msgstr "파일을 찾을 수 없습니다: {0}"
+
+#: ui/strings.slint:40
+msgid "Image too large: {0}"
+msgstr "이미지가 너무 큽니다: {0}"
+
+#: ui/strings.slint:41
+msgid "Not a file: {0}"
+msgstr "파일이 아닙니다: {0}"
+
+#: ui/strings.slint:42
+msgid "Cannot open: {0}"
+msgstr "열 수 없습니다: {0}"
+
+#: ui/strings.slint:43
+msgid "Cannot decode image: {0}"
+msgstr "이미지를 디코딩할 수 없습니다: {0}"
+
+#: ui/strings.slint:44
+msgid "Directory does not exist: {0}"
+msgstr "디렉터리가 없습니다: {0}"
+
+#: ui/strings.slint:45
+msgid "Nothing to save: {0}"
+msgstr "저장할 내용이 없습니다: {0}"
+
+#: ui/strings.slint:46
+msgid "Cannot write {0}"
+msgstr "{0}에 쓸 수 없습니다"
+
+#: ui/strings.slint:47
+msgid "Failed to write {0}"
+msgstr "{0} 쓰기에 실패했습니다"
+
+#: ui/strings.slint:49
+msgid "Image is larger than the canvas limit: {0}"
+msgstr "이미지가 캔버스 한도를 초과합니다: {0}"
+
+#: ui/strings.slint:51
+msgid "Unknown file extension: {0}"
+msgstr "알 수 없는 파일 확장명: {0}"
+
+#: ui/strings.slint:52
+msgid "No file name yet"
+msgstr "아직 파일 이름이 없습니다"
+
+#: ui/strings.slint:53
+msgid "There is nothing to copy"
+msgstr "복사할 내용이 없습니다"
+
+#: ui/strings.slint:54
+msgid "The system clipboard is not available"
+msgstr "시스템 클립보드를 사용할 수 없습니다"
+
+#: ui/strings.slint:55
+msgid "There is nothing to paste"
+msgstr "붙여넣을 내용이 없습니다"
+
+#: ui/strings.slint:56
+msgid "The image is larger than the canvas limit"
+msgstr "이미지가 캔버스 한도를 초과합니다"
+
+#: ui/strings.slint:57
+msgid "The clipboard image is too large to paste"
+msgstr "클립보드의 이미지가 너무 커서 붙여넣을 수 없습니다"
+
+#: ui/strings.slint:58
+msgid "The WebP file is not valid"
+msgstr "WebP 파일이 올바르지 않습니다"
+
+#: ui/strings.slint:59
+msgid "The JPEG XL file is not valid"
+msgstr "JPEG XL 파일이 올바르지 않습니다"
+
+#: ui/strings.slint:61
+msgid "The canvas is shown as tiles instead, which is slower.\n\n{0}"
+msgstr "대신 캔버스를 타일로 표시하며, 속도가 더 느립니다.\n\n{0}"
+
+#: ui/strings.slint:64
+msgid "Painting falls back to the processor.\n\n{0}"
+msgstr "그리기가 프로세서로 전환됩니다.\n\n{0}"
+
+#: ui/topbar.slint:188
+msgid "File"
+msgstr "파일"
+
+#: ui/topbar.slint:195
+msgid "Home"
+msgstr "홈"
+
+#: ui/topbar.slint:202
+msgid "View"
+msgstr "보기"
