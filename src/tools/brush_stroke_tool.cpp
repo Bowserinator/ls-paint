@@ -11,7 +11,7 @@ void BrushStrokeTool::on_pointer_down(ToolContext& context, Point2f position, Po
     if (m_recorder) return;
     m_recorder.emplace(context.document);
     ICanvasBackend& canvas = context.document.backend();
-    canvas.begin_stroke({context.brush, stroke_color(context, button), &context.document.selection()});
+    canvas.begin_stroke({context.brush, stroke_color(context, button), &context.document.selection(), erases(context)});
     m_points = {position, position};
     m_has_previous = false;
     m_recorder->touch(canvas.stroke_to(position));

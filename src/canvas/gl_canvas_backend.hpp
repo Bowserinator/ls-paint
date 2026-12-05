@@ -63,6 +63,7 @@ public:
 
     void present() override;
     [[nodiscard]] TextureHandle display_texture(int level) override;
+    void set_translucent(bool translucent) override;
 
     [[nodiscard]] std::optional<RectI> take_dirty_region() override;
 
@@ -102,6 +103,8 @@ private:
 
     // Lays the floating contents over `region` of the canvas into the display.
     void compose(RectI region) const;
+    // Brings the alpha weighted copy of the display up to date over `region`.
+    void update_weighted(RectI region);
     // Brings the averaged copies of the display up to date.
     void update_levels(int levels);
     // The area the floating contents reach on the canvas.
@@ -176,6 +179,12 @@ private:
     std::vector<std::unique_ptr<gl::GlTexture>> m_levels;
     std::vector<bool> m_level_whole;
     RectI m_levels_stale;
+    // For a translucent picture, the display and its averaged copies again with
+    // each color weighted by its alpha, which is what the texture handed over
+    // holds.
+    bool m_translucent = false;
+    std::unique_ptr<gl::GlTexture> m_weighted;
+    std::vector<std::unique_ptr<gl::GlTexture>> m_weighted_levels;
 };
 
 }  // namespace lsp

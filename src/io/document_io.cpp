@@ -4,12 +4,14 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <span>
 #include <system_error>
 #include <vector>
 
 #include "config.hpp"
 #include "core/canvas_document.hpp"
+#include "io/decoders.hpp"
 #include "utils/math.hpp"
 #include "utils/path_text.hpp"
 #include "utils/text.hpp"
@@ -75,13 +77,26 @@ LoadResult from_decoded(std::uint8_t* data, int width, int height, const std::st
         return {false, {}, "Image too large: " + description};
     }
 
-    PixelBuffer pixels(width, height);
-    const std::size_t row_bytes = static_cast<std::size_t>(width) * sizeof(Rgba8);
-    for (int y = 0; y < height; ++y) {
-        std::memcpy(pixels.row(y).data(), data + static_cast<std::size_t>(y) * row_bytes, row_bytes);
-    }
+    PixelBuffer pixels = pixels_from_rgba(data, width, height);
     stbi_image_free(data);
     return {true, std::move(pixels), {}};
+}
+
+constexpr std::size_t kSniffSize = 16;
+
+// The decoded picture when the bytes are a format stb cannot read.
+std::optional<LoadResult> decode_other_format(const std::uint8_t* data, std::size_t size) {
+    if (is_webp(data, size)) return decode_webp(data, size);
+    if (is_jxl(data, size)) return decode_jxl(data, size);
+    return std::nullopt;
+}
+
+std::vector<std::uint8_t> read_rest(std::FILE* file) {
+    std::vector<std::uint8_t> bytes;
+    std::uint8_t chunk[1 << 16];
+    for (std::size_t count; (count = std::fread(chunk, 1, sizeof(chunk), file)) > 0;)
+        bytes.insert(bytes.end(), chunk, chunk + count);
+    return bytes;
 }
 
 }  // namespace
@@ -92,6 +107,15 @@ LoadResult load(const std::filesystem::path& path) {
 
     std::FILE* file = open_file(path, FileMode::Read);
     if (file == nullptr) return {false, {}, "Cannot open: " + utf8_from_path(path)};
+    std::uint8_t head[kSniffSize];
+    const std::size_t head_size = std::fread(head, 1, sizeof(head), file);
+    std::rewind(file);
+    if (is_webp(head, head_size) || is_jxl(head, head_size)) {
+        const std::vector<std::uint8_t> bytes = read_rest(file);
+        std::fclose(file);
+        return *decode_other_format(bytes.data(), bytes.size());
+    }
+
     int width = 0;
     int height = 0;
     int channels = 0;
@@ -102,6 +126,8 @@ LoadResult load(const std::filesystem::path& path) {
 }
 
 LoadResult load_from_memory(const void* data, std::size_t size) {
+    if (std::optional<LoadResult> other = decode_other_format(static_cast<const std::uint8_t*>(data), size))
+        return std::move(*other);
     int width = 0;
     int height = 0;
     int channels = 0;

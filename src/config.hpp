@@ -69,8 +69,8 @@ inline constexpr std::size_t kMaxRecentFiles = 10;
 // The custom colors in the Edit Colors dialog, two rows of eight.
 inline constexpr int kDialogCustomColorSlots = 16;
 
-// Extensions of the image files the application reads and writes.
-inline constexpr std::array<std::string_view, 4> kImageExtensions{".png", ".bmp", ".jpg", ".jpeg"};
+// Extensions of the image files the application can open.
+inline constexpr std::array<std::string_view, 6> kImageExtensions{".png", ".bmp", ".jpg", ".jpeg", ".webp", ".jxl"};
 
 inline constexpr std::array<Rgba8, 20> kDefaultPalette{{
     {0, 0, 0},       {120, 120, 120}, {130, 0, 0},     {255, 0, 0},     {255, 98, 0},

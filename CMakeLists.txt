@@ -65,6 +65,62 @@ set(CLIP_INSTALL OFF CACHE BOOL "" FORCE)
 set(CLIP_ENABLE_IMAGE ON CACHE BOOL "" FORCE)
 add_subdirectory(third_party/clip)
 
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_ANIM_UTILS OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_CWEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_DWEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_GIF2WEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_IMG2WEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_VWEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_WEBPINFO OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_WEBPMUX OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_EXTRAS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    libwebp
+    GIT_REPOSITORY https://github.com/webmproject/libwebp.git
+    GIT_TAG        v1.5.0
+    GIT_SHALLOW    TRUE
+    EXCLUDE_FROM_ALL
+)
+FetchContent_MakeAvailable(libwebp)
+
+set(JPEGXL_STATIC OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_TOOLS OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_VIEWERS OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_DEVTOOLS OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_DOXYGEN OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_MANPAGES OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_BENCHMARK OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_JNI OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_SJPEG OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_OPENEXR OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_PLUGINS OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_JPEGLI OFF CACHE BOOL "" FORCE)
+set(JPEGXL_ENABLE_JPEGLI_LIBJPEG OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    libjxl
+    GIT_REPOSITORY https://github.com/libjxl/libjxl.git
+    GIT_TAG        v0.11.1
+    GIT_SHALLOW    TRUE
+    GIT_SUBMODULES third_party/brotli third_party/highway third_party/skcms
+    EXCLUDE_FROM_ALL
+)
+FetchContent_MakeAvailable(libjxl)
+
+# GCC 16's warnings in libjxl's encoder and skcms are false positives that are
+# not worth patching in fetched sources.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    foreach(_jxl_target jxl jxl_cms jxl_dec-obj jxl_enc-obj)
+        if(TARGET ${_jxl_target})
+            target_compile_options(${_jxl_target} PRIVATE
+                -Wno-dangling-pointer -Wno-maybe-uninitialized -Wno-array-bounds
+                -Wno-stringop-overflow)
+        endif()
+    endforeach()
+endif()
+
 # sqlite3: the vendored public-domain amalgamation, for the settings store. It
 # is a library of its own so the 250k-line file is compiled once and nothing
 # else pays to rebuild it.
@@ -102,7 +158,9 @@ add_library(lsp_core STATIC
     src/history/commands/selection_edit_command.cpp
     src/io/clipboard.cpp
     src/io/document_io.cpp
+    src/io/jxl_decoder.cpp
     src/io/stb_impl.cpp
+    src/io/webp_decoder.cpp
     src/render/preview_cache.cpp
     src/render/tile_resample.cpp
     src/selection/selection_mask.cpp
@@ -125,7 +183,7 @@ add_library(lsp_core STATIC
 )
 target_include_directories(lsp_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(lsp_core PUBLIC Threads::Threads)
-target_link_libraries(lsp_core PRIVATE clip sqlite3)
+target_link_libraries(lsp_core PRIVATE clip sqlite3 webp webpdemux jxl jxl_cms)
 # The text tool rasterizes glyphs with stb_truetype and reads the bundled
 # DejaVu faces; the image formats come from the same headers. SYSTEM keeps the
 # third-party code out of our warnings.
@@ -160,6 +218,18 @@ target_include_directories(ls_paint PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_include_directories(ls_paint SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/portable-file-dialogs)
 find_package(Threads REQUIRED)
 target_link_libraries(ls_paint PRIVATE lsp_core Slint::Slint Threads::Threads)
+# GCC's overflow analysis misfires on the atomics in Slint's generated item-tree
+# code.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(ls_paint PRIVATE -Wno-stringop-overflow)
+endif()
+# Slint pulls in fontconfig, whose pkg-config file does not list freetype on
+# every distribution. Modern linkers do not follow a dependency's own DSOs, so
+# link freetype explicitly where fontconfig is used.
+if(UNIX AND NOT APPLE)
+    find_package(Freetype REQUIRED)
+    target_link_libraries(ls_paint PRIVATE Freetype::Freetype)
+endif()
 # Keep scale overrides at runtime, not frozen into separately generated windows.
 list(APPEND SLINT_COMPILER_ENV_VARS --unset=SLINT_SCALE_FACTOR)
 slint_target_sources(ls_paint ui/appwindow.slint EDITION 1.19)

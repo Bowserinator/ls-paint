@@ -22,6 +22,8 @@ struct BrushParams {
     // The selection that holds ink back. It must outlive the stroke. Null means
     // the whole canvas is writable.
     const SelectionMask* clip = nullptr;
+    // Takes ink away from the canvas' alpha instead of laying the color on it.
+    bool erase = false;
 };
 
 // A single mark of the brush.
@@ -103,6 +105,10 @@ public:
     // Whether the graphics card does the painting.
     [[nodiscard]] virtual bool uses_graphics_card() const = 0;
 
+    // Whether the picture may hold pixels that are not opaque. A texture the
+    // display draws is then handed over with each color weighted by its alpha,
+    // as the display expects, rather than as it is kept.
+    virtual void set_translucent(bool) {}
     // Makes the latest state available to the display.
     virtual void present() = 0;
     // The picture as it is shown, averaged down by 2 to the power of `level`

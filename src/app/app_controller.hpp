@@ -100,6 +100,10 @@ public:
     IoResult save_document(const std::filesystem::path& path, ImageFormat format);
     IoResult save_document();
     [[nodiscard]] bool has_current_path() const noexcept { return !m_current_path.empty(); }
+    // Whether the current file is in a format the picture can be saved back to.
+    [[nodiscard]] bool can_save_in_place() const {
+        return has_current_path() && format_from_extension(m_current_path).has_value();
+    }
     [[nodiscard]] const std::filesystem::path& current_path() const noexcept { return m_current_path; }
     [[nodiscard]] std::string display_name() const;
     [[nodiscard]] std::filesystem::path default_directory() const;

@@ -61,7 +61,10 @@ public:
     // vacated and newly added space is left clear instead of taking the
     // background color.
     [[nodiscard]] bool transparent_background() const noexcept { return m_transparent_background; }
-    void set_transparent_background(bool on) noexcept { m_transparent_background = on; }
+    void set_transparent_background(bool on) {
+        m_transparent_background = on;
+        m_backend->set_translucent(on);
+    }
     // What space the picture gives up shows: `background`, or nothing at all
     // when the picture is see-through.
     [[nodiscard]] Rgba8 vacated(Rgba8 background) const noexcept {

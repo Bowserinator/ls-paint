@@ -329,8 +329,8 @@ void GlCanvasBackend::begin_stroke(const BrushParams& params) {
     }
     // A tip whose stamps put the colour on whole needs nothing of what is under it.
     const BrushProfile& profile = m_planner->profile();
-    m_reads = !(params.brush.kind == BrushKind::Brush && profile.alpha >= 1.0f && !profile.flat &&
-                std::max(1, params.brush.size) <= kMaxHardTipSize);
+    m_reads = params.erase || !(params.brush.kind == BrushKind::Brush && profile.alpha >= 1.0f && !profile.flat &&
+                                std::max(1, params.brush.size) <= kMaxHardTipSize);
     m_stroking = true;
 }
 
@@ -345,7 +345,7 @@ void GlCanvasBackend::describe_stroke(Pass& pass) {
     pass.i1("u_deposit", static_cast<int>(profile.deposit));
     pass.i1("u_follows", profile.follows_stroke ? 1 : 0);
     pass.i1("u_flat", profile.flat ? 1 : 0);
-    pass.i1("u_blend", profile.blend == BlendMode::Multiply ? 1 : 0);
+    pass.i1("u_blend", m_params.erase ? 2 : profile.blend == BlendMode::Multiply ? 1 : 0);
     pass.f1("u_feather", profile.feather);
     pass.f1("u_coverage", profile.coverage);
     pass.f1("u_alpha", profile.alpha);
@@ -835,6 +835,7 @@ PixelBuffer GlCanvasBackend::read_reduced(RectI area, int factor) const {
         pass.texture("u_source", 0, m_floating ? *m_display : *m_canvas);
         pass.i4("u_area", area.x, area.y, area.width, area.height);
         pass.i1("u_factor", factor);
+        pass.i1("u_premultiply", 0);
         pass.draw({0, 0, columns, rows});
     }
     return m_reduced->read({0, 0, columns, rows});
@@ -876,12 +877,55 @@ void GlCanvasBackend::update_levels(int levels) {
             pass.texture("u_source", 0, *source);
             pass.i4("u_area", 0, 0, source_width, source_height);
             pass.i1("u_factor", 2);
+            pass.i1("u_premultiply", 0);
             pass.draw(cells);
+        }
+        if (m_translucent) {
+            if (m_weighted_levels.size() <= index) m_weighted_levels.resize(index + 1);
+            std::unique_ptr<gl::GlTexture>& weighted = m_weighted_levels[index];
+            RectI redo = cells;
+            if (!weighted) {
+                weighted = gl::GlTexture::create(*m_context, target->width(), target->height(), kTransparent);
+                redo = {0, 0, target->width(), target->height()};
+            }
+            if (weighted && !redo.empty()) {
+                Pass pass(*m_context, *m_programs->reduce, *weighted);
+                if (!pass.ok()) return;
+                pass.texture("u_source", 0, *source);
+                pass.i4("u_area", 0, 0, source_width, source_height);
+                pass.i1("u_factor", 2);
+                pass.i1("u_premultiply", 1);
+                pass.draw(redo);
+            }
         }
         source = target;
         source_width = target->width();
         source_height = target->height();
     }
+}
+
+void GlCanvasBackend::update_weighted(RectI region) {
+    region = region.intersected(bounds());
+    if (!m_weighted || m_weighted->width() != width() || m_weighted->height() != height()) {
+        m_weighted = gl::GlTexture::create(*m_context, width(), height(), kTransparent);
+        region = bounds();
+    }
+    if (!m_weighted || region.empty()) return;
+    Pass pass(*m_context, *m_programs->reduce, *m_weighted);
+    if (!pass.ok()) return;
+    pass.texture("u_source", 0, m_floating && m_display ? *m_display : *m_canvas);
+    pass.i4("u_area", 0, 0, width(), height());
+    pass.i1("u_factor", 1);
+    pass.i1("u_premultiply", 1);
+    pass.draw(region);
+}
+
+void GlCanvasBackend::set_translucent(bool translucent) {
+    if (translucent == m_translucent) return;
+    m_translucent = translucent;
+    const gl::GlContext::Scope scope(*m_context);
+    m_weighted.reset();
+    m_weighted_levels.clear();
 }
 
 TextureHandle GlCanvasBackend::display_texture(int level) {
@@ -891,9 +935,17 @@ TextureHandle GlCanvasBackend::display_texture(int level) {
     level = std::max(0, level);
     // Every copy that exists is kept up to date, not only the one asked for.
     if (level > 0 || !m_levels.empty()) update_levels(std::max(level, static_cast<int>(m_levels.size())));
+    if (m_translucent) update_weighted(m_levels_stale);
     m_levels_stale = {};
-    const gl::GlTexture* shown = level == 0 ? (m_floating && m_display ? m_display.get() : m_canvas.get())
-                                            : m_levels[static_cast<std::size_t>(level - 1)].get();
+    const std::size_t copy = static_cast<std::size_t>(std::max(level - 1, 0));
+    const gl::GlTexture* shown = nullptr;
+    if (level == 0) {
+        shown = m_translucent ? m_weighted.get() : m_floating && m_display ? m_display.get() : m_canvas.get();
+    } else if (m_translucent) {
+        shown = copy < m_weighted_levels.size() ? m_weighted_levels[copy].get() : nullptr;
+    } else {
+        shown = m_levels[copy].get();
+    }
     if (shown == nullptr) return {};
     // Whoever draws with the texture does so from another context, so what was
     // drawn here has to have finished first.
@@ -937,6 +989,8 @@ void GlCanvasBackend::resize(int width, int height, Rgba8 fill) {
     m_display.reset();
     m_levels.clear();
     m_level_whole.clear();
+    m_weighted.reset();
+    m_weighted_levels.clear();
     m_levels_stale = {};
     m_laid.reset();
     m_scratch.reset();

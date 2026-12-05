@@ -43,6 +43,7 @@ void CanvasDocument::replace_backend(std::unique_ptr<ICanvasBackend> backend) {
     const PixelBuffer pixels = snapshot();
     backend->write_region(pixels.bounds(), pixels);
     m_backend = std::move(backend);
+    m_backend->set_translucent(m_transparent_background);
     // What is shown, and anything floating over it, is laid out again.
     rebuild_flattened();
 }

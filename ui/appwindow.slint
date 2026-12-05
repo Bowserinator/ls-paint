@@ -248,6 +248,9 @@ export component AppWindow inherits Window {
 
     property <bool> zoom-armed: false;
     property <bool> zoom-dragging: false;
+    // A two-finger gesture is steering the view, so what the finger that was
+    // down first does with the pointer is ignored until it lifts.
+    property <bool> view-gesture: false;
     property <bool> pan-held: false;
     property <bool> panning: false;
     property <length> pan-from-x;
@@ -361,12 +364,8 @@ export component AppWindow inherits Window {
             let d = event.delta-y != 0px ? event.delta-y : event.delta-x;
             root.apply-zoom(px, py, pow(ZoomScale.step, clamp(d, -120px, 120px) / 60px));
         } else {
-            let dx = event.modifiers.shift ? event.delta-y : event.delta-x;
-            let dy = event.modifiers.shift ? event.delta-x : event.delta-y;
-            scroll.viewport-x = root.settled(scroll.viewport-x + dx,
-                                             scroll.visible-width - scroll.viewport-width);
-            scroll.viewport-y = root.settled(scroll.viewport-y + dy,
-                                             scroll.visible-height - scroll.viewport-height);
+            root.pan-by(event.modifiers.shift ? event.delta-y : event.delta-x,
+                        event.modifiers.shift ? event.delta-x : event.delta-y);
         }
     }
 
@@ -383,6 +382,22 @@ export component AppWindow inherits Window {
                                          scroll.visible-width - scroll.viewport-width);
         scroll.viewport-y = root.settled(root.pan-viewport-y + py - root.pan-from-y,
                                          scroll.visible-height - scroll.viewport-height);
+    }
+
+    // Moves the view by (dx, dy) on the screen.
+    function pan-by(dx: length, dy: length) {
+        scroll.viewport-x = root.settled(scroll.viewport-x + dx, scroll.visible-width - scroll.viewport-width);
+        scroll.viewport-y = root.settled(scroll.viewport-y + dy, scroll.visible-height - scroll.viewport-height);
+    }
+
+    // A second finger turns what the first began, a stroke or a drag, into a
+    // gesture on the view, so that is dropped as if it was never started.
+    function begin-view-gesture() {
+        root.view-gesture = true;
+        root.panning = false;
+        root.zoom-dragging = false;
+        root.size-dragging = false;
+        UserState.pointer-cancel();
     }
 
     // The magnifier's zoom step: each press brings the view in to half the
@@ -550,10 +565,27 @@ export component AppWindow inherits Window {
 
                         pointer-event(event) => {
                             UserState.cursor-on-canvas = false;
-                            if (event.kind == PointerEventKind.down && root.pan-held) {
+                            if (root.view-gesture && event.kind != PointerEventKind.down) {
+                                if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                    root.view-gesture = false;
+                                }
+                                return;
+                            }
+                            root.view-gesture = false;
+                            if (event.kind == PointerEventKind.down && root.pan-held
+                                && !(event.modifiers.control || event.modifiers.meta)) {
                                 focus-scope.focus();
                                 root.pan-start(workspace-touch.mouse-x + scroll.viewport-x,
                                                workspace-touch.mouse-y + scroll.viewport-y);
+                            } else if (event.kind == PointerEventKind.down && root.zoom-armed
+                                && (event.modifiers.control || event.modifiers.meta)) {
+                                // Ctrl+Space and a drag zooms here as it does over
+                                // the paper, around the point the press landed on.
+                                focus-scope.focus();
+                                root.zoom-dragging = true;
+                                root.zoom-drag-from = UserState.zoom;
+                                root.zoom-drag-anchor-x = workspace-touch.mouse-x + scroll.viewport-x;
+                                root.zoom-drag-anchor-y = workspace-touch.mouse-y + scroll.viewport-y;
                             } else if (event.kind == PointerEventKind.down
                                 && event.button == PointerEventButton.left
                                 && DocumentState.has-selection) {
@@ -562,9 +594,15 @@ export component AppWindow inherits Window {
                             } else if (event.kind == PointerEventKind.move && root.panning) {
                                 root.pan-move(workspace-touch.mouse-x + scroll.viewport-x,
                                               workspace-touch.mouse-y + scroll.viewport-y);
+                            } else if (event.kind == PointerEventKind.move && root.zoom-dragging) {
+                                root.set-zoom(root.zoom-drag-from * pow(ZoomScale.step,
+                                                  (workspace-touch.mouse-x + scroll.viewport-x
+                                                   - root.zoom-drag-anchor-x) / 60px),
+                                              root.zoom-drag-anchor-x, root.zoom-drag-anchor-y);
                             } else if (event.kind == PointerEventKind.up
                                 || event.kind == PointerEventKind.cancel) {
                                 root.panning = false;
+                                root.zoom-dragging = false;
                             }
                         }
 
@@ -731,6 +769,13 @@ export component AppWindow inherits Window {
                                     || root.custom-cursor) ? MouseCursor.none : MouseCursor.default;
 
                             pointer-event(event) => {
+                                if (root.view-gesture && event.kind != PointerEventKind.down) {
+                                    if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                        root.view-gesture = false;
+                                    }
+                                    return;
+                                }
+                                root.view-gesture = false;
                                 // Every hover or press over the paper pins
                                 // the document pixel under the cursor for
                                 // the status bar to read out.
@@ -1296,6 +1341,44 @@ export component AppWindow inherits Window {
                         dragged(dx, dy) => { root.resize-dx = dx; root.resize-dy = dy; }
                         released(dx, dy) => { root.resize-canvas(dx, dy); }
                     }
+                }
+
+                // Two fingers on the view pinch it to zoom and drag it to pan,
+                // around the point between them. Pinching on a touchpad does the
+                // same. It covers the view without taking single touches, which
+                // go on to the paper and the gray around it.
+                ScaleRotateGestureHandler {
+                    x: scroll.x;
+                    y: scroll.y;
+                    width: scroll.width;
+                    height: scroll.height;
+
+                    // What the last update has already been applied for.
+                    private property <float> done-scale: 1.0;
+                    private property <length> done-x: 0px;
+                    private property <length> done-y: 0px;
+
+                    started => {
+                        root.begin-view-gesture();
+                        self.done-scale = 1.0;
+                        self.done-x = self.center.x;
+                        self.done-y = self.center.y;
+                    }
+
+                    updated => {
+                        root.pan-by(self.center.x - self.done-x, self.center.y - self.done-y);
+                        if (self.scale > 0 && self.done-scale > 0) {
+                            root.apply-zoom(self.center.x, self.center.y, self.scale / self.done-scale);
+                        }
+                        self.done-scale = self.scale;
+                        self.done-x = self.center.x;
+                        self.done-y = self.center.y;
+                    }
+
+                    // A finger that is still down carries on ignored until it
+                    // lifts, so the end of a pinch never paints.
+                    ended => { root.view-gesture = root.view-gesture && (touch.pressed || workspace-touch.pressed); }
+                    cancelled => { root.view-gesture = root.view-gesture && (touch.pressed || workspace-touch.pressed); }
                 }
 
                 if DebugState.enabled : Rectangle {

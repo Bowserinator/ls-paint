@@ -44,7 +44,7 @@ uniform int u_shape;     // 0 round, 1 square
 uniform int u_deposit;   // 0 smooth, 1 spray, 2 waxy, 3 graphite
 uniform int u_follows;
 uniform int u_flat;
-uniform int u_blend;     // 0 normal, 1 multiply
+uniform int u_blend;     // 0 normal, 1 multiply, 2 erase
 uniform float u_feather;
 uniform float u_coverage;
 uniform float u_alpha;
@@ -186,6 +186,10 @@ vec2 ink_at(float dx, float dy, ivec2 p) {
 
 vec4 blend_pixels(vec4 base, vec4 top, float opacity) {
     float top_alpha = top.a * opacity;
+    if (u_blend == 2) {
+        float kept = base.a * (1.0 - top_alpha);
+        return kept <= 0.0 ? vec4(0.0) : vec4(base.rgb, kept);
+    }
     float out_alpha = top_alpha + base.a * (1.0 - top_alpha);
     if (out_alpha <= 0.0) return vec4(0.0);
     vec3 mixed = u_blend == 1 ? base.rgb * top.rgb : top.rgb;
@@ -257,7 +261,7 @@ void main() {
         return;
     }
     if (u_kind == 1) color = texelFetch(u_blurred, pixel, 0);
-    if (ink >= 1.0) {
+    if (ink >= 1.0 && u_blend != 2) {
         result = color;
         return;
     }
@@ -467,6 +471,7 @@ void main() {
 inline constexpr const char* kReduce = R"(uniform sampler2D u_source;
 uniform ivec4 u_area;
 uniform int u_factor;
+uniform int u_premultiply;
 out vec4 result;
 void main() {
     ivec2 cell = ivec2(gl_FragCoord.xy);
@@ -482,6 +487,13 @@ void main() {
             alpha += uint(pixel.a);
             ++count;
         }
+    }
+    if (u_premultiply != 0) {
+        uint whole = 255u * count;
+        uint half_whole = whole / 2u;
+        result = vec4(uvec4((red + half_whole) / whole, (green + half_whole) / whole, (blue + half_whole) / whole,
+                            (alpha + count / 2u) / count) & 255u) / 255.0;
+        return;
     }
     uint half_alpha = alpha / 2u;
     uvec4 value = uvec4(alpha == 0u ? 0u : (red + half_alpha) / alpha,

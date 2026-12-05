@@ -222,7 +222,7 @@ RectI BrushEngine::stamp(PixelBuffer& target, const StampPlan& plan) {
     const float cx = plan.cx;
     const float cy = plan.cy;
 
-    const BlendFn blend = blend_fn_for(profile.blend);
+    const BlendFn blend = blend_fn_for(m_erase ? BlendMode::Erase : profile.blend);
     const bool blur_stamp = m_brush.kind == BrushKind::Blur && !m_blurred.empty() && picks_from_source(target);
     if (blur_stamp) ensure_blurred(area);
     const bool warp_stamp = m_brush.kind == BrushKind::Liquify;
@@ -269,7 +269,7 @@ RectI BrushEngine::stamp(PixelBuffer& target, const StampPlan& plan) {
                 ink = (unit_from_byte(wanted) - before) / (1.0f - before);
             }
             Rgba8& pixel = out[static_cast<std::size_t>(x)];
-            pixel = ink >= 1.0f ? color : blend(pixel, color, ink);
+            pixel = ink >= 1.0f && !m_erase ? color : blend(pixel, color, ink);
         }
     }
     return area;

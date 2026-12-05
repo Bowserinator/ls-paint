@@ -36,11 +36,18 @@ Rgba8 blend_multiply(Rgba8 base, Rgba8 top, float opacity) {
     return blend_with(base, top, opacity, [](float cb, float cs) { return cb * cs; });
 }
 
+Rgba8 blend_erase(Rgba8 base, Rgba8 top, float opacity) {
+    const float alpha = unit_from_byte(base.a) * (1.0f - unit_from_byte(top.a) * opacity);
+    if (alpha <= 0.0f) return kTransparent;
+    return Rgba8{base.r, base.g, base.b, byte_from_unit(alpha)};
+}
+
 }  // namespace
 
 BlendFn blend_fn_for(BlendMode mode) {
     switch (mode) {
         case BlendMode::Multiply: return &blend_multiply;
+        case BlendMode::Erase: return &blend_erase;
         case BlendMode::Normal: break;
     }
     return &blend_normal;

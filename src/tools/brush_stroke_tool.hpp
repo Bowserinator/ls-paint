@@ -18,6 +18,8 @@ public:
 
 protected:
     virtual Rgba8 stroke_color(ToolContext& context, PointerButton button) const = 0;
+    // Whether the stroke takes the canvas' alpha away instead of painting.
+    virtual bool erases(ToolContext&) const { return false; }
 
 private:
     // Inks the curve from `from` to `to`, entering `from` along the direction

@@ -67,7 +67,7 @@ std::optional<RectI> CpuCanvasBackend::take_dirty_region() {
 void CpuCanvasBackend::begin_stroke(const BrushParams& params) {
     m_stroke_source = m_pixels;
     m_stroke_area = {};
-    m_engine.emplace(params.brush, params.color, clip_or_open(params.clip), &m_stroke_source);
+    m_engine.emplace(params.brush, params.color, clip_or_open(params.clip), &m_stroke_source, params.erase);
 }
 
 RectI CpuCanvasBackend::stroke_to(Point2f point) {
@@ -99,7 +99,7 @@ void CpuCanvasBackend::cancel_stroke() {
 
 RectI CpuCanvasBackend::stamp(const Dab& dab) {
     const PixelBuffer before = m_pixels;
-    BrushEngine engine(dab.params.brush, dab.params.color, clip_or_open(dab.params.clip), &before);
+    BrushEngine engine(dab.params.brush, dab.params.color, clip_or_open(dab.params.clip), &before, dab.params.erase);
     const RectI area = engine.stroke_to(m_pixels, dab.center).united(engine.finish(m_pixels));
     mark_dirty(area);
     return area;

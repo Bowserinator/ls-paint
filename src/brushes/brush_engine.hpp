@@ -14,8 +14,8 @@ namespace lsp {
 class BrushEngine {
 public:
     BrushEngine(const Brush& brush, Rgba8 color, const SelectionMask& selection,
-                const PixelBuffer* source = nullptr)
-        : m_brush(brush), m_selection(selection), m_source(source), m_planner(brush, color) {}
+                const PixelBuffer* source = nullptr, bool erase = false)
+        : m_brush(brush), m_selection(selection), m_source(source), m_planner(brush, color), m_erase(erase) {}
 
     RectI stroke_to(PixelBuffer& target, Point2f to);
 
@@ -47,6 +47,7 @@ private:
     int m_blurred_columns = 0;
     bool m_source_ready = false;
     BrushPlanner m_planner;
+    bool m_erase = false;
     // How much ink this stroke has laid on each pixel, by chunk.
     std::vector<std::vector<std::uint8_t>> m_coverage;
     int m_coverage_columns = 0;

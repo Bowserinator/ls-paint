@@ -4,7 +4,9 @@
 
 namespace lsp {
 
-enum class BlendMode { Normal, Multiply };
+// Erase takes away the top color's share of the base's alpha and keeps the
+// base's color.
+enum class BlendMode { Normal, Multiply, Erase };
 
 using BlendFn = Rgba8 (*)(Rgba8 base, Rgba8 top, float opacity);
 

@@ -2535,7 +2535,7 @@ void UiState::do_file_open() {
 }
 
 bool UiState::save_document() {
-    if (!m_controller.has_current_path()) return save_document_as();
+    if (!m_controller.can_save_in_place()) return save_document_as();
     if (const IoResult result = m_controller.save_document(); !result.ok) {
         show_message("Save failed", result.error);
         return false;
