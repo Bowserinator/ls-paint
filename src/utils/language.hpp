@@ -9,7 +9,10 @@ namespace lsp {
 // "zh_TW.UTF-8", "fr-CA" or "ja", or empty when the program has none for it.
 [[nodiscard]] std::string translation_for_locale(std::string_view locale);
 
-// The translation that suits the language the system is set to.
+inline constexpr const char* kLanguageOverrideVariable = "LS_PAINT_LANG";
+
+// The translation that suits the system's language, or the one named by
+// LS_PAINT_LANG, which takes precedence.
 [[nodiscard]] std::string system_translation();
 
 }  // namespace lsp

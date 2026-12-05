@@ -27,6 +27,9 @@ set(SLINT_FEATURE_LIVE_PREVIEW OFF CACHE BOOL "" FORCE)
 set(SLINT_FEATURE_RENDERER_FEMTOVG OFF CACHE BOOL "" FORCE)
 set(SLINT_FEATURE_RENDERER_SOFTWARE OFF CACHE BOOL "" FORCE)
 set(SLINT_FEATURE_RENDERER_SKIA ON CACHE BOOL "" FORCE)
+# The GPU canvas needs a window that draws with OpenGL, which Skia only offers
+# when built with it.
+set(SLINT_FEATURE_RENDERER_SKIA_OPENGL ON CACHE BOOL "" FORCE)
 
 # Compile @image-url assets into the binary instead of reading them from disk
 # at run time. embed-for-software-renderer pre-decodes them for the renderer
@@ -133,6 +136,7 @@ find_package(Threads REQUIRED)
 add_library(lsp_core STATIC
     src/app/app_controller.cpp
     src/app/command_line.cpp
+    src/app/system_info.cpp
     src/app/input_router.cpp
     src/app/stroke_worker.cpp
     src/brushes/brush.cpp

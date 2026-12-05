@@ -40,8 +40,8 @@ public:
     // exists, because a position set too early is what some backends drop.
     void restore_settings();
 
-    // Opens the document the program was started with. False, after saying
-    // so, when it cannot be opened.
+    // Opens the document the program was started with. When the path is not a
+    // file, or cannot be opened, the canvas is left blank and this is false.
     bool open_startup_file(const std::filesystem::path& path);
 
     // The Edit Colors window, made on first use.
@@ -280,6 +280,7 @@ private:
     [[nodiscard]] PickerWords picker_words() const;
     // Puts the view back to a state that suits a document nobody has seen yet.
     void after_document_change();
+    void start_blank_canvas();
     // Rebuilds the marching-ants outline and the grip positions from the
     // current selection. Driven by refresh() and by the animation timer.
     void update_ants();

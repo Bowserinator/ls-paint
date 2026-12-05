@@ -26,6 +26,10 @@ constexpr int kMinorVersion = 3;
 
 using CreateContextAttribsFn = HGLRC(WINAPI*)(HDC, HGLRC, const int*);
 
+std::string with_error(const char* message) {
+    return std::string(message) + " (Windows error " + std::to_string(GetLastError()) + ")";
+}
+
 class WglContext final : public PlatformContext {
 public:
     ~WglContext() override {
@@ -57,7 +61,7 @@ public:
     [[nodiscard]] bool create(std::string* error, HGLRC shared) {
         m_library = LoadLibraryW(L"opengl32.dll");
         if (m_library == nullptr) {
-            *error = "opengl32.dll is not available";
+            *error = with_error("opengl32.dll is not available");
             return false;
         }
         // Drawing needs a window to take the pixel format from, even though
@@ -66,7 +70,7 @@ public:
                                    GetModuleHandleW(nullptr), nullptr);
         m_dc = m_window != nullptr ? GetDC(m_window) : nullptr;
         if (m_dc == nullptr) {
-            *error = "Windows could not create a window for OpenGL";
+            *error = with_error("Windows could not create a window for OpenGL");
             return false;
         }
 
@@ -78,7 +82,7 @@ public:
         format.cColorBits = 32;
         const int index = ChoosePixelFormat(m_dc, &format);
         if (index == 0 || !SetPixelFormat(m_dc, index, &format)) {
-            *error = "Windows has no pixel format for OpenGL";
+            *error = with_error("Windows has no pixel format for OpenGL");
             return false;
         }
 
@@ -87,7 +91,7 @@ public:
         const HGLRC basic = wglCreateContext(m_dc);
         if (basic == nullptr || !wglMakeCurrent(m_dc, basic)) {
             if (basic != nullptr) wglDeleteContext(basic);
-            *error = "Windows could not create an OpenGL context";
+            *error = with_error("Windows could not create an OpenGL context");
             return false;
         }
         const auto create_attribs =
@@ -98,7 +102,7 @@ public:
         wglMakeCurrent(nullptr, nullptr);
         wglDeleteContext(basic);
         if (m_context == nullptr) {
-            *error = "the graphics driver does not offer an OpenGL 3.3 context";
+            *error = with_error("the graphics driver does not offer an OpenGL 3.3 context");
             return false;
         }
         return true;

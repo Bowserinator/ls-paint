@@ -2511,7 +2511,23 @@ void UiState::open_recent(int index) {
 
 bool UiState::open_startup_file(const std::filesystem::path& path) {
     std::error_code error;
-    return open_path(std::filesystem::absolute(path, error));
+    const std::filesystem::path full = std::filesystem::absolute(path, error);
+    if (!std::filesystem::is_regular_file(full, error)) {
+        std::fprintf(stderr, "ls_paint: \"%s\" is not a file, starting with a blank canvas\n",
+                     utf8_from_path(full).c_str());
+        start_blank_canvas();
+        return false;
+    }
+    if (open_path(full)) return true;
+    std::fprintf(stderr, "ls_paint: \"%s\" could not be opened, starting with a blank canvas\n",
+                 utf8_from_path(full).c_str());
+    start_blank_canvas();
+    return false;
+}
+
+void UiState::start_blank_canvas() {
+    (void)m_controller.new_document();
+    after_document_change();
 }
 
 bool UiState::open_path(const std::filesystem::path& path) {

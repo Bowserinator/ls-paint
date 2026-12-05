@@ -68,7 +68,17 @@ cmake --build build -j16
 
 The language follows the system's: the locale on Windows, and `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG` elsewhere.
 
+Set the `LS_PAINT_LANG` environment variable to force a language regardless of the system's settings, for example `LS_PAINT_LANG=fr` or `LS_PAINT_LANG=zh_TW` (any locale name the program has a translation for). A value with no translation, such as `en`, gives the English interface.
+
 The translations are compiled into the program from `lang/<locale>/LC_MESSAGES/ls_paint.po`. To add a language, copy `lang/ls_paint.pot` to a new locale folder, translate it and add the locale to `translation_for_locale` in `src/utils/language.cpp`. After the text of the interface changes, make the template again with `slint-tr-extractor` over every `.slint` file in `ui/`.
+
+## Debugging
+
+- `ls_paint --debug [file]`: redirect stdout and stderr to `debug.log` in the same folder as the executable.
+- `LS_CANVAS_BACKEND=cpu` forces the processor canvas, `opengl` (the default) the GPU canvas.
+- `LS_PAINT_LANG`: force the interface language (see Translations).
+- `LS_DEBUG=1`: show render statistics in the window. `LSP_TRACE=1`: print refresh counters once a second.
+- `ls_paint <path>` where the path is not a file opens a blank canvas.
 
 ## Known Issues
 

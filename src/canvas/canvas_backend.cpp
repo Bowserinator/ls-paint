@@ -41,6 +41,11 @@ std::optional<std::string> take_backend_notice() {
 
 CanvasBackendKind canvas_backend_kind_from_environment() {
     const std::optional<std::string> name = env_value("LS_CANVAS_BACKEND");
+    static const bool logged = [&name] {
+        std::fprintf(stderr, "ls_paint: LS_CANVAS_BACKEND=%s\n", name ? name->c_str() : "(unset, OpenGL)");
+        return true;
+    }();
+    (void)logged;
     // The card paints unless it is asked not to, or cannot.
     if (!name || *name == "opengl") return CanvasBackendKind::OpenGL;
     if (*name == "cpu") return CanvasBackendKind::Cpu;

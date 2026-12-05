@@ -1,5 +1,7 @@
 #include "gl/gl_context.hpp"
 
+#include <cstdio>
+
 namespace lsp::gl {
 
 GlContext::Scope::Scope(GlContext& context) : m_context(context) {
@@ -47,6 +49,11 @@ std::unique_ptr<GlContext> GlContext::make(std::string* error, bool share_with_c
     const Api& api = context->m_api;
     if (const UByte* name = api.GetString(kRenderer)) context->m_renderer = reinterpret_cast<const char*>(name);
     api.GetIntegerv(kMaxTextureSize, &context->m_max_texture_size);
+    const UByte* version = api.GetString(kVersion);
+    const UByte* vendor = api.GetString(kVendor);
+    std::fprintf(stderr, "ls_paint: OpenGL vendor \"%s\", renderer \"%s\", version \"%s\", max texture %d\n",
+                 vendor != nullptr ? reinterpret_cast<const char*>(vendor) : "?", context->m_renderer.c_str(),
+                 version != nullptr ? reinterpret_cast<const char*>(version) : "?", context->m_max_texture_size);
 
     // The canvas holds exact 8-bit values, so nothing may alter what is
     // written, and rows are packed without padding.

@@ -1,5 +1,6 @@
 #include "render/direct_canvas.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
@@ -19,6 +20,16 @@ DirectCanvas::DirectCanvas(AppWindow& window, AppController& controller, std::fu
       m_failed(std::move(failed)) {
     const auto refused = m_window.window().set_rendering_notifier(
         [this](slint::RenderingState state, slint::GraphicsAPI api) { on_rendering(state, api); });
+    if (refused)
+        std::fprintf(stderr, "ls_paint: the window refused the rendering notifier (error %d)\n", static_cast<int>(*refused));
+    else
+        std::fprintf(stderr, "ls_paint: rendering notifier installed, waiting for the window to set up\n");
+    slint::Timer::single_shot(std::chrono::seconds(2), [this] {
+        if (!m_window_set_up)
+            std::fprintf(stderr,
+                         "ls_paint: the window has reported no OpenGL renderer after 2 s, so the canvas stays on the "
+                         "CPU: the window is drawing some other way\n");
+    });
     if (refused && canvas_backend_kind_from_environment() == CanvasBackendKind::OpenGL)
         report_failure("The window does not tell about its rendering, so the canvas has no texture to draw with.");
 }
@@ -47,6 +58,9 @@ void DirectCanvas::request_frame() {
 void DirectCanvas::on_rendering(slint::RenderingState state, slint::GraphicsAPI api) {
     switch (state) {
         case slint::RenderingState::RenderingSetup:
+            m_window_set_up = true;
+            std::fprintf(stderr, "ls_paint: window rendering api %d (%s OpenGL)\n", static_cast<int>(api),
+                         api == slint::GraphicsAPI::OpenGL ? "is" : "is not");
             if (api == slint::GraphicsAPI::OpenGL) {
                 adopt();
             } else if (canvas_backend_kind_from_environment() == CanvasBackendKind::OpenGL) {
@@ -54,9 +68,14 @@ void DirectCanvas::on_rendering(slint::RenderingState state, slint::GraphicsAPI 
             }
             break;
         case slint::RenderingState::BeforeRendering:
+            if (static bool first = true; first) {
+                first = false;
+                std::fprintf(stderr, "ls_paint: first frame (canvas on card: %s)\n", m_active ? "yes" : "no");
+            }
             if (m_active) show();
             break;
         case slint::RenderingState::RenderingTeardown:
+            std::fprintf(stderr, "ls_paint: window rendering torn down\n");
             m_active = false;
             break;
         default: break;
@@ -82,6 +101,7 @@ void DirectCanvas::adopt() {
         return;
     }
     document.replace_backend(std::move(backend));
+    std::fprintf(stderr, "ls_paint: the canvas is painted on the graphics card\n");
     m_active = true;
     m_changed = true;
     // The window is in the middle of setting up its renderer, which must not be

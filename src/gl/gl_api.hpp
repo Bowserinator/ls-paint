@@ -24,6 +24,7 @@ using Char = char;
 
 inline constexpr Enum kNoError = 0;
 inline constexpr Enum kVersion = 0x1F02;
+inline constexpr Enum kVendor = 0x1F00;
 inline constexpr Enum kRenderer = 0x1F01;
 inline constexpr Enum kMaxTextureSize = 0x0D33;
 inline constexpr Enum kDither = 0x0BD0;

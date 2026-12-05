@@ -41,6 +41,7 @@ private:
     std::function<void()> m_activated;
     std::function<void(std::string)> m_failed;
     bool m_active = false;
+    bool m_window_set_up = false;
     bool m_changed = false;
     int m_level = 0;
 };

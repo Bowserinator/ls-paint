@@ -61,6 +61,8 @@ std::string translation_for_locale(std::string_view locale) {
 }
 
 std::string system_translation() {
+    // A value with no translation (such as "en") gives English.
+    if (const auto forced = env_value(kLanguageOverrideVariable)) return translation_for_locale(*forced);
 #ifdef _WIN32
     wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
     if (GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH) <= 0) return {};
