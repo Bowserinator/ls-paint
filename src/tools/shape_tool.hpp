@@ -82,7 +82,6 @@ struct ShapePreview {
     std::vector<RectI> tiles;
     // Whether the picture is held by the graphics card instead, over `region`.
     bool on_card = false;
-    // How strongly the picture is shown over the canvas.
     float opacity = 1.0f;
     // Differs whenever the pixels do.
     std::uint64_t revision = 0;
@@ -178,7 +177,6 @@ private:
     [[nodiscard]] Grab grab_at(const ToolContext& context, Point2f position) const;
     void hide_preview(ToolContext& context);
 
-    // Whether the tool holds a shape that has not been painted yet.
     [[nodiscard]] bool holds_shape() const noexcept;
     // Records what the shape looks like now. The grips follow at once, the
     // pixels are painted when the next frame is shown.
@@ -199,7 +197,6 @@ private:
     Point2f m_origin{};
     Point2f m_end{};
     Point2f m_cursor{};
-    // Where the shape being dragged out ends.
     Point2f m_drag_end{};
     std::vector<Point2f> m_polygon;
     bool m_polygon_open = false;

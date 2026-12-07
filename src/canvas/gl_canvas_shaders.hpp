@@ -587,7 +587,7 @@ void main() {
 }
 )";
 
-// One flat colour, kept back where the selection does not hold.
+// One flat color, kept back where the selection does not hold.
 inline constexpr const char* kArtRect = R"(uniform vec4 u_color;   // in bytes
 uniform sampler2D u_clip;
 uniform int u_clipped;
@@ -600,16 +600,17 @@ void main() {
 }
 )";
 
-// Closes the one-pixel gaps between two flat colours: a pixel of neither that
-// has one of them within two pixels on one side and the other within two on the
-// opposite side takes the first.
+// Closes the one-pixel gaps between two flat colors: a pixel of neither that
+// has one of them within reach on one side and the other on the opposite side
+// takes the first.
 inline constexpr const char* kArtRepair = R"(uniform sampler2D u_layer;
 uniform sampler2D u_clip;
 uniform int u_clipped;
 uniform ivec2 u_origin;   // of the layer on the canvas
 uniform ivec4 u_area;     // where the repair works, in the layer
-uniform ivec4 u_fill;     // the colours, in bytes
+uniform ivec4 u_fill;     // the colors, in bytes
 uniform ivec4 u_outline;
+uniform int u_reach;      // how far from a pixel the colors are looked for
 out vec4 result;
 
 ivec4 value_at(ivec2 pixel) {
@@ -629,7 +630,7 @@ void main() {
 
     bool left_fill = false, left_outline = false, right_fill = false, right_outline = false;
     bool up_fill = false, up_outline = false, down_fill = false, down_outline = false;
-    for (int distance = 1; distance <= 2; ++distance) {
+    for (int distance = 1; distance <= u_reach; ++distance) {
         if (pixel.x - distance >= low.x) {
             ivec4 seen = value_at(pixel + ivec2(-distance, 0));
             left_fill = left_fill || seen == u_fill;

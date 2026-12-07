@@ -52,7 +52,6 @@ constexpr float kTouchingGapRatio = 0.9f;
 constexpr float kMinHatchStrokeLength = 0.5f;
 // How far either side of a pixel the repair of a solid fill looks for the
 // other colour.
-constexpr int kBridgeReach = 2;
 
 int clamped_thickness(const ShapeOptions& options) {
     return std::clamp(options.thickness, kMinShapeThickness, kMaxShapeThickness);
@@ -408,6 +407,13 @@ void write_delta_tiles(ICanvasBackend& backend, const PixelDelta& delta) {
     backend.write_regions(areas, tiles);
 }
 
+// Writes the change to the canvas and records it as one history entry.
+void push_delta(ToolContext& context, PixelDelta delta) {
+    if (delta.empty()) return;
+    write_delta_tiles(context.document.backend(), delta);
+    context.history.push(std::make_unique<PaintStrokeCommand>(std::move(delta)));
+}
+
 // The squares of `sheet`, `size` pixels a side, that hold anything painted. A
 // row that still shares its pixels with `blank` has not been touched.
 std::vector<RectI> painted_squares(const PixelBuffer& sheet, const PixelBuffer& blank, int size) {
@@ -456,7 +462,7 @@ void commit_flat_shape(ToolContext& context, ShapeId kind, Point2f a, Point2f b,
     if (squares.empty()) return;
     std::vector<RectI> areas;
     areas.reserve(squares.size());
-    for (const RectI& square : squares) areas.push_back({written.x + square.x, written.y + square.y, square.width, square.height});
+    for (const RectI& square : squares) areas.push_back(square.moved({written.x, written.y}));
 
     std::vector<PixelBuffer> before = context.document.backend().read_regions(areas);
     std::vector<PixelBuffer> after = before;
@@ -475,10 +481,7 @@ void commit_flat_shape(ToolContext& context, ShapeId kind, Point2f a, Point2f b,
             }
         }
     }
-    PixelDelta delta = PixelDelta::from_tiles(areas, std::move(before), std::move(after));
-    if (delta.empty()) return;
-    write_delta_tiles(context.document.backend(), delta);
-    context.history.push(std::make_unique<PaintStrokeCommand>(std::move(delta)));
+    push_delta(context, PixelDelta::from_tiles(areas, std::move(before), std::move(after)));
 }
 
 bool commit_on_card(ToolContext& context, ShapeId kind, Point2f a, Point2f b, std::span<const Point2f> polygon,
@@ -494,8 +497,7 @@ void commit_shape(ToolContext& context, ShapeId kind, Point2f a, Point2f b,
 
     const timing::Scoped timed(timing::ShapeCommit);
     const int reach = 2 * thickness + 2;
-    const RectI written = RectI{region.x - reach, region.y - reach, region.width + 2 * reach,
-                                region.height + 2 * reach}.intersected(context.document.bounds());
+    const RectI written = region.grown(reach).intersected(context.document.bounds());
     if (written.empty()) return;
 
     if (commit_on_card(context, kind, a, b, polygon, paint, rotation)) return;
@@ -526,10 +528,7 @@ void commit_shape(ToolContext& context, ShapeId kind, Point2f a, Point2f b,
                             a, b, thickness, paint.outline);
                     }
                 }
-                PixelDelta delta = PixelDelta::from_tiles(line_tiles, std::move(before), std::move(after));
-                if (delta.empty()) return;
-                write_delta_tiles(context.document.backend(), delta);
-                context.history.push(std::make_unique<PaintStrokeCommand>(std::move(delta)));
+                push_delta(context, PixelDelta::from_tiles(line_tiles, std::move(before), std::move(after)));
                 return;
             }
         }
@@ -548,13 +547,10 @@ void commit_shape(ToolContext& context, ShapeId kind, Point2f a, Point2f b,
         rasterize_shape(raster::Target{pixels, &context.document.selection(), {written.x, written.y}}, kind, a, b,
                         polygon, paint.options, paint.outline, paint.fill, rotation);
     }
-    PixelDelta delta = PixelDelta::between_region(before, pixels, {written.x, written.y});
-    if (delta.empty()) return;
-    write_delta_tiles(context.document.backend(), delta);
-    context.history.push(std::make_unique<PaintStrokeCommand>(std::move(delta)));
+    push_delta(context, PixelDelta::between_region(before, pixels, {written.x, written.y}));
 }
 
-// Whether pixels of the two colours lie within kBridgeReach of a pixel in one
+// Whether pixels of the two colours lie within kGapRepairReach of a pixel in one
 // direction.
 struct Neighbours {
     bool fill = false;
@@ -592,7 +588,7 @@ RowReach row_reach(std::span<const Point2f> points, RectI area, int pad) {
             return q.y == p.y ? p.x : p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x);
         };
         for (int y = floor_to_int(top) - 1; y <= ceil_to_int(bottom) + 1; ++y) {
-            // A pixel row can hold the edge a little above or below it.
+            // The stroke can put the edge a row above or below.
             const float from = std::clamp(static_cast<float>(y) - 1.0f, top, bottom);
             const float to = std::clamp(static_cast<float>(y) + 2.0f, top, bottom);
             if (static_cast<float>(y) + 2.0f < top || static_cast<float>(y) - 1.0f > bottom) continue;
@@ -612,6 +608,15 @@ RowReach row_reach(std::span<const Point2f> points, RectI area, int pad) {
     return padded;
 }
 
+// Where the gaps between a polygon's fill and its outline, `thickness` thick,
+// can lie.
+RectI repair_area(std::span<const Point2f> points, int thickness, RectI limit) {
+    RectI area;
+    for (const Point2f& point : points)
+        area = area.united(RectI{floor_to_int(point.x), floor_to_int(point.y), 1, 1});
+    return area.grown(thickness + 1).intersected(limit);
+}
+
 // The stroke follows the pixel grid, so along a diagonal edge it can leave a
 // one-pixel line of background between itself and the fill. Repaint such a
 // pixel with the fill colour: only a pixel that has the fill colour on one side
@@ -619,16 +624,13 @@ RowReach row_reach(std::span<const Point2f> points, RectI area, int pad) {
 // reach outside the band between the two.
 void bridge_fill_to_outline(raster::Target target, std::span<const Point2f> points, int thickness,
                             Rgba8 fill_color, Rgba8 outline_color) {
-    RectI area;
-    for (const Point2f& point : points)
-        area = area.united(RectI{floor_to_int(point.x), floor_to_int(point.y), 1, 1});
-    const int pad = thickness + 1;
-    area = RectI{area.x - pad, area.y - pad, area.width + 2 * pad, area.height + 2 * pad}.intersected(target.bounds());
+    const RectI area = repair_area(points, thickness, target.bounds());
     if (area.empty()) return;
+    const int pad = thickness + 1;
 
-    const RowReach reach = row_reach(points, area, pad + kBridgeReach);
+    const RowReach reach = row_reach(points, area, pad + kGapRepairReach);
     const PixelBuffer& pixels = target.pixels;
-    constexpr int kRows = 2 * kBridgeReach + 1;
+    constexpr int kRows = 2 * kGapRepairReach + 1;
     std::array<std::span<const Rgba8>, kRows> rows;
     std::vector<std::pair<int, int>> bridges;
     for (int y = area.y; y < area.bottom(); ++y) {
@@ -636,13 +638,12 @@ void bridge_fill_to_outline(raster::Target target, std::span<const Point2f> poin
         const int from = std::max(area.x, reach.left[index]);
         const int to = std::min(area.right() - 1, reach.right[index]);
         if (from > to) continue;
-        // The rows around this one, so no pixel is looked up by its position.
         for (int k = 0; k < kRows; ++k) {
-            const int row = y + k - kBridgeReach;
+            const int row = y + k - kGapRepairReach;
             rows[static_cast<std::size_t>(k)] =
                 row >= area.y && row < area.bottom() ? pixels.row(row - target.origin.y) : std::span<const Rgba8>();
         }
-        const std::span<const Rgba8> here_row = rows[kBridgeReach];
+        const std::span<const Rgba8> here_row = rows[kGapRepairReach];
         for (int x = from; x <= to; ++x) {
             const std::size_t at = static_cast<std::size_t>(x - target.origin.x);
             const Rgba8 here = here_row[at];
@@ -651,11 +652,11 @@ void bridge_fill_to_outline(raster::Target target, std::span<const Point2f> poin
             Neighbours right;
             Neighbours up;
             Neighbours down;
-            for (int distance = 1; distance <= kBridgeReach; ++distance) {
+            for (int distance = 1; distance <= kGapRepairReach; ++distance) {
                 if (x - distance >= area.x) left.note(here_row[at - static_cast<std::size_t>(distance)], fill_color, outline_color);
                 if (x + distance < area.right()) right.note(here_row[at + static_cast<std::size_t>(distance)], fill_color, outline_color);
-                const auto above = rows[static_cast<std::size_t>(kBridgeReach - distance)];
-                const auto below = rows[static_cast<std::size_t>(kBridgeReach + distance)];
+                const auto above = rows[static_cast<std::size_t>(kGapRepairReach - distance)];
+                const auto below = rows[static_cast<std::size_t>(kGapRepairReach + distance)];
                 if (!above.empty()) up.note(above[at], fill_color, outline_color);
                 if (!below.empty()) down.note(below[at], fill_color, outline_color);
             }
@@ -956,13 +957,7 @@ std::optional<FlatArt> flat_art(ShapeId kind, Point2f a, Point2f b, std::span<co
     if (shape::is_closed(kind) && options.fill == ShapeTexture::Solid)
         art.layers.push_back({paint.fill, fill_rects.take()});
     if (options.outline == ShapeTexture::Solid) art.layers.push_back({paint.outline, outline_rects.take()});
-    if (!repair.empty()) {
-        RectI area;
-        for (const Point2f& point : repair)
-            area = area.united(RectI{floor_to_int(point.x), floor_to_int(point.y), 1, 1});
-        const int pad = clamped_thickness(options) + 1;
-        art.repair = RectI{area.x - pad, area.y - pad, area.width + 2 * pad, area.height + 2 * pad}.intersected(canvas);
-    }
+    if (!repair.empty()) art.repair = repair_area(repair, clamped_thickness(options), canvas);
     return art;
 }
 
@@ -1018,7 +1013,6 @@ Point2f pixel_of(Point2f point) {
 template <typename Paint, typename MakeArt>
 void publish_preview(ToolContext& context, RectI area, int thickness, Paint paint, MakeArt make_art) {
     const timing::Scoped timed(timing::ShapePreview);
-    static std::uint64_t revision = 0;
     ShapePreview& preview = context.ui.shape;
     ICanvasBackend& canvas = context.document.backend();
     if (preview.on_card) canvas.hide_art();
@@ -1026,13 +1020,12 @@ void publish_preview(ToolContext& context, RectI area, int thickness, Paint pain
     preview.pixels = PixelBuffer();
     preview.region = {};
     preview.tiles.clear();
-    preview.revision = ++revision;
+    ++preview.revision;
     if (area.empty()) return;
 
     // Textured edges reach a little past the geometry.
     const int pad = 2 * thickness + 2;
-    preview.region = RectI{area.x - pad, area.y - pad, area.width + 2 * pad, area.height + 2 * pad}
-                         .intersected(context.document.bounds());
+    preview.region = area.grown(pad).intersected(context.document.bounds());
     if (preview.region.empty()) return;
 
     if (context.ui.card_pictures && canvas.uses_graphics_card()) {
@@ -1047,7 +1040,7 @@ void publish_preview(ToolContext& context, RectI area, int thickness, Paint pain
     const PixelBuffer blank = sheet;
     paint(raster::Target{sheet, &context.document.selection(), {preview.region.x, preview.region.y}});
     for (const RectI& square : painted_squares(sheet, blank, kShapePreviewTileSize))
-        preview.tiles.push_back({preview.region.x + square.x, preview.region.y + square.y, square.width, square.height});
+        preview.tiles.push_back(square.moved({preview.region.x, preview.region.y}));
     preview.pixels = std::move(sheet);
 }
 
@@ -1491,7 +1484,6 @@ void ShapeTool::paint_preview(ToolContext& context) {
         points.push_back(m_cursor);
         publish_open_polygon(context, points, paint);
     } else if (m_dragging) {
-        // A curve is a straight baseline until it is bent.
         const Point2f middle = midpoint(m_origin, m_drag_end);
         const std::span<const Point2f> bend =
             m_kind == ShapeId::Curve ? std::span<const Point2f>(&middle, 1) : std::span<const Point2f>();

@@ -974,6 +974,9 @@ void GlCanvasBackend::set_floating(const FloatingContents* contents, std::option
     state.position = contents->position;
     state.origin = contents->origin;
     state.fill = contents->fill;
+    // The display has not been following the canvas while nothing floated, so
+    // all of it is brought up to date when the contents first lift.
+    if (!m_floating) m_display_stale = bounds();
     m_floating = true;
     m_transparent = transparent;
     m_display_stale = m_display_stale.united(before).united(floating_footprint());
@@ -983,7 +986,10 @@ void GlCanvasBackend::set_floating(const FloatingContents* contents, std::option
 void GlCanvasBackend::compose(RectI region) const {
     region = region.intersected(bounds());
     if (region.empty() || !m_floating) return;
+    // A layer that has just been made holds nothing yet.
+    const bool fresh = !m_display || m_display->width() != width() || m_display->height() != height();
     if (!ensure_layer(m_display, kTransparent)) return;
+    if (fresh) region = bounds();
     const FloatingContents& block = m_floating_state;
     Pass pass(*m_context, *m_programs->compose, *m_display);
     if (!pass.ok()) return;
@@ -1158,8 +1164,8 @@ TextureHandle GlCanvasBackend::display_texture(int level) {
 
 namespace {
 
-// How far the gap repair looks from a pixel.
-constexpr int kArtRepairReach = 2;
+// The numbers an instance of a rectangle takes in the shader's array.
+constexpr std::size_t kRectInts = 4;
 
 // The part of `canvas` that `art` reaches.
 RectI art_region(const FlatArt& art, RectI canvas) {
@@ -1188,7 +1194,7 @@ bool GlCanvasBackend::draw_art_layers(gl::GlTexture& target, Point2i origin, con
     const gl::Api& api = m_context->api();
     for (const FlatLayer& layer : art.layers) {
         std::vector<gl::Int> rects;
-        rects.reserve(layer.rects.size() * 4);
+        rects.reserve(layer.rects.size() * kRectInts);
         for (const RectI& raw : layer.rects) {
             const RectI rect = raw.intersected(extent);
             if (!rect.empty()) rects.insert(rects.end(), {rect.x, rect.y, rect.width, rect.height});
@@ -1202,11 +1208,11 @@ bool GlCanvasBackend::draw_art_layers(gl::GlTexture& target, Point2i origin, con
         pass.i2("u_origin", origin.x, origin.y);
         pass.i1("u_clipped", m_clipped ? 1 : 0);
         pass.texture("u_clip", 0, m_clipped ? *m_clip_texture : *m_dummy);
-        const std::size_t total = rects.size() / 4;
+        const std::size_t total = rects.size() / kRectInts;
         for (std::size_t first = 0; first < total; first += gl_shaders::kArtBatch) {
             const std::size_t count = std::min<std::size_t>(gl_shaders::kArtBatch, total - first);
             api.Uniform4iv(m_programs->art_rect->uniform("u_rects"), static_cast<gl::SizeI>(count),
-                           rects.data() + first * 4);
+                           rects.data() + first * kRectInts);
             pass.draw_instances(static_cast<int>(count));
             if (drew != nullptr) *drew = true;
         }
@@ -1229,6 +1235,7 @@ bool GlCanvasBackend::repair_art(const gl::GlTexture& layer, gl::GlTexture& repa
     pass.i4("u_area", area.x - origin.x, area.y - origin.y, std::max(area.width, 0), std::max(area.height, 0));
     pass.i4("u_fill", fill.r, fill.g, fill.b, fill.a);
     pass.i4("u_outline", outline.r, outline.g, outline.b, outline.a);
+    pass.i1("u_reach", kGapRepairReach);
     pass.draw({0, 0, repaired.width(), repaired.height()});
     return true;
 }
@@ -1252,19 +1259,17 @@ std::optional<RectI> GlCanvasBackend::paint_art(const FlatArt& art, const Select
 
     if (m_recording) {
         // The repair reaches a little past what is drawn.
-        const int reach = repairs ? kArtRepairReach : 0;
+        const int reach = repairs ? kGapRepairReach : 0;
         std::vector<RectI> areas;
         for (const FlatLayer& layer : art.layers) {
-            for (const RectI& rect : layer.rects)
-                areas.push_back({rect.x - reach, rect.y - reach, rect.width + 2 * reach, rect.height + 2 * reach});
+            for (const RectI& rect : layer.rects) areas.push_back(rect.grown(reach));
         }
         record_regions(areas);
     }
 
     if (!repairs) {
         bool drew = false;
-        // Once the canvas has been touched it counts as painted, so that what
-        // was recorded still undoes it.
+        // Once the canvas is touched it counts as painted, so undo still works.
         if (!draw_art_layers(*m_canvas, {0, 0}, art, &drew) && !drew) return std::nullopt;
     } else {
         const Point2i origin{region.x, region.y};
@@ -1299,6 +1304,7 @@ bool GlCanvasBackend::show_art(const FlatArt& art, RectI area, const SelectionMa
         drawn = prepare(m_art_drawn) && draw_art_layers(*m_art_drawn, origin, art) &&
                 repair_art(*m_art_drawn, *m_art, origin, art);
     } else if (drawn) {
+        m_art_drawn.reset();
         drawn = draw_art_layers(*m_art, origin, art);
     }
     if (!drawn) m_art.reset();
@@ -1318,11 +1324,6 @@ void GlCanvasBackend::hide_art() {
     const gl::GlContext::Scope scope(*m_context);
     m_art.reset();
     m_art_drawn.reset();
-}
-
-PixelBuffer GlCanvasBackend::read_shown_art() const {
-    const gl::GlContext::Scope scope(*m_context);
-    return m_art && scope.ok() ? m_art->read(m_art->bounds()) : PixelBuffer{};
 }
 
 RectI GlCanvasBackend::clear(RectI region, Rgba8 color) {
@@ -1372,6 +1373,8 @@ void GlCanvasBackend::resize(int width, int height, Rgba8 fill) {
     m_clip_texture.reset();
     m_clip_revision = 0;
     m_display.reset();
+    m_art.reset();
+    m_art_drawn.reset();
     m_levels.clear();
     m_level_whole.clear();
     m_weighted.reset();

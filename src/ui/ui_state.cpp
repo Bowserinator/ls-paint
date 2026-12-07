@@ -653,7 +653,7 @@ UiState::UiState(AppWindow& window, AppController& controller)
         m_last_press = now;
         m_last_press_position = {x, y};
 
-        m_controller.context().zoom = m_window.global<UserState>().get_zoom();
+        sync_zoom();
         m_pointer_history.mark();
         m_controller.input().pointer_down(tool, {x, y}, button_from(secondary));
         if (m_debug) m_debug_stats.stroke_begin(now, {x, y});
@@ -668,7 +668,7 @@ UiState::UiState(AppWindow& window, AppController& controller)
     });
 
     m_window.global<UserState>().on_pointer_move([this](float x, float y, bool shift) {
-        m_controller.context().zoom = m_window.global<UserState>().get_zoom();
+        sync_zoom();
         const DebugStats::Clock::time_point handler_began =
             m_debug ? DebugStats::Clock::now() : DebugStats::Clock::time_point{};
         const ToolId moved_tool = tool_from_slint(m_window.global<UserState>().get_selected_tool());
@@ -695,7 +695,7 @@ UiState::UiState(AppWindow& window, AppController& controller)
     });
 
     m_window.global<UserState>().on_pointer_up([this](float x, float y, bool secondary) {
-        m_controller.context().zoom = m_window.global<UserState>().get_zoom();
+        sync_zoom();
         m_controller.input().pointer_up({x, y}, button_from(secondary));
         if (m_debug) m_debug_stats.stroke_end(DebugStats::Clock::now(), {x, y});
         refresh();
@@ -1689,6 +1689,10 @@ void UiState::sync_shape_style() {
     options.opacity = std::clamp(m_window.global<ToolOptions>().get_brush_alpha(), 0.01f, 1.0f);
 }
 
+void UiState::sync_zoom() {
+    m_controller.context().zoom = m_window.global<UserState>().get_zoom();
+}
+
 void UiState::do_restyle_shape() {
     if (!m_controller.tool_ui().shape.visible) return;
     sync_colors();
@@ -2111,7 +2115,7 @@ void UiState::refresh() {
     {
         const ScopedPhase previewing(Phase::Preview);
         m_controller.tool_ui().card_pictures = direct();
-        m_controller.context().zoom = m_window.global<UserState>().get_zoom();
+        sync_zoom();
         m_controller.input().frame(m_last_tool);
         const ShapePreview& preview = m_controller.tool_ui().shape;
         auto& shape_overlay = m_window.global<ShapeOverlay>();

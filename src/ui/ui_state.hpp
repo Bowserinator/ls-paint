@@ -65,6 +65,8 @@ private:
     void sync_colors();
     // Pulls the shape, outline, fill and thickness choices into the shape tool's options.
     void sync_shape_style();
+    // Tells the tools how far the view is zoomed.
+    void sync_zoom();
     // Applies the colors and shape options as they stand now to the shape that
     // has not been painted yet.
     void do_restyle_shape();

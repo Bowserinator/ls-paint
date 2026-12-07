@@ -1069,12 +1069,11 @@ export component HomeBar inherits Bar {
                     }
                     BarSizeDropdownItem {
                         text: "40px"; size: 40px;
-                        // An outline stops at 32: only the brush keeps growing.
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 32; }
+                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = ShapeStyle.max-thickness; }
                     }
                     BarSizeDropdownItem {
                         text: "80px"; size: 80px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 32; }
+                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = ShapeStyle.max-thickness; }
                     }
                 }
             }

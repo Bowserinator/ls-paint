@@ -20,8 +20,7 @@ namespace lsp::raster {
 // rectangles, in the order they were painted.
 class RectSink {
 public:
-    // Adds the pixels from `first` to `last` of row `y`. A run directly under
-    // the previous one with the same extent joins it.
+    // Adds the pixels from `first` to `last` of row `y`.
     void add_row(int y, int first, int last);
     [[nodiscard]] std::vector<RectI> take() noexcept { return std::move(m_rects); }
 

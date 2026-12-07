@@ -293,6 +293,8 @@ export global ShapeStyle {
     in-out property <EShapeTexture> outline: SOLID;
     in-out property <EShapeTexture> fill: NONE;
     in-out property <int> thickness: 2;
+    // An outline stops growing here, while the brush can keep going.
+    out property <int> max-thickness: 32;
     // The colors or the look above changed, which a shape that has not been
     // painted yet follows.
     callback restyle();

@@ -81,6 +81,11 @@ struct RectI {
         return {left, top, std::max(right(), other.right()) - left, std::max(bottom(), other.bottom()) - top};
     }
 
+    // The rectangle with `by` more pixels on every side.
+    [[nodiscard]] RectI grown(int by) const noexcept { return {x - by, y - by, width + 2 * by, height + 2 * by}; }
+
+    [[nodiscard]] RectI moved(Point2i by) const noexcept { return {x + by.x, y + by.y, width, height}; }
+
     [[nodiscard]] RectI intersected(const RectI& other) const noexcept {
         const int left = std::max(x, other.x);
         const int top = std::max(y, other.y);

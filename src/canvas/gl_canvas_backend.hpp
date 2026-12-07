@@ -67,8 +67,6 @@ public:
     [[nodiscard]] bool show_art(const FlatArt& art, RectI area, const SelectionMask* clip) override;
     [[nodiscard]] TextureHandle art_texture() override;
     void hide_art() override;
-    // The art last shown, as pixels.
-    [[nodiscard]] PixelBuffer read_shown_art() const;
 
     void present() override;
     [[nodiscard]] TextureHandle display_texture(int level) override;

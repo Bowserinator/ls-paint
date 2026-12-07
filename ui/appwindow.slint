@@ -202,8 +202,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    // Changing the colors or the look of the shape being drawn restyles it
-    // while it is still waiting to be painted.
+    // A shape still waiting to be painted follows these.
     property <color> shape-primary: UserState.primary-color;
     property <color> shape-secondary: UserState.secondary-color;
     property <EShapeTexture> shape-outline: ShapeStyle.outline;
@@ -218,7 +217,7 @@ export component AppWindow inherits Window {
     property <length> shape-size: ToolOptions.brush-size;
     property <float> shape-alpha: ToolOptions.brush-alpha;
     changed shape-size => {
-        ShapeStyle.thickness = clamp(Math.round(ToolOptions.brush-size / 1px), 1, 32);
+        ShapeStyle.thickness = clamp(Math.round(ToolOptions.brush-size / 1px), 1, ShapeStyle.max-thickness);
     }
     changed shape-alpha => { ShapeStyle.restyle(); }
 

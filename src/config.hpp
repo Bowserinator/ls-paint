@@ -23,6 +23,9 @@ inline constexpr int kUndoTileSize = 128;
 // The preview of a shape is shown as squares of this many pixels a side, only
 // where the shape was painted.
 inline constexpr int kShapePreviewTileSize = 256;
+// How far from a pixel the repair of the gaps between a shape's fill and
+// outline looks for their colors.
+inline constexpr int kGapRepairReach = 2;
 // The blur brush computes the blurred image in squares of this many pixels a
 // side, only where the brush reaches.
 inline constexpr int kBlurChunkSize = 256;

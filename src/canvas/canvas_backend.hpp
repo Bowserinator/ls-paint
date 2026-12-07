@@ -50,7 +50,7 @@ struct TileImage {
 
 // One flat color laid over rectangles of the canvas.
 struct FlatLayer {
-    Rgba8 color;
+    Rgba8 color = kTransparent;
     std::vector<RectI> rects;
 };
 
@@ -58,8 +58,8 @@ struct FlatLayer {
 struct FlatArt {
     std::vector<FlatLayer> layers;
     // Where the one-pixel gaps between the first two layers' colors are closed:
-    // a pixel of neither color that has one of them within two pixels on one
-    // side and the other within two on the opposite side takes the first color.
+    // a pixel of neither color with one of them close by on one side and the
+    // other on the opposite side takes the first color.
     std::optional<RectI> repair;
 };
 
@@ -133,15 +133,13 @@ public:
     [[nodiscard]] virtual bool uses_graphics_card() const = 0;
 
     // Paints `art` on the canvas, held back by `clip`, and returns the area it
-    // covers. Returns nothing when the backend does not paint art itself, or
-    // cannot right now; the canvas is then as it was and the art is left to the
-    // caller to paint.
+    // covers. Returns nothing when the backend cannot paint art, in which case
+    // the canvas is unchanged.
     [[nodiscard]] virtual std::optional<RectI> paint_art(const FlatArt& /*art*/, const SelectionMask* /*clip*/) {
         return std::nullopt;
     }
-    // Draws `art`, held back by `clip`, on a transparent picture covering `area`
-    // of the canvas, in a texture the display can draw with. Returns false when
-    // the backend cannot, and then there is no such texture.
+    // Draws `art`, held back by `clip`, on a transparent texture covering `area`
+    // of the canvas. Returns false when the backend cannot.
     [[nodiscard]] virtual bool show_art(const FlatArt& /*art*/, RectI /*area*/, const SelectionMask* /*clip*/) {
         return false;
     }
