@@ -32,7 +32,8 @@ public:
 
 private:
     void exchange(CanvasDocument& document) {
-        document.swap_pixels(m_before);
+        // The selection and the contents belong to the pixels they came with.
+        if (!document.swap_pixels(m_before)) return;
         std::swap(m_selection, document.selection());
         std::swap(m_floating, document.floating());
     }

@@ -11,7 +11,7 @@ import { SideSlider } from "components/side-slider.slint";
 import { FloatingColorWheel } from "components/floating-color-wheel.slint";
 import { CanvasCursor } from "components/canvas-cursor.slint";
 
-import { UserState, DocumentState, DebugState, ETool, EContentTransform, ZoomScale, ShapeStyle, ShapeOverlay, FontStyle, TextOverlay, RotateOverlay, ResizeOverlay, MoveOverlay, EResizeCursor, ToolOptions, ViewArea, CanvasTile, StrokePatch } from "globals.slint";
+import { UserState, DocumentState, DebugState, ETool, EContentTransform, ZoomScale, EShapeTexture, ShapeStyle, ShapeOverlay, FontStyle, TextOverlay, RotateOverlay, ResizeOverlay, MoveOverlay, EResizeCursor, ToolOptions, ViewArea, CanvasTile, StrokePatch } from "globals.slint";
 export * from "globals.slint";
 export { Strings } from "strings.slint";
 
@@ -201,6 +201,26 @@ export component AppWindow inherits Window {
             TextOverlay.recolor(root.text-ink);
         }
     }
+
+    // Changing the colors or the look of the shape being drawn restyles it
+    // while it is still waiting to be painted.
+    property <color> shape-primary: UserState.primary-color;
+    property <color> shape-secondary: UserState.secondary-color;
+    property <EShapeTexture> shape-outline: ShapeStyle.outline;
+    property <EShapeTexture> shape-fill: ShapeStyle.fill;
+    property <int> shape-thickness: ShapeStyle.thickness;
+    changed shape-primary => { ShapeStyle.restyle(); }
+    changed shape-secondary => { ShapeStyle.restyle(); }
+    changed shape-outline => { ShapeStyle.restyle(); }
+    changed shape-fill => { ShapeStyle.restyle(); }
+    changed shape-thickness => { ShapeStyle.restyle(); }
+    // The brush size and opacity sliders also size and fade the shape.
+    property <length> shape-size: ToolOptions.brush-size;
+    property <float> shape-alpha: ToolOptions.brush-alpha;
+    changed shape-size => {
+        ShapeStyle.thickness = clamp(Math.round(ToolOptions.brush-size / 1px), 1, 32);
+    }
+    changed shape-alpha => { ShapeStyle.restyle(); }
 
     // Shared device-pixel edges keep neighbouring tiles and overlays aligned.
     pure function device-x(doc: float) -> float {
@@ -1026,13 +1046,25 @@ export component AppWindow inherits Window {
 
                     // The shape being dragged, as the pixels the commit will
                     // paint, so preview and result agree at every zoom.
-                    if ShapeOverlay.visible : Image {
-                        source: ShapeOverlay.preview;
-                        x: root.canvas-origin + ShapeOverlay.x * UserState.zoom * 1px;
-                        y: root.canvas-origin + ShapeOverlay.y * UserState.zoom * 1px;
-                        width: ShapeOverlay.preview.width * UserState.zoom * 1px;
-                        height: ShapeOverlay.preview.height * UserState.zoom * 1px;
-                        image-rendering: UserState.zoom >= 1
+                    if ShapeOverlay.visible && ShapeOverlay.art.width > 0 : Image {
+                        x: root.canvas-origin + root.edge-x(ShapeOverlay.art-x);
+                        y: root.canvas-origin + root.edge-y(ShapeOverlay.art-y);
+                        width: root.edge-x(ShapeOverlay.art-x + ShapeOverlay.art.width) - root.edge-x(ShapeOverlay.art-x);
+                        height: root.edge-y(ShapeOverlay.art-y + ShapeOverlay.art.height) - root.edge-y(ShapeOverlay.art-y);
+                        source: ShapeOverlay.art;
+                        opacity: ShapeOverlay.opacity;
+                        image-rendering: UserState.zoom * root.device-ratio >= 1
+                            ? ImageRendering.pixelated
+                            : ImageRendering.smooth;
+                    }
+                    for patch in ShapeOverlay.patches : Image {
+                        x: root.canvas-origin + root.edge-x(patch.x);
+                        y: root.canvas-origin + root.edge-y(patch.y);
+                        width: root.edge-x(patch.x + patch.source.width) - root.edge-x(patch.x);
+                        height: root.edge-y(patch.y + patch.source.height) - root.edge-y(patch.y);
+                        source: patch.source;
+                        opacity: ShapeOverlay.opacity;
+                        image-rendering: UserState.zoom * root.device-ratio >= 1
                             ? ImageRendering.pixelated
                             : ImageRendering.smooth;
                     }

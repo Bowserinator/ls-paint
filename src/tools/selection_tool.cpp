@@ -360,14 +360,14 @@ void SelectionTool::on_pointer_move(ToolContext& context, Point2f position) {
         // The lift only happens once the contents actually move: a press that
         // never travels leaves the layer — and the history — alone.
         std::optional<FloatingContents>& floating = context.document.floating();
-        if (!floating)
-            lift_contents(context.document.snapshot(), selection, floating,
-                          context.vacated_fill());
+        const RectI before = contents_footprint(floating);
+        lift_selection(context);
         if (floating) translate_contents(selection, *floating, dx - m_contents_dx, dy - m_contents_dy);
 
         m_contents_dx = dx;
         m_contents_dy = dy;
-        context.document.mark_dirty(context.document.bounds());
+        // Only where the contents were and are has changed.
+        context.document.mark_dirty(before.united(contents_footprint(floating)));
         return;
     }
 
@@ -376,13 +376,24 @@ void SelectionTool::on_pointer_move(ToolContext& context, Point2f position) {
                                           context.shift);
         if (next == m_resize_applied) return;
         m_resize_applied = next;
+        std::optional<FloatingContents>& floating = context.document.floating();
+        const RectI before = contents_footprint(floating);
+        if (context.document.backend().uses_graphics_card()) {
+            // The card draws the contents stretched to the box, so no frame
+            // resamples anything: the drag's end does that once.
+            if (!m_stretching) restore_lifted(context);
+            if (floating) {
+                m_stretching = true;
+                stretch_contents(selection, *floating, next);
+                context.document.mark_dirty(before.united(contents_footprint(floating)).united(next));
+                return;
+            }
+        }
         // Rebuild from the drag's snapshot, and let the resize resample the
         // lifted originals: no frame ever scales up what the last one thinned.
-        selection = m_mask_before;
-        context.document.floating() = m_float_before;
-        lift_for_resize(context);
-        (void)resize_selection(selection, context.document.floating(), next);
-        context.document.mark_dirty(context.document.bounds());
+        restore_lifted(context);
+        (void)resize_selection(selection, floating, next);
+        context.document.mark_dirty(before.united(contents_footprint(floating)));
         return;
     }
 
@@ -445,6 +456,8 @@ void SelectionTool::on_key_pressed(ToolContext& context, std::string_view text) 
 void SelectionTool::remember_selection(ToolContext& context) {
     m_mask_before = context.document.selection();
     m_float_before = context.document.floating();
+    m_lifted.reset();
+    m_stretching = false;
 }
 
 void SelectionTool::finish_contents_drag(ToolContext& context) {
@@ -479,6 +492,8 @@ void SelectionTool::finish_resize_drag(ToolContext& context, Point2f position) {
     push_drag_edit(context);
 
     context.document.mark_dirty(context.document.bounds());
+    m_stretching = false;
+    m_lifted.reset();
     m_drag = Drag::None;
     update_resize_hover(context, position);
 }
@@ -499,19 +514,39 @@ void SelectionTool::rotate_to(ToolContext& context, Point2f position) {
     // keeps a press in the zone from lifting the contents.
     SelectionMask& selection = context.document.selection();
     std::optional<FloatingContents>& floating = context.document.floating();
+    const RectI before = contents_footprint(floating);
     selection = m_mask_before;
     floating = m_float_before;
-    context.document.mark_dirty(context.document.bounds());
-    if (std::abs(degrees) < kMinRotateDegrees) return;
-
-    (void)rotate_contents(context.document.snapshot(), selection, floating, degrees,
-                          context.vacated_fill());
+    if (std::abs(degrees) >= kMinRotateDegrees) {
+        restore_lifted(context);
+        (void)rotate_contents(PixelBuffer{}, selection, floating, degrees, context.vacated_fill());
+    }
+    context.document.mark_dirty(before.united(contents_footprint(floating)));
 }
 
-void SelectionTool::lift_for_resize(ToolContext& context) {
-    lift_contents(context.document.snapshot(), context.document.selection(),
-                  context.document.floating(), context.vacated_fill());
+void SelectionTool::lift_selection(ToolContext& context) {
+    SelectionMask& selection = context.document.selection();
+    std::optional<FloatingContents>& floating = context.document.floating();
+    if (!needs_lift(selection, floating)) return;
+    const RectI area = selection.bounds();
+    lift_contents(context.document.read_block(area), selection, floating, context.vacated_fill(),
+                  {area.x, area.y});
 }
+
+void SelectionTool::restore_lifted(ToolContext& context) {
+    context.document.selection() = m_mask_before;
+    std::optional<FloatingContents>& floating = context.document.floating();
+    floating = m_float_before;
+    if (floating) return;
+    if (m_lifted) {
+        floating = m_lifted;
+        return;
+    }
+    lift_selection(context);
+    m_lifted = floating;
+}
+
+void SelectionTool::lift_for_resize(ToolContext& context) { restore_lifted(context); }
 
 void SelectionTool::finish_rotate_drag(ToolContext& context, Point2f position) {
     rotate_to(context, position);
@@ -535,6 +570,8 @@ bool SelectionTool::on_cancel(ToolContext& context) {
     if (!dragging && !lassoing) return false;
     context.document.selection() = std::move(m_mask_before);
     context.document.floating() = std::move(m_float_before);
+    m_lifted.reset();
+    m_stretching = false;
     context.document.mark_dirty(context.document.bounds());
     context.ui.rotate = {};
     context.ui.resize = {};

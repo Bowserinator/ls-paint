@@ -544,6 +544,9 @@ UiState::UiState(AppWindow& window, AppController& controller)
     m_stroke_flush_interval = kStrokeFlush;
     m_stroke_patches = std::make_shared<slint::VectorModel<StrokePatch>>();
     m_window.set_stroke_patches(m_stroke_patches);
+    m_shape_patches = std::make_shared<slint::VectorModel<StrokePatch>>();
+    m_window.global<ShapeOverlay>().set_patches(m_shape_patches);
+    m_window.global<ShapeStyle>().on_restyle([this] { do_restyle_shape(); });
     m_ant_edge_model = std::make_shared<slint::VectorModel<SelectionEdge>>();
     m_window.global<DocumentState>().set_ants_edges(m_ant_edge_model);
     m_bridge.attach([this] { wake_canvas(); }, [this] { publish_canvas(); });
@@ -745,8 +748,8 @@ UiState::UiState(AppWindow& window, AppController& controller)
         if (!action) return;
         sync_colors();  // the controller otherwise only sees colors set by a pointer press
         switch (*action) {
-            case ShortcutAction::Undo: m_controller.history().undo(); break;
-            case ShortcutAction::Redo: m_controller.history().redo(); break;
+            case ShortcutAction::Undo: m_controller.undo(); break;
+            case ShortcutAction::Redo: m_controller.redo(); break;
             case ShortcutAction::Cut: m_controller.cut_selection(); break;
             case ShortcutAction::Copy: m_controller.copy_selection(); break;
             case ShortcutAction::Paste: do_paste(); break;
@@ -922,7 +925,8 @@ void UiState::load_settings() {
         for (const std::string& entry : decode_list(*stored)) {
             if (entry.empty()) continue;
             if (m_recent_files.size() >= kMaxRecentFiles) break;
-            m_recent_files.push_back(path_from_utf8(entry));
+            std::filesystem::path path = path_from_utf8(entry);
+            if (!path.empty()) m_recent_files.push_back(std::move(path));
         }
     }
     publish_recent_files();
@@ -1682,6 +1686,15 @@ void UiState::sync_shape_style() {
     options.outline = texture_from_slint(style.get_outline());
     options.fill = texture_from_slint(style.get_fill());
     options.thickness = style.get_thickness();
+    options.opacity = std::clamp(m_window.global<ToolOptions>().get_brush_alpha(), 0.01f, 1.0f);
+}
+
+void UiState::do_restyle_shape() {
+    if (!m_controller.tool_ui().shape.visible) return;
+    sync_colors();
+    sync_shape_style();
+    m_controller.input().options_changed(ToolId::Shape);
+    refresh();
 }
 
 void UiState::publish_font_families(std::string_view query) {
@@ -2097,15 +2110,40 @@ void UiState::refresh() {
 
     {
         const ScopedPhase previewing(Phase::Preview);
+        m_controller.tool_ui().card_pictures = direct();
+        m_controller.context().zoom = m_window.global<UserState>().get_zoom();
+        m_controller.input().frame(m_last_tool);
         const ShapePreview& preview = m_controller.tool_ui().shape;
-        auto& overlay = m_window.global<ShapeOverlay>();
-        overlay.set_visible(preview.visible);
-        // The image is only rebuilt when the tool has painted a new one.
-        if (preview.revision != m_shape_preview_revision) {
+        auto& shape_overlay = m_window.global<ShapeOverlay>();
+        shape_overlay.set_visible(preview.visible);
+        shape_overlay.set_opacity(preview.opacity);
+        if (!preview.visible) {
+            m_shape_preview_revision = 0;
+            if (m_shape_patches->row_count() > 0) m_shape_patches->clear();
+            if (m_shape_art_shown) shape_overlay.set_art(slint::Image());
+            m_shape_art_shown = false;
+        } else if (preview.revision != m_shape_preview_revision) {
+            // The picture is only rebuilt when the tool has painted a new one.
             m_shape_preview_revision = preview.revision;
-            overlay.set_preview(preview.pixels.width() > 0 ? image_from(preview.pixels) : slint::Image());
-            overlay.set_x(static_cast<float>(preview.region.x));
-            overlay.set_y(static_cast<float>(preview.region.y));
+            if (preview.on_card && m_direct) {
+                if (m_shape_patches->row_count() > 0) m_shape_patches->clear();
+                shape_overlay.set_art_x(static_cast<float>(preview.region.x));
+                shape_overlay.set_art_y(static_cast<float>(preview.region.y));
+                m_shape_art_shown = true;
+                // The window takes the card's texture when it next draws.
+                m_direct->request_art();
+            } else {
+                if (m_shape_art_shown) shape_overlay.set_art(slint::Image());
+                m_shape_art_shown = false;
+                std::vector<StrokePatch> patches;
+                patches.reserve(preview.tiles.size());
+                for (const RectI& tile : preview.tiles) {
+                    const RectI local{tile.x - preview.region.x, tile.y - preview.region.y, tile.width, tile.height};
+                    patches.push_back(StrokePatch{image_from(preview.pixels, local), static_cast<float>(tile.x),
+                                                  static_cast<float>(tile.y)});
+                }
+                m_shape_patches->set_vector(std::move(patches));
+            }
         }
 
         const TextOverlayState& text = m_controller.tool_ui().text;

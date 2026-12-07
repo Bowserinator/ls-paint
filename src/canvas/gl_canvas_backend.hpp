@@ -36,6 +36,7 @@ public:
 
     void begin_stroke(const BrushParams& params) override;
     RectI stroke_to(Point2f point) override;
+    RectI stroke_path(std::span<const Point2f> points) override;
     RectI end_stroke() override;
     void cancel_stroke() override;
 
@@ -46,6 +47,7 @@ public:
     [[nodiscard]] PixelBuffer read_region(RectI region) const override;
     [[nodiscard]] std::vector<PixelBuffer> read_regions(std::span<const RectI> regions) const override;
     void write_region(RectI region, const PixelBuffer& source) override;
+    void write_regions(std::span<const RectI> regions, std::span<const PixelBuffer> sources) override;
 
     void begin_recording() override;
     [[nodiscard]] std::vector<TileImage> end_recording() override;
@@ -60,6 +62,13 @@ public:
     [[nodiscard]] PixelBuffer read_reduced(RectI area, int factor) const override;
 
     [[nodiscard]] bool uses_graphics_card() const override { return true; }
+
+    [[nodiscard]] std::optional<RectI> paint_art(const FlatArt& art, const SelectionMask* clip) override;
+    [[nodiscard]] bool show_art(const FlatArt& art, RectI area, const SelectionMask* clip) override;
+    [[nodiscard]] TextureHandle art_texture() override;
+    void hide_art() override;
+    // The art last shown, as pixels.
+    [[nodiscard]] PixelBuffer read_shown_art() const;
 
     void present() override;
     [[nodiscard]] TextureHandle display_texture(int level) override;
@@ -79,8 +88,10 @@ private:
     // Starts keeping the squares of `area` that recording has not kept yet. To
     // be called before the area changes.
     void record(RectI area);
+    void record_regions(std::span<const RectI> areas);
     // Makes `texture` a picture as large as the canvas when it is not one yet.
-    [[nodiscard]] bool ensure_layer(std::unique_ptr<gl::GlTexture>& texture) const;
+    [[nodiscard]] bool ensure_layer(std::unique_ptr<gl::GlTexture>& texture,
+                                    std::optional<Rgba8> fill = std::nullopt) const;
     [[nodiscard]] bool load_clip(const SelectionMask* clip);
     // Drops what only a stroke needs.
     void reset_stroke_resources();
@@ -112,6 +123,15 @@ private:
     [[nodiscard]] bool upload_mask(std::unique_ptr<gl::GlTexture>& texture, int width, int height,
                                    const std::vector<std::uint8_t>& cells);
 
+    // Draws the layers of `art` on `target`, whose top left is `origin` on the canvas.
+    // `drew` is set once anything has been drawn, which a failure can follow.
+    [[nodiscard]] bool draw_art_layers(gl::GlTexture& target, Point2i origin, const FlatArt& art, bool* drew = nullptr);
+    // Closes the gaps of `art` in `layer`, which sits at `origin`, into `repaired`.
+    [[nodiscard]] bool repair_art(const gl::GlTexture& layer, gl::GlTexture& repaired, Point2i origin,
+                                  const FlatArt& art);
+    // Whether the programs that paint `art` were built.
+    [[nodiscard]] bool can_paint_art(const FlatArt& art) const noexcept;
+
     // Floods on the card. Returns nothing when the card cannot hold what the
     // flood needs.
     [[nodiscard]] std::optional<RectI> fill_on_card(Point2i seed, Rgba8 color, const SelectionMask* clip);
@@ -125,13 +145,9 @@ private:
     std::unique_ptr<Programs> m_programs;
     RectI m_dirty;
 
-    // The squares kept since recording began, each read before it is changed.
-    struct RecordedTile {
-        RectI area;
-        std::unique_ptr<gl::PendingRead> read;
-    };
+    // The batches of squares kept since recording began, each read before it is changed.
     bool m_recording = false;
-    std::vector<RecordedTile> m_recorded;
+    std::vector<std::unique_ptr<gl::PendingRegionRead>> m_recorded;
     std::vector<bool> m_recorded_tiles;
 
     // The stroke under way.
@@ -160,6 +176,9 @@ private:
     int m_blurred_columns = 0;
     std::unique_ptr<gl::GlTexture> m_blur_a;
     std::unique_ptr<gl::GlTexture> m_blur_b;
+    // The art shown, and the picture it is drawn in before its gaps are closed.
+    std::unique_ptr<gl::GlTexture> m_art;
+    std::unique_ptr<gl::GlTexture> m_art_drawn;
     std::unordered_map<std::uint64_t, PixelBuffer> m_pickup_tiles;
 
     // The floating contents, as the card holds them, and what it was given.

@@ -20,6 +20,9 @@ inline constexpr int kMaxCanvasDimension = kMaxImageDimension;
 inline constexpr std::size_t kPixelBandPixels = 1u << 20;
 // Undo entries keep the changed pixels in squares of this many pixels a side.
 inline constexpr int kUndoTileSize = 128;
+// The preview of a shape is shown as squares of this many pixels a side, only
+// where the shape was painted.
+inline constexpr int kShapePreviewTileSize = 256;
 // The blur brush computes the blurred image in squares of this many pixels a
 // side, only where the brush reaches.
 inline constexpr int kBlurChunkSize = 256;
@@ -58,10 +61,10 @@ inline constexpr std::size_t kStrokeOverlayMaxPixels = 4u * 1024u * 1024u;
 // The application's name, which is also the name of its config folder.
 inline constexpr std::string_view kAppId = "ls_paint";
 inline constexpr std::size_t kBytesPerMiB = 1024u * 1024u;
-inline constexpr std::size_t kMaxHistoryEntries = 50;
+inline constexpr std::size_t kMaxHistoryEntries = 200;
 // The history also keeps a size budget, because one entry can hold a whole
 // canvas.
-inline constexpr std::size_t kMaxHistoryBytes = 512u * kBytesPerMiB;
+inline constexpr std::size_t kMaxHistoryBytes = 2048u * kBytesPerMiB;
 // The custom colors in the ribbon's palette.
 inline constexpr int kCustomColorSlots = 10;
 // The number of files the File menu's recent list remembers.

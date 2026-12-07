@@ -4,6 +4,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -20,7 +21,17 @@ struct Job {
     // more to claim, which is not the same as every item being finished.
     void drain() {
         for (std::size_t i = next.fetch_add(1); i < count; i = next.fetch_add(1)) {
-            work(i);
+            // After a failure the rest are counted but not run. Every item is
+            // still counted, so the caller is never left waiting.
+            if (!failed.load()) {
+                try {
+                    work(i);
+                } catch (...) {
+                    const std::lock_guard lock(mutex);
+                    if (!error) error = std::current_exception();
+                    failed = true;
+                }
+            }
             if (finished.fetch_add(1) + 1 == count) {
                 const std::lock_guard lock(mutex);
                 done.notify_all();
@@ -37,6 +48,9 @@ struct Job {
     const std::function<void(std::size_t)>& work;
     std::atomic<std::size_t> next{0};
     std::atomic<std::size_t> finished{0};
+    std::atomic<bool> failed{false};
+    // The first exception `work` threw, given back to the caller of the loop.
+    std::exception_ptr error;
     std::mutex mutex;
     std::condition_variable done;
 };
@@ -73,8 +87,11 @@ public:
         m_wake.notify_all();
         job->drain();
         job->wait();
-        const std::lock_guard lock(m_mutex);
-        std::erase(m_jobs, job);
+        {
+            const std::lock_guard lock(m_mutex);
+            std::erase(m_jobs, job);
+        }
+        if (job->error) std::rethrow_exception(job->error);
     }
 
 private:

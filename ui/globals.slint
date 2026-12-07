@@ -293,6 +293,9 @@ export global ShapeStyle {
     in-out property <EShapeTexture> outline: SOLID;
     in-out property <EShapeTexture> fill: NONE;
     in-out property <int> thickness: 2;
+    // The colors or the look above changed, which a shape that has not been
+    // painted yet follows.
+    callback restyle();
 }
 
 // One entry of the Shapes picker palette. The commands come from the same
@@ -378,13 +381,18 @@ export global BrushGallery {
     }
 }
 
-// The shape being dragged, as the pixels the commit will paint, and where their
-// top left sits in the document.
+// The shape being dragged, as the pixels the commit will paint, in the squares
+// of the document where it has any.
 export global ShapeOverlay {
     in-out property <bool> visible: false;
-    in-out property <image> preview;
-    in-out property <float> x: 0;
-    in-out property <float> y: 0;
+    in-out property <[StrokePatch]> patches: [];
+    // The shape as a picture the graphics card holds, and where its top left
+    // sits in the document.
+    in-out property <image> art;
+    in-out property <float> art-x: 0;
+    in-out property <float> art-y: 0;
+    // How strongly the shape shows over the canvas.
+    in-out property <float> opacity: 1.0;
 }
 
 // Text tool settings, set by the font controls in the Text tab.

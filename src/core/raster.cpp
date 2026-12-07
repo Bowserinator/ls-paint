@@ -25,14 +25,14 @@ Stamp stamp_for(int thickness) {
     return {-(size - 1) / 2, size};
 }
 
+[[nodiscard]] bool has_clip(Target target) noexcept {
+    return target.clip != nullptr && target.clip->active() && !target.clip->empty();
+}
+
 void paint_pixel(Target target, int x, int y, Rgba8 color) {
-    if (!target.allows(x, y)) return;
-    if (color.a == kChannelMax) {
-        target.pixels.at(x, y) = color;
-        return;
-    }
-    if (color.a == 0) return;
-    target.pixels.at(x, y) = blend_fn_for(BlendMode::Normal)(target.pixels.at(x, y), color, 1.0f);
+    if (color.a == 0 || !target.allows(x, y)) return;
+    Rgba8& dst = target.pixels.at(x - target.origin.x, y - target.origin.y);
+    dst = color.a == kChannelMax ? color : blend_fn_for(BlendMode::Normal)(dst, color, 1.0f);
 }
 
 void paint_pixel_with_coverage(Target target, int x, int y, Rgba8 color, float coverage) {
@@ -41,14 +41,59 @@ void paint_pixel_with_coverage(Target target, int x, int y, Rgba8 color, float c
 }
 
 void paint_span(Target target, int y, int x0, int x1, Rgba8 color) {
-    for (int x = x0; x <= x1; ++x) paint_pixel(target, x, y, color);
+    if (color.a == 0) return;
+    if (target.sink != nullptr) {
+        const RectI area = target.area;
+        if (y < area.y || y >= area.bottom()) return;
+        const int left = std::max(x0, area.x);
+        const int right = std::min(x1, area.right() - 1);
+        if (left <= right) target.sink->add_row(y, left, right);
+        return;
+    }
+    const int local_y = y - target.origin.y;
+    if (local_y < 0 || local_y >= target.pixels.height()) return;
+    const int left = std::max(x0, target.origin.x);
+    const int right = std::min(x1, target.origin.x + target.pixels.width() - 1);
+    if (left > right) return;
+
+    const std::span<Rgba8> row = target.pixels.row(local_y);
+    const bool clipped = has_clip(target);
+    const bool opaque = color.a == kChannelMax;
+    if (!clipped) {
+        const int offset = left - target.origin.x;
+        const int count = right - left + 1;
+        if (opaque) {
+            std::fill_n(row.data() + offset, count, color);
+        } else {
+            const BlendFn blend = blend_fn_for(BlendMode::Normal);
+            for (int i = 0; i < count; ++i) {
+                Rgba8& dst = row[static_cast<std::size_t>(offset + i)];
+                dst = blend(dst, color, 1.0f);
+            }
+        }
+        return;
+    }
+
+    if (opaque) {
+        for (int x = left; x <= right; ++x) {
+            if (target.clip->contains(x, y)) row[static_cast<std::size_t>(x - target.origin.x)] = color;
+        }
+    } else {
+        const BlendFn blend = blend_fn_for(BlendMode::Normal);
+        for (int x = left; x <= right; ++x) {
+            if (!target.clip->contains(x, y)) continue;
+            Rgba8& dst = row[static_cast<std::size_t>(x - target.origin.x)];
+            dst = blend(dst, color, 1.0f);
+        }
+    }
 }
 
 void stamp(Target target, int cx, int cy, int thickness, Rgba8 color) {
+    if (color.a == 0) return;
     const Stamp stamp_size = stamp_for(thickness);
-    for (int dy = 0; dy < stamp_size.size; ++dy)
-        for (int dx = 0; dx < stamp_size.size; ++dx)
-            paint_pixel(target, cx + stamp_size.offset + dx, cy + stamp_size.offset + dy, color);
+    const RectI hit = RectI{cx + stamp_size.offset, cy + stamp_size.offset, stamp_size.size, stamp_size.size}
+                          .intersected(target.bounds());
+    for (int y = hit.y; y < hit.bottom(); ++y) paint_span(target, y, hit.x, hit.right() - 1, color);
 }
 
 struct Ellipse {
@@ -92,37 +137,119 @@ bool inside_rounded_rect(int x, int y, RectI rect, int radius, int inset) {
     return dx * dx + dy * dy <= r * r;
 }
 
-// Paints the pixels of `box` whose center satisfies `inside`, clipped to the
-// target. The box must already cover the shape plus its thickness.
+// The pixels of one row, left to right. Empty when `first` is past `last`.
+struct Run {
+    int first = 1;
+    int last = 0;
+
+    [[nodiscard]] bool empty() const noexcept { return first > last; }
+};
+
+// The run of pixels in a row whose centers satisfy `inside`, which must hold
+// on one unbroken run of the row. `guess` is where the run is expected to lie
+// and `middle` the x the shape is symmetric about; the result is exact either
+// way.
 template <typename InsideFn>
-void paint_where(Target target, RectI box, Rgba8 color, InsideFn inside) {
-    const RectI area = box.intersected(target.pixels.bounds());
-    for (int y = area.y; y < area.bottom(); ++y)
-        for (int x = area.x; x < area.right(); ++x)
-            if (inside(x, y)) paint_pixel(target, x, y, color);
+Run settle_run(Run guess, float middle, InsideFn inside) {
+    int first = guess.first;
+    int last = guess.last;
+    while (first <= last && !inside(first)) ++first;
+    while (last >= first && !inside(last)) --last;
+    if (first > last) {
+        // A sliver can miss the guess and still hold the pixels beside the middle.
+        const int near = floor_to_int(middle - 0.5f);
+        if (inside(near)) {
+            first = last = near;
+        } else if (inside(near + 1)) {
+            first = last = near + 1;
+        } else {
+            return {};
+        }
+    }
+    while (inside(first - 1)) --first;
+    while (inside(last + 1)) ++last;
+    return {first, last};
+}
+
+// Paints the part of `outer` that `inner` leaves free.
+void paint_ring_row(Target target, int y, Run outer, Run inner, Rgba8 color) {
+    if (outer.empty()) return;
+    if (inner.empty()) {
+        paint_span(target, y, outer.first, outer.last, color);
+        return;
+    }
+    paint_span(target, y, outer.first, inner.first - 1, color);
+    paint_span(target, y, inner.last + 1, outer.last, color);
+}
+
+// The rows of `box` the target holds.
+Run rows_of(Target target, RectI box) {
+    const RectI area = box.intersected(target.bounds());
+    return area.empty() ? Run{} : Run{area.y, area.bottom() - 1};
+}
+
+Run ellipse_run(const Ellipse& ellipse, int y, float inset) {
+    const float rx = ellipse.rx - inset;
+    const float ry = ellipse.ry - inset;
+    if (rx <= 0.0f || ry <= 0.0f) return {};
+    const float dy = (pixel_center(y) - ellipse.cy) / ry;
+    const float rest = 1.0f - dy * dy;
+    if (rest < 0.0f) return {};
+    const float half = rx * std::sqrt(rest);
+    return settle_run({ceil_to_int(ellipse.cx - half - 0.5f), floor_to_int(ellipse.cx + half - 0.5f)},
+                      ellipse.cx, [&](int x) { return inside_ellipse(ellipse, pixel_center(x), pixel_center(y), inset); });
+}
+
+Run rounded_rect_run(RectI rect, int radius, int inset, int y) {
+    const RectI inner{rect.x + inset, rect.y + inset, rect.width - 2 * inset, rect.height - 2 * inset};
+    if (inner.empty()) return {};
+    const float r = std::min({static_cast<float>(radius), inner.width / 2.0f, inner.height / 2.0f});
+    const float py = pixel_center(y);
+    const float dy = py - std::clamp(py, inner.y + r, inner.bottom() - r);
+    if (dy * dy > r * r) return {};
+    const float half = std::sqrt(std::max(0.0f, r * r - dy * dy));
+    const float left = static_cast<float>(inner.x) + r - half - 0.5f;
+    const float right = static_cast<float>(inner.right()) - r + half - 0.5f;
+    return settle_run({ceil_to_int(left), floor_to_int(right)},
+                      static_cast<float>(inner.x) + static_cast<float>(inner.width) / 2.0f,
+                      [&](int x) { return inside_rounded_rect(x, y, rect, radius, inset); });
 }
 
 }  // namespace
 
+void RectSink::add_row(int y, int first, int last) {
+    if (!m_rects.empty()) {
+        RectI& previous = m_rects.back();
+        if (previous.bottom() == y && previous.x == first && previous.right() - 1 == last) {
+            ++previous.height;
+            return;
+        }
+    }
+    m_rects.push_back({first, y, last - first + 1, 1});
+}
+
 bool Target::allows(int x, int y) const noexcept {
-    if (!pixels.contains(x, y)) return false;
+    if (!bounds().contains(x, y)) return false;
     return clip == nullptr || clip->contains(x, y);
 }
 
 void draw_line(Target target, Point2f a, Point2f b, int thickness, Rgba8 color) {
+    if (color.a == 0) return;
+    const Stamp stamp_size = stamp_for(thickness);
+    const RectI target_bounds = target.bounds();
     int x0 = round_to_int(a.x);
     int y0 = round_to_int(a.y);
     const int x1 = round_to_int(b.x);
     const int y1 = round_to_int(b.y);
-
     const int dx = std::abs(x1 - x0);
     const int dy = -std::abs(y1 - y0);
     const int step_x = x0 < x1 ? 1 : -1;
     const int step_y = y0 < y1 ? 1 : -1;
     int error = dx + dy;
-
     while (true) {
-        stamp(target, x0, y0, thickness, color);
+        const RectI hit = RectI{x0 + stamp_size.offset, y0 + stamp_size.offset, stamp_size.size, stamp_size.size}
+                              .intersected(target_bounds);
+        for (int y = hit.y; y < hit.bottom(); ++y) paint_span(target, y, hit.x, hit.right() - 1, color);
         if (x0 == x1 && y0 == y1) break;
         const int twice = 2 * error;
         if (twice >= dy) {
@@ -137,35 +264,38 @@ void draw_line(Target target, Point2f a, Point2f b, int thickness, Rgba8 color) 
 }
 
 void draw_rect_fill(Target target, RectI rect, Rgba8 color) {
-    if (rect.empty()) return;
-    for (int y = rect.y; y < rect.bottom(); ++y) paint_span(target, y, rect.x, rect.right() - 1, color);
+    const RectI area = rect.intersected(target.bounds());
+    if (area.empty() || color.a == 0) return;
+    for (int y = area.y; y < area.bottom(); ++y) paint_span(target, y, area.x, area.right() - 1, color);
 }
 
 void draw_rect_outline(Target target, RectI rect, int thickness, Rgba8 color) {
     const int t = std::max(1, thickness);
-    if (rect.empty()) return;
+    if (rect.empty() || color.a == 0) return;
     if (t * 2 >= std::min(rect.width, rect.height)) {
         draw_rect_fill(target, rect, color);
         return;
     }
-    for (int i = 0; i < t; ++i) {
-        paint_span(target, rect.y + i, rect.x, rect.right() - 1, color);
-        paint_span(target, rect.bottom() - 1 - i, rect.x, rect.right() - 1, color);
-        for (int y = rect.y; y < rect.bottom(); ++y) {
-            paint_pixel(target, rect.x + i, y, color);
-            paint_pixel(target, rect.right() - 1 - i, y, color);
-        }
+    draw_rect_fill(target, {rect.x, rect.y, rect.width, t}, color);
+    draw_rect_fill(target, {rect.x, rect.bottom() - t, rect.width, t}, color);
+    const int middle_height = rect.height - 2 * t;
+    if (middle_height > 0) {
+        draw_rect_fill(target, {rect.x, rect.y + t, t, middle_height}, color);
+        draw_rect_fill(target, {rect.right() - t, rect.y + t, t, middle_height}, color);
     }
 }
 
 void draw_rounded_rect_fill(Target target, RectI rect, int radius, Rgba8 color) {
-    if (rect.empty()) return;
-    paint_where(target, rect, color,
-                [&](int x, int y) { return inside_rounded_rect(x, y, rect, radius, 0); });
+    if (rect.empty() || color.a == 0) return;
+    const Run rows = rows_of(target, rect);
+    for (int y = rows.first; y <= rows.last; ++y) {
+        const Run run = rounded_rect_run(rect, radius, 0, y);
+        paint_span(target, y, run.first, run.last, color);
+    }
 }
 
 void draw_rounded_rect_outline(Target target, RectI rect, int radius, int thickness, Rgba8 color) {
-    if (rect.empty()) return;
+    if (rect.empty() || color.a == 0) return;
     const int t = std::max(1, thickness);
     if (t * 2 >= std::min(rect.width, rect.height)) {
         draw_rounded_rect_fill(target, rect, radius, color);
@@ -173,30 +303,28 @@ void draw_rounded_rect_outline(Target target, RectI rect, int radius, int thickn
     }
     // The outline is the ring between the shape and the same shape inset by the
     // thickness, so thick corners stay concentric.
-    paint_where(target, bounds_rect(rect, t), color, [&](int x, int y) {
-        return inside_rounded_rect(x, y, rect, radius, 0) &&
-               !inside_rounded_rect(x, y, rect, radius, t);
-    });
+    const Run rows = rows_of(target, rect);
+    for (int y = rows.first; y <= rows.last; ++y)
+        paint_ring_row(target, y, rounded_rect_run(rect, radius, 0, y), rounded_rect_run(rect, radius, t, y), color);
 }
 
 void draw_ellipse_fill(Target target, RectI box, Rgba8 color) {
-    if (box.empty()) return;
+    if (box.empty() || color.a == 0) return;
     const Ellipse ellipse = ellipse_in(box);
-    paint_where(target, box, color, [&](int x, int y) {
-        return inside_ellipse(ellipse, pixel_center(x), pixel_center(y), 0.0f);
-    });
+    const Run rows = rows_of(target, box);
+    for (int y = rows.first; y <= rows.last; ++y) {
+        const Run run = ellipse_run(ellipse, y, 0.0f);
+        paint_span(target, y, run.first, run.last, color);
+    }
 }
 
 void draw_ellipse_outline(Target target, RectI box, int thickness, Rgba8 color) {
-    if (box.empty()) return;
-    const int t = std::max(1, thickness);
+    if (box.empty() || color.a == 0) return;
+    const float t = static_cast<float>(std::max(1, thickness));
     const Ellipse ellipse = ellipse_in(box);
-    paint_where(target, bounds_rect(box, t), color, [&](int x, int y) {
-        const float px = pixel_center(x);
-        const float py = pixel_center(y);
-        return inside_ellipse(ellipse, px, py, 0.0f) &&
-               !inside_ellipse(ellipse, px, py, static_cast<float>(t));
-    });
+    const Run rows = rows_of(target, box);
+    for (int y = rows.first; y <= rows.last; ++y)
+        paint_ring_row(target, y, ellipse_run(ellipse, y, 0.0f), ellipse_run(ellipse, y, t), color);
 }
 
 void draw_polyline(Target target, std::span<const Point2f> points, int thickness, Rgba8 color,
@@ -212,8 +340,9 @@ void draw_polyline(Target target, std::span<const Point2f> points, int thickness
 }
 
 void draw_polygon_fill(Target target, std::span<const Point2f> points, Rgba8 color) {
-    if (points.size() < kMinPolygonPoints) return;
-    const RectI box = bounds_points(points, 0).intersected(target.pixels.bounds());
+    if (points.size() < kMinPolygonPoints || color.a == 0) return;
+    const RectI box = bounds_points(points, 0).intersected(target.bounds());
+    if (box.empty()) return;
     std::vector<float> crossings;
     for (int y = box.y; y < box.bottom(); ++y) {
         const float scan = pixel_center(y);
@@ -228,12 +357,15 @@ void draw_polygon_fill(Target target, std::span<const Point2f> points, Rgba8 col
 
 void draw_glyph(Target target, int x, int y, int width, int height, int stride,
                 const std::uint8_t* coverage, Rgba8 color) {
-    if (coverage == nullptr || width <= 0 || height <= 0) return;
-    for (int row = 0; row < height; ++row) {
-        const std::uint8_t* line = coverage + static_cast<std::size_t>(row) * stride;
-        for (int column = 0; column < width; ++column) {
-            if (line[column] == 0) continue;
-            paint_pixel_with_coverage(target, x + column, y + row, color, unit_from_byte(line[column]));
+    if (coverage == nullptr || width <= 0 || height <= 0 || color.a == 0) return;
+    const RectI clipped = RectI{x, y, width, height}.intersected(target.bounds());
+    if (clipped.empty()) return;
+    for (int row = clipped.y; row < clipped.bottom(); ++row) {
+        const std::uint8_t* line = coverage + static_cast<std::size_t>(row - y) * stride;
+        for (int column = clipped.x; column < clipped.right(); ++column) {
+            const std::uint8_t alpha = line[column - x];
+            if (alpha == 0) continue;
+            paint_pixel_with_coverage(target, column, row, color, unit_from_byte(alpha));
         }
     }
 }

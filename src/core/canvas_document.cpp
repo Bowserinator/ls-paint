@@ -1,10 +1,22 @@
 #include "core/canvas_document.hpp"
 
+#include "config.hpp"
+#include "utils/timing.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <utility>
 
 namespace lsp {
+
+namespace {
+
+bool fits_canvas(int width, int height) {
+    return width > 0 && height > 0 && width <= kMaxCanvasDimension && height <= kMaxCanvasDimension;
+}
+
+}  // namespace
+
 
 namespace {
 
@@ -30,12 +42,13 @@ void CanvasDocument::set_transparent_color(std::optional<Rgba8> color) {
 }
 
 PixelBuffer CanvasDocument::snapshot() const {
+    const timing::Scoped timed(timing::Snapshot);
     return m_backend->read_region(bounds());
 }
 
 PixelBuffer CanvasDocument::flattened() const {
     // A block that has not been flushed yet is not in the picture either.
-    return m_floating && m_with_floating.width() > 0 ? m_with_floating : snapshot();
+    return m_floating && m_block_placed ? m_backend->read_display(bounds()) : snapshot();
 }
 
 void CanvasDocument::replace_backend(std::unique_ptr<ICanvasBackend> backend) {
@@ -50,13 +63,21 @@ void CanvasDocument::replace_backend(std::unique_ptr<ICanvasBackend> backend) {
 
 PixelBuffer CanvasDocument::display_region(RectI region) const {
     region = region.intersected(bounds());
-    if (m_floating && m_with_floating.width() > 0) return m_with_floating.copy_region(region);
+    if (m_floating && m_block_placed) return m_backend->read_display(region);
     return m_backend->read_region(region);
 }
 
 PixelBuffer CanvasDocument::display_reduced(RectI region, int factor) const {
-    if (m_floating && m_with_floating.width() > 0) return {};
     return m_backend->read_reduced(region.intersected(bounds()), factor);
+}
+
+PixelBuffer CanvasDocument::read_block(RectI region) const {
+    return m_backend->read_region(region.intersected(bounds()));
+}
+
+void CanvasDocument::write_block(Point2i origin, const PixelBuffer& block) {
+    if (block.width() <= 0 || block.height() <= 0) return;
+    m_backend->write_region({origin.x, origin.y, block.width(), block.height()}, block);
 }
 
 void CanvasDocument::write_pixels(const PixelBuffer& pixels, RectI region) {
@@ -65,10 +86,25 @@ void CanvasDocument::write_pixels(const PixelBuffer& pixels, RectI region) {
     m_backend->write_region(region, pixels.copy_region(region));
 }
 
+namespace {
+
+void write_delta_tiles(ICanvasBackend& backend, const PixelDelta& delta, bool before) {
+    std::vector<RectI> areas;
+    std::vector<PixelBuffer> tiles;
+    delta.for_each_tile(before, [&](RectI area, const PixelBuffer& pixels) {
+        areas.push_back(area);
+        tiles.push_back(pixels);
+    });
+    backend.write_regions(areas, tiles);
+}
+
+}  // namespace
+
 void CanvasDocument::undo_delta(const PixelDelta& delta) {
     if (delta.empty()) return;
+    const timing::Scoped timed(timing::UndoApply);
     if (!delta.has_bands()) {
-        delta.for_each_tile(true, [&](RectI area, const PixelBuffer& pixels) { m_backend->write_region(area, pixels); });
+        write_delta_tiles(*m_backend, delta, true);
         return;
     }
     PixelBuffer pixels = snapshot();
@@ -78,8 +114,9 @@ void CanvasDocument::undo_delta(const PixelDelta& delta) {
 
 void CanvasDocument::redo_delta(const PixelDelta& delta) {
     if (delta.empty()) return;
+    const timing::Scoped timed(timing::UndoApply);
     if (!delta.has_bands()) {
-        delta.for_each_tile(false, [&](RectI area, const PixelBuffer& pixels) { m_backend->write_region(area, pixels); });
+        write_delta_tiles(*m_backend, delta, false);
         return;
     }
     PixelBuffer pixels = snapshot();
@@ -93,38 +130,33 @@ std::optional<RectI> CanvasDocument::flush() {
     if (m_dirty.empty()) return std::nullopt;
     const RectI region = m_dirty;
     m_dirty = {};
-    if (!m_floating) {
-        m_backend->set_floating(nullptr, std::nullopt);
-        m_with_floating = {};
-        return region;
-    }
-    // Only the part that changed is read again from the backend, which lays the
-    // block over the canvas.
-    m_backend->set_floating(&*m_floating, m_transparent_color);
-    if (m_with_floating.width() == 0) {
-        m_with_floating = m_backend->read_display(bounds());
-    } else {
-        m_with_floating.blit(region.x, region.y, m_backend->read_display(region));
-    }
+    // The backend lays the block over the canvas, and only gives the picture
+    // back when it is asked for.
+    m_block_placed = m_floating.has_value();
+    m_backend->set_floating(m_floating ? &*m_floating : nullptr, m_transparent_color);
     return region;
 }
 
 void CanvasDocument::rebuild_flattened() {
     m_generation = next_generation.fetch_add(1);
-    m_with_floating = {};
+    m_block_placed = false;
     m_dirty = {};
     mark_dirty(bounds());
 }
 
-void CanvasDocument::replace_pixels(const PixelBuffer& pixels) {
-    if (pixels.width() != width() || pixels.height() != height())
+bool CanvasDocument::replace_pixels(const PixelBuffer& pixels) {
+    if (pixels.width() != width() || pixels.height() != height()) {
         m_backend->resize(pixels.width(), pixels.height(), kTransparent);
+        // A backend that cannot hold the size keeps the one it had.
+        if (pixels.width() != width() || pixels.height() != height()) return false;
+    }
     m_backend->write_region(pixels.bounds(), pixels);
+    return true;
 }
 
 void CanvasDocument::restore(PixelBuffer pixels) {
-    if (pixels.width() <= 0 || pixels.height() <= 0) return;
-    replace_pixels(pixels);
+    if (!fits_canvas(pixels.width(), pixels.height())) return;
+    if (!replace_pixels(pixels)) return;
     rebuild_flattened();
     // Restoring pixels says nothing about the selection: geometry commands
     // hand the mask back themselves, anything else starts deselected.
@@ -132,16 +164,20 @@ void CanvasDocument::restore(PixelBuffer pixels) {
     m_floating.reset();
 }
 
-void CanvasDocument::swap_pixels(PixelBuffer& pixels) {
-    if (pixels.width() <= 0 || pixels.height() <= 0) return;
+bool CanvasDocument::swap_pixels(PixelBuffer& pixels) {
+    if (!fits_canvas(pixels.width(), pixels.height())) return false;
     PixelBuffer current = snapshot();
-    replace_pixels(pixels);
+    if (!replace_pixels(pixels)) return false;
     pixels = std::move(current);
     rebuild_flattened();
+    return true;
 }
 
 void CanvasDocument::resize(int width, int height, Rgba8 fill) {
+    if (!fits_canvas(width, height)) return;
+    const timing::Scoped timed(timing::Resize);
     m_backend->resize(width, height, fill);
+    if (this->width() != width || this->height() != height) return;
     rebuild_flattened();
     m_selection = SelectionMask(width, height);
     m_floating.reset();
@@ -154,10 +190,13 @@ void CanvasDocument::crop_to(RectI region) {
 }
 
 void CanvasDocument::scale(int width, int height) {
+    if (!fits_canvas(width, height)) return;
     restore(snapshot().scaled(width, height));
 }
 
 void CanvasDocument::skew(float horizontal_degrees, float vertical_degrees, Rgba8 fill) {
+    // A shear past the largest canvas gives an empty picture, which restore()
+    // leaves alone.
     restore(snapshot().skewed_horizontal(horizontal_degrees, fill).skewed_vertical(vertical_degrees, fill));
 }
 

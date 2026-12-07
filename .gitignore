@@ -46,7 +46,7 @@ build-deb/
 build-appimage/
 build-flatpak/
 dist/
-tools/
+/tools/
 
 # Agent goal/task state
 .pi/

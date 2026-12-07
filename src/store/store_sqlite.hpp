@@ -52,7 +52,9 @@ private:
     // Makes sure the table exists, closing the database when it cannot.
     [[nodiscard]] bool create_table();
     void close_db();
-    [[nodiscard]] bool database_is_healthy() const;
+    // True only when the file is known to be damaged. A busy, locked or
+    // unreadable file is not: it may be in use by another instance.
+    [[nodiscard]] bool database_is_corrupt() const;
     // Moves a corrupted database aside and starts a fresh one in its place.
     void recover_from_corruption();
 

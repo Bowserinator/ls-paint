@@ -9,6 +9,7 @@
 #include "canvas/canvas_backend.hpp"
 #include "canvas/gl_canvas_backend.hpp"
 #include "gl/gl_context.hpp"
+#include "utils/timing.hpp"
 
 namespace lsp {
 
@@ -52,6 +53,12 @@ void DirectCanvas::set_level(int level) {
 void DirectCanvas::request_frame() {
     if (!m_active) return;
     m_changed = true;
+    m_window.window().request_redraw();
+}
+
+void DirectCanvas::request_art() {
+    if (!m_active) return;
+    m_art_changed = true;
     m_window.window().request_redraw();
 }
 
@@ -112,21 +119,36 @@ void DirectCanvas::adopt() {
     });
 }
 
-void DirectCanvas::show() {
-    if (!m_changed) return;
-    // A step of a stroke holds the document; the next frame shows its result.
-    std::unique_lock lock(m_controller.document_mutex(), std::try_to_lock);
-    if (!lock.owns_lock()) {
-        // Asking for another frame waits until this one is done.
-        slint::invoke_from_event_loop([this] { m_window.window().request_redraw(); });
+void DirectCanvas::show_art() {
+    m_art_changed = false;
+    const std::lock_guard lock(m_controller.document_mutex());
+    const TextureHandle texture = m_controller.document().backend().art_texture();
+    auto& overlay = m_window.global<ShapeOverlay>();
+    if (!texture.valid()) {
+        overlay.set_art(slint::Image());
         return;
     }
+    overlay.set_art(slint::Image::create_from_borrowed_gl_2d_rgba_texture(
+        static_cast<std::uint32_t>(texture.id),
+        slint::Size<std::uint32_t>{static_cast<std::uint32_t>(texture.width), static_cast<std::uint32_t>(texture.height)}));
+}
+
+void DirectCanvas::show() {
+    if (m_art_changed) show_art();
+    if (!m_changed) return;
+    const timing::Clock::time_point asked = timing::Clock::now();
+    m_controller.input().window_waiting() = true;
+    const std::lock_guard lock(m_controller.document_mutex());
+    m_controller.input().window_waiting() = false;
+    const timing::Clock::time_point began = timing::Clock::now();
+    timing::add(timing::WindowWait, began - asked);
     const TextureHandle texture = m_controller.document().backend().display_texture(m_level);
     if (!texture.valid()) return;
     m_changed = false;
     m_window.set_direct_canvas(slint::Image::create_from_borrowed_gl_2d_rgba_texture(
         static_cast<std::uint32_t>(texture.id),
         slint::Size<std::uint32_t>{static_cast<std::uint32_t>(texture.width), static_cast<std::uint32_t>(texture.height)}));
+    timing::add(timing::Frame, timing::Clock::now() - began);
 }
 
 }  // namespace lsp

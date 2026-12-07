@@ -28,6 +28,8 @@ public:
     void set_level(int level);
     // Shows what the canvas holds now.
     void request_frame();
+    // Shows the picture the canvas holds for the shape being drawn.
+    void request_art();
 
 private:
     void on_rendering(slint::RenderingState state, slint::GraphicsAPI api);
@@ -35,6 +37,7 @@ private:
     // Tells the user why the canvas is shown as tiles.
     void report_failure(std::string reason);
     void show();
+    void show_art();
 
     AppWindow& m_window;
     AppController& m_controller;
@@ -43,6 +46,7 @@ private:
     bool m_active = false;
     bool m_window_set_up = false;
     bool m_changed = false;
+    bool m_art_changed = false;
     int m_level = 0;
 };
 

@@ -22,6 +22,7 @@ void InputRouter::pointer_down(ToolId tool, Point2f position, PointerButton butt
         m_worker.begin(*instance, position, button, m_context.brush, m_context.colors);
         return;
     }
+    const std::lock_guard document(m_document_mutex);
     // Any tool other than the selection tool applies a floating selection
     // first: the stroke about to start belongs to the layer underneath it.
     if (tool != ToolId::Selection) m_context.commit_selection();
@@ -40,7 +41,10 @@ void InputRouter::pointer_move(ToolId tool, Point2f position, bool shift) {
     }
     ITool* instance = m_active != nullptr ? m_active : m_registry.find(tool);
     // A freehand tool has nothing to follow between gestures.
-    if (instance && !instance->runs_off_ui_thread()) instance->on_pointer_move(m_context, position);
+    if (instance && !instance->runs_off_ui_thread()) {
+        const std::lock_guard document(m_document_mutex);
+        instance->on_pointer_move(m_context, position);
+    }
 }
 
 void InputRouter::pointer_up(Point2f position, PointerButton button) {
@@ -49,6 +53,7 @@ void InputRouter::pointer_up(Point2f position, PointerButton button) {
         m_worker.end(position);
         m_threaded = false;
     } else {
+        const std::lock_guard document(m_document_mutex);
         m_active->on_pointer_up(m_context, position);
     }
     m_active = nullptr;
@@ -62,6 +67,7 @@ void InputRouter::pointer_cancel() {
             m_worker.cancel();
             m_threaded = false;
         } else {
+            const std::lock_guard document(m_document_mutex);
             (void)m_active->on_cancel(m_context);
         }
         m_active = nullptr;
@@ -71,6 +77,7 @@ void InputRouter::pointer_cancel() {
 void InputRouter::key(ToolId tool, std::string_view text) {
     // Mid-gesture keys belong to the gesture, not to the tool's idle handling.
     if (m_active) return;
+    const std::lock_guard document(m_document_mutex);
     if (ITool* instance = m_registry.find(tool)) instance->on_key_pressed(m_context, text);
 }
 
@@ -79,19 +86,22 @@ bool InputRouter::cancel(ToolId tool) {
         if (m_threaded) {
             m_worker.cancel();
             m_threaded = false;
-        } else if (!m_active->on_cancel(m_context)) {
-            return false;
+        } else {
+            const std::lock_guard document(m_document_mutex);
+            if (!m_active->on_cancel(m_context)) return false;
         }
         m_active = nullptr;
         return true;
     }
     // Nothing in flight: the selected tool may still have something to abandon,
     // such as a block hovering over the canvas.
+    const std::lock_guard document(m_document_mutex);
     ITool* instance = m_registry.find(tool);
     return instance != nullptr && instance->on_cancel(m_context);
 }
 
 void InputRouter::double_click(ToolId tool) {
+    const std::lock_guard document(m_document_mutex);
     if (ITool* instance = m_registry.find(tool)) instance->on_double_click(m_context);
 }
 
@@ -105,7 +115,16 @@ void InputRouter::deactivate(ToolId tool) {
         }
         m_active = nullptr;
     }
+    const std::lock_guard document(m_document_mutex);
     if (ITool* instance = m_registry.find(tool)) instance->on_deactivate(m_context);
+}
+
+void InputRouter::frame(ToolId tool) {
+    if (ITool* instance = m_registry.find(tool)) instance->on_frame(m_context);
+}
+
+void InputRouter::options_changed(ToolId tool) {
+    if (ITool* instance = m_registry.find(tool)) instance->on_options_changed(m_context);
 }
 
 }  // namespace lsp

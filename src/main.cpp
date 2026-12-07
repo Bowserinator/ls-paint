@@ -11,9 +11,11 @@
 #include "appwindow.h"
 #include "canvas/canvas_backend.hpp"
 #include "canvas/gl_canvas_backend.hpp"
+#include "io/clipboard.hpp"
 #include "ui/ui_state.hpp"
 #include "utils/env.hpp"
 #include "utils/language.hpp"
+#include "utils/timing.hpp"
 
 #ifdef _WIN32
 #include <stdlib.h>
@@ -73,10 +75,16 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "ls_paint: window scale factor %.2f\n", static_cast<double>(window->window().scale_factor()));
     ui.restore_settings();
     if (const auto file = lsp::startup_file(argc, argv)) (void)ui.open_startup_file(*file);
+    slint::Timer timing_timer;
+    if (debug) {
+        lsp::timing::enabled = true;
+        timing_timer.start(slint::TimerMode::Repeated, std::chrono::seconds(1), [] { lsp::timing::report(); });
+    }
     // The canvas moves to the card once the window has set up its renderer.
     slint::Timer::single_shot(std::chrono::seconds(1), [&controller] { log_canvas_backend(controller); });
     std::fprintf(stderr, "ls_paint: event loop starting\n");
     window->run();
+    lsp::Clipboard::finish_writes();
     log_canvas_backend(controller);
     std::fprintf(stderr, "ls_paint: event loop ended\n");
     return 0;

@@ -55,9 +55,17 @@ public:
     // unclipped region, row-major, 0/1) and recomputes the bounds.
     void replace_region(RectI region, const std::vector<std::uint8_t>& bytes);
 
+    // Makes the mask hold the cells `bytes` give inside `region` (laid out for
+    // the unclipped region, row-major, 0/1) and nothing outside it.
+    void assign_region(RectI region, const std::vector<std::uint8_t>& bytes);
+
     // Reads the mask inside `region` as 0/1 bytes laid out for the unclipped
     // region; positions outside the canvas read as 0.
     [[nodiscard]] std::vector<std::uint8_t> extract_region(RectI region) const;
+
+    // The 0/1 cells of row `y`. Empty when the mask holds no cells or the row
+    // is off the canvas.
+    [[nodiscard]] std::span<const std::uint8_t> row(int y) const noexcept;
 
 private:
     [[nodiscard]] static std::uint64_t next_revision() noexcept;
@@ -66,6 +74,9 @@ private:
     [[nodiscard]] std::vector<std::uint8_t>& writable();
     // Replaces the cells with a fresh, all-clear set.
     void reset_cells();
+    // Leaves every cell clear, keeping the cells' storage when no copy shares
+    // it, so only the part that was set has to be wiped.
+    void wipe_cells();
     void recompute_bounds();
     [[nodiscard]] std::uint8_t& cell(int x, int y);
     [[nodiscard]] std::uint8_t cell(int x, int y) const;

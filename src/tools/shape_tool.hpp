@@ -55,7 +55,10 @@ enum class ShapeTexture { None, Solid, Crayon, Marker, Oil, NaturalPencil, Water
 
 inline constexpr int kMinShapeThickness = 1;
 inline constexpr int kMaxShapeThickness = 32;
-inline constexpr int kDefaultCornerRadius = 8;
+// The corner of the rounded rectangle's ribbon glyph and of the callouts.
+inline constexpr float kGlyphCornerRadius = 8.0f;
+// The corner of a rounded rectangle drawn on the canvas.
+inline constexpr int kDefaultCornerRadius = 32;
 
 struct ShapeOptions {
     ShapeId kind = ShapeId::Rectangle;
@@ -63,6 +66,8 @@ struct ShapeOptions {
     ShapeTexture fill = ShapeTexture::None;
     int thickness = kMinShapeThickness;  // px
     int corner_radius = kDefaultCornerRadius;
+    // How much of the shape shows through over what is under it, as a whole.
+    float opacity = 1.0f;
 };
 
 // What the shape tool shows while a gesture is running.
@@ -72,6 +77,13 @@ struct ShapePreview {
     // the sheet's top left sits in the document.
     PixelBuffer pixels;
     RectI region;
+    // The squares of the sheet, in the document, that the shape was painted in.
+    // Nothing needs showing anywhere else.
+    std::vector<RectI> tiles;
+    // Whether the picture is held by the graphics card instead, over `region`.
+    bool on_card = false;
+    // How strongly the picture is shown over the canvas.
+    float opacity = 1.0f;
     // Differs whenever the pixels do.
     std::uint64_t revision = 0;
     // What the shape can be grabbed by while it is still editable: the box that
@@ -95,9 +107,11 @@ namespace shape {
 
 // Outline of `kind` in canvas pixels. ShapeId::Polygon returns `polygon`
 // unchanged and ShapeId::Curve bends towards its single point, if it has one;
-// every other kind ignores it.
+// every other kind ignores it. `corner_radius` is the corner of a rounded
+// rectangle.
 [[nodiscard]] std::vector<Point2f> outline(ShapeId kind, Point2f a, Point2f b,
-                                           std::span<const Point2f> polygon);
+                                           std::span<const Point2f> polygon,
+                                           float corner_radius = kGlyphCornerRadius);
 
 // `point` turned clockwise by `degrees` about the middle of `box`'s pixels.
 [[nodiscard]] Point2f turned_about_middle(RectI box, Point2f point, float degrees);
@@ -132,6 +146,8 @@ public:
     void on_double_click(ToolContext& context) override;
     bool on_cancel(ToolContext& context) override;
     void on_deactivate(ToolContext& context) override;
+    void on_frame(ToolContext& context) override;
+    void on_options_changed(ToolContext& context) override;
 
 private:
     // What a drag on a pending shape is moving.
@@ -141,7 +157,6 @@ private:
     void start_drag(ToolContext& context, Point2f position, PointerButton button);
     void update_preview(ToolContext& context, Point2f cursor);
     void finish_drag(ToolContext& context, Point2f end);
-    void update_curve_preview(ToolContext& context);
     void commit_curve(ToolContext& context);
     void cancel_curve(ToolContext& context);
     void close_polygon(ToolContext& context);
@@ -149,7 +164,6 @@ private:
 
     // A finished drag stays unpainted so it can still be resized. The next
     // press elsewhere, Enter or leaving the tool paints it; Escape drops it.
-    void publish_pending(ToolContext& context);
     void commit_pending(ToolContext& context);
     void cancel_pending(ToolContext& context);
     [[nodiscard]] bool grab_pending(ToolContext& context, Point2f position);
@@ -164,12 +178,29 @@ private:
     [[nodiscard]] Grab grab_at(const ToolContext& context, Point2f position) const;
     void hide_preview(ToolContext& context);
 
+    // Whether the tool holds a shape that has not been painted yet.
+    [[nodiscard]] bool holds_shape() const noexcept;
+    // Records what the shape looks like now. The grips follow at once, the
+    // pixels are painted when the next frame is shown.
+    void invalidate_preview(ToolContext& context);
+    void paint_preview(ToolContext& context);
+    // The shape's paint with the line thick enough to show on screen at the
+    // current zoom.
+    [[nodiscard]] ShapePaint preview_paint(const ToolContext& context) const;
+    // Whether the line has to be drawn thicker than chosen to show on screen.
+    [[nodiscard]] bool preview_line_thin(const ToolContext& context) const;
+
     bool m_dragging = false;
+    PointerButton m_button = PointerButton::Primary;
+    bool m_preview_stale = false;
+    int m_preview_thickness = 0;
     ShapeId m_kind = ShapeId::Rectangle;
     ShapePaint m_paint;
     Point2f m_origin{};
     Point2f m_end{};
     Point2f m_cursor{};
+    // Where the shape being dragged out ends.
+    Point2f m_drag_end{};
     std::vector<Point2f> m_polygon;
     bool m_polygon_open = false;
     bool m_curve_pending = false;

@@ -1,6 +1,7 @@
 #include "utils/platform_paths.hpp"
 
 #include <string>
+#include <string_view>
 #include <system_error>
 
 #ifdef _WIN32
@@ -44,6 +45,10 @@ std::optional<std::filesystem::path> executable_path() {
     std::error_code error;
     std::filesystem::path path = std::filesystem::read_symlink("/proc/self/exe", error);
     if (error) return std::nullopt;
+    // A program replaced while it runs reads back with this suffix.
+    constexpr std::string_view kDeleted = " (deleted)";
+    std::string name = path.native();
+    if (name.ends_with(kDeleted)) path = name.substr(0, name.size() - kDeleted.size());
     return path;
 #else
     return std::nullopt;

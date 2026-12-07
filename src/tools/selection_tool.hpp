@@ -26,6 +26,12 @@ private:
     void finish_resize_drag(ToolContext& context, Point2f position);
     // Scaling always applies to the contents, not just the outline.
     void lift_for_resize(ToolContext& context);
+    // Lifts the selection's contents if they are not floating yet, reading only
+    // the pixels they cover.
+    void lift_selection(ToolContext& context);
+    // Puts the document back to the selection the drag began with, with the
+    // contents lifted, which they are read for once per drag.
+    void restore_lifted(ToolContext& context);
     void rotate_to(ToolContext& context, Point2f position);
     void finish_rotate_drag(ToolContext& context, Point2f position);
 
@@ -48,6 +54,11 @@ private:
     // copy, which by then may have been translated, rotated or rescaled.
     SelectionMask m_mask_before;
     std::optional<FloatingContents> m_float_before;
+    // The selection's contents lifted as the drag began, when nothing floated
+    // then, so a frame that starts over does not read the canvas again.
+    std::optional<FloatingContents> m_lifted;
+    // Whether the contents are being shown stretched, without resampling.
+    bool m_stretching = false;
 
     SelectionHandle m_handle = SelectionHandle::Nw;
     RectI m_resize_bounds;   // bounds the drag started from

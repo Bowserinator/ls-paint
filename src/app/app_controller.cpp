@@ -1,6 +1,7 @@
 #include "app/app_controller.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "config.hpp"
 #include "history/commands/canvas_resize_command.hpp"
@@ -22,6 +23,7 @@ AppController::AppController(CanvasBackendKind backend)
 
 void AppController::commit_text(Point2f origin, std::string_view text, Rgba8 color, std::optional<RectI> box,
                                 std::span<const TextStyle> styles) {
+    const std::lock_guard lock(m_document_mutex);
     if (text.empty()) return;
     PixelBuffer pixels = m_document.snapshot();
     raster::Target target{pixels, &m_document.selection()};
@@ -43,31 +45,41 @@ void AppController::commit_text(Point2f origin, std::string_view text, Rgba8 col
 }
 
 void AppController::resize_canvas(int width, int height, Rgba8 fill) {
+    const std::lock_guard lock(m_document_mutex);
+    if (width <= 0 || height <= 0 || width > kMaxCanvasDimension || height > kMaxCanvasDimension) return;
     if (width == m_document.width() && height == m_document.height()) return;
-    edit_geometry([&] { m_document.resize(width, height, m_document.vacated(fill)); });
+    edit_geometry([&] { m_document.resize(width, height, m_document.vacated(fill)); }, true);
 }
 
 void AppController::crop_to_selection() {
+    const std::lock_guard lock(m_document_mutex);
     const RectI region = m_document.selection().bounds();
     if (region.empty()) return;
     edit_geometry([&] { m_document.crop_to(region); });
 }
 
 void AppController::rotate(CanvasDocument::Rotation rotation) {
+    const std::lock_guard lock(m_document_mutex);
     edit_geometry([&] { m_document.rotate(rotation); });
 }
 
 void AppController::flip_horizontal() {
+    const std::lock_guard lock(m_document_mutex);
     edit_geometry([&] { m_document.flip_horizontal(); });
 }
 
 void AppController::flip_vertical() {
+    const std::lock_guard lock(m_document_mutex);
     edit_geometry([&] { m_document.flip_vertical(); });
 }
 
 void AppController::resize_and_skew(int width, int height, float horizontal_degrees,
                                     float vertical_degrees, Rgba8 fill) {
-    if (width <= 0 || height <= 0) return;
+    const std::lock_guard lock(m_document_mutex);
+    if (width <= 0 || height <= 0 || width > kMaxCanvasDimension || height > kMaxCanvasDimension) return;
+    // A degree that is not a number is no shear at all.
+    if (!std::isfinite(horizontal_degrees)) horizontal_degrees = 0.0f;
+    if (!std::isfinite(vertical_degrees)) vertical_degrees = 0.0f;
     const bool skewed = horizontal_degrees != 0.0f || vertical_degrees != 0.0f;
 
     if (m_document.selection().active()) {
@@ -84,12 +96,16 @@ void AppController::resize_and_skew(int width, int height, float horizontal_degr
             edit.mask_after = std::move(step.mask_after);
             edit.float_after = std::move(step.float_after);
         };
-        if (width != bounds.width || height != bounds.height)
-            absorb(scale_contents(m_document.snapshot(), m_document.selection(),
-                                  m_document.floating(), width, height, vacated));
-        if (skewed)
-            absorb(skew_contents(m_document.snapshot(), m_document.selection(),
-                                 m_document.floating(), horizontal_degrees, vertical_degrees, vacated));
+        if (width != bounds.width || height != bounds.height) {
+            const LiftSource source = lift_source();
+            absorb(scale_contents(source.pixels, m_document.selection(), m_document.floating(), width, height,
+                                  vacated, source.origin));
+        }
+        if (skewed) {
+            const LiftSource source = lift_source();
+            absorb(skew_contents(source.pixels, m_document.selection(), m_document.floating(),
+                                 horizontal_degrees, vertical_degrees, vacated, source.origin));
+        }
         push_selection_edit(std::move(edit));
         return;
     }
@@ -99,19 +115,24 @@ void AppController::resize_and_skew(int width, int height, float horizontal_degr
     edit_geometry([&] {
         if (resized) m_document.scale(width, height);
         if (skewed) m_document.skew(horizontal_degrees, vertical_degrees, m_document.vacated(fill));
-    });
+    }, true);
 }
 
 // Whole-image geometry always ends deselected: the mask belongs to the old
 // geometry, so only undo has anything to put back.
 void AppController::push_geometry_edit(PixelBuffer before, SelectionMask selection_before) {
+    const std::lock_guard lock(m_document_mutex);
     m_history.push(std::make_unique<CanvasResizeCommand>(std::move(before), std::move(selection_before),
                                                          std::nullopt));
 }
 
-void AppController::commit_selection_contents() { m_context.commit_selection(); }
+void AppController::commit_selection_contents() {
+    const std::lock_guard lock(m_document_mutex);
+    m_context.commit_selection();
+}
 
 bool AppController::discard_floating() {
+    const std::lock_guard lock(m_document_mutex);
     if (!m_document.floating()) return false;
     m_document.floating().reset();
     m_document.selection().clear();
@@ -122,6 +143,7 @@ bool AppController::discard_floating() {
 // Makes a floating block the live selection: the contents hover over the
 // canvas while the mask — and so the marching ants — describes where they sit.
 void AppController::install_floating(FloatingContents contents) {
+    const std::lock_guard lock(m_document_mutex);
     const RectI position = contents.position;
     const std::vector<std::uint8_t> mask = contents.mask;
     m_document.floating() = std::move(contents);
@@ -130,22 +152,36 @@ void AppController::install_floating(FloatingContents contents) {
     m_document.mark_dirty(position);
 }
 
+void AppController::undo() {
+    const std::lock_guard lock(m_document_mutex);
+    m_history.undo();
+}
+
+void AppController::redo() {
+    const std::lock_guard lock(m_document_mutex);
+    m_history.redo();
+}
+
 void AppController::select_all() {
+    const std::lock_guard lock(m_document_mutex);
     commit_selection_contents();
     m_document.selection().fill_rect(m_document.bounds());
 }
 
 void AppController::invert_selection() {
+    const std::lock_guard lock(m_document_mutex);
     commit_selection_contents();
     m_document.selection().invert();
 }
 
 void AppController::clear_selection() {
+    const std::lock_guard lock(m_document_mutex);
     commit_selection_contents();
     m_document.selection().clear();
 }
 
 void AppController::set_transparent_selection(bool on) {
+    const std::lock_guard lock(m_document_mutex);
     m_transparent_selection = on;
     refresh_transparent_color();
 }
@@ -162,6 +198,7 @@ void AppController::refresh_transparent_color() {
 }
 
 void AppController::push_selection_edit(SelectionEdit edit) {
+    const std::lock_guard lock(m_document_mutex);
     if (edit.empty()) return;
     // A float-only edit never touches a pixel region, but taking the float
     // away (or moving it) repaints everything it covered.
@@ -173,29 +210,63 @@ void AppController::push_selection_edit(SelectionEdit edit) {
 }
 
 void AppController::copy_selection() {
-    if (m_document.floating()) {
-        m_clipboard = capture_floating(*m_document.floating(), m_document.bounds());
-    } else {
-        m_clipboard = capture_clipboard(m_document.snapshot(), m_document.selection());
-    }
-    // The same pixels also go to the system clipboard, so they can be pasted
-    // into another application. The selection clipboard already holds them.
-    (void)copy_to_clipboard();
+    const std::lock_guard lock(m_document_mutex);
+    (void)copy_selected_block();
 }
 
 void AppController::cut_selection() {
-    copy_selection();
-    delete_selection_contents();
+    const std::lock_guard lock(m_document_mutex);
+    erase_selected(copy_selected_block());
 }
 
 void AppController::delete_selection_contents() {
-    PixelBuffer pixels = m_document.snapshot();
-    SelectionEdit edit = erase_contents(pixels, m_document.selection(), m_document.floating(), vacated_fill());
-    m_document.write_pixels(pixels, edit.region);
+    const std::lock_guard lock(m_document_mutex);
+    erase_selected({});
+}
+
+PixelBuffer AppController::copy_selected_block() {
+    const std::lock_guard lock(m_document_mutex);
+    const SelectionMask& selection = m_document.selection();
+    if (m_document.floating() || !selection.active() || selection.bounds().empty()) {
+        // With nothing selected the whole canvas goes to the system clipboard,
+        // so a selection copied earlier must not be pasted in its place.
+        m_clipboard = m_document.floating() ? capture_floating(*m_document.floating(), m_document.bounds())
+                                            : ClipboardContent{};
+        // The same pixels also go to the system clipboard, so they can be
+        // pasted into another application. The selection clipboard already
+        // holds them.
+        (void)copy_to_clipboard();
+        return {};
+    }
+
+    // Only the selection's own pixels are read, once, and shared by both
+    // clipboards and the erase that follows a cut.
+    PixelBuffer block = m_document.read_block(selection.bounds());
+    m_clipboard = clipboard_from_block(block, selection);
+    send_to_system_clipboard(block);
+    return block;
+}
+
+void AppController::send_to_system_clipboard(PixelBuffer image) {
+    // Other programs only see the picture, so the background color is made
+    // transparent in it.
+    m_system_copy = m_transparent_selection ? with_color_cleared(image, m_colors.ink(PointerButton::Secondary))
+                                            : std::move(image);
+    Clipboard::set_image_async(m_system_copy);
+}
+
+void AppController::erase_selected(PixelBuffer block) {
+    const RectI area = erase_area(m_document.selection(), m_document.floating(), m_document.bounds());
+    if (block.width() != area.width || block.height() != area.height)
+        block = area.empty() ? PixelBuffer{} : m_document.read_block(area);
+    SelectionEdit edit = erase_contents(block, {area.x, area.y}, m_document.selection(), m_document.floating(),
+                                        vacated_fill());
+    if (!edit.region.empty()) m_document.write_block({area.x, area.y}, block);
     push_selection_edit(std::move(edit));
 }
 
 void AppController::invert_colors() {
+    const std::lock_guard lock(m_document_mutex);
     commit_selection_contents();
     const RectI region = copy_source_rect();
     if (region.empty()) return;
@@ -210,6 +281,7 @@ void AppController::invert_colors() {
 }
 
 void AppController::paste_clipboard() {
+    const std::lock_guard lock(m_document_mutex);
     if (m_clipboard.empty()) return;
     commit_selection_contents();
 
@@ -235,11 +307,20 @@ void AppController::paste_clipboard() {
 }
 
 void AppController::transform_selection_contents(ContentTransform transform) {
-    push_selection_edit(transform_contents(m_document.snapshot(), m_document.selection(),
-                                           m_document.floating(), transform, vacated_fill()));
+    const std::lock_guard lock(m_document_mutex);
+    const LiftSource source = lift_source();
+    push_selection_edit(transform_contents(source.pixels, m_document.selection(), m_document.floating(),
+                                           transform, vacated_fill(), source.origin));
+}
+
+AppController::LiftSource AppController::lift_source() const {
+    if (!needs_lift(m_document.selection(), m_document.floating())) return {};
+    const RectI area = m_document.selection().bounds().intersected(m_document.bounds());
+    return {m_document.read_block(area), {area.x, area.y}};
 }
 
 IoResult AppController::new_document() {
+    const std::lock_guard lock(m_document_mutex);
     m_document.restore(PixelBuffer(kDefaultCanvasWidth, kDefaultCanvasHeight, kWhite));
     m_document.set_transparent_background(false);
     m_history.clear();
@@ -248,6 +329,7 @@ IoResult AppController::new_document() {
 }
 
 IoResult AppController::open_document(const std::filesystem::path& path) {
+    const std::lock_guard lock(m_document_mutex);
     LoadResult loaded = load(path);
     if (!loaded.ok) return IoResult::failure(loaded.error);
     if (loaded.pixels.width() > kMaxCanvasDimension || loaded.pixels.height() > kMaxCanvasDimension)
@@ -263,6 +345,7 @@ IoResult AppController::open_document(const std::filesystem::path& path) {
 }
 
 IoResult AppController::save_document(const std::filesystem::path& path, ImageFormat format) {
+    const std::lock_guard lock(m_document_mutex);
     (void)m_document.flush();
     std::string error;
     if (!save(m_document, path, format, &error)) return IoResult::failure(error);
@@ -272,6 +355,7 @@ IoResult AppController::save_document(const std::filesystem::path& path, ImageFo
 }
 
 IoResult AppController::save_document() {
+    const std::lock_guard lock(m_document_mutex);
     if (!has_current_path()) return IoResult::failure("No file name yet");
     const std::optional<ImageFormat> format = format_from_extension(m_current_path);
     if (!format) return IoResult::failure("Unknown file extension: " + utf8_from_path(m_current_path));
@@ -287,7 +371,9 @@ std::filesystem::path AppController::default_directory() const {
         const std::filesystem::path parent = m_current_path.parent_path();
         if (!parent.empty()) return parent;
     }
-    return std::filesystem::current_path();
+    std::error_code error;
+    std::filesystem::path current = std::filesystem::current_path(error);
+    return error ? std::filesystem::path{} : current;
 }
 
 RectI AppController::copy_source_rect() const {
@@ -297,16 +383,11 @@ RectI AppController::copy_source_rect() const {
 }
 
 IoResult AppController::copy_to_clipboard() {
+    const std::lock_guard lock(m_document_mutex);
     (void)m_document.flush();
     const RectI region = copy_source_rect();
     if (region.empty()) return IoResult::failure("There is nothing to copy");
-    // Other programs only see the picture, so the background color is made
-    // transparent in it.
-    m_system_copy = m_document.display_region(region);
-    if (m_transparent_selection)
-        m_system_copy = with_color_cleared(m_system_copy, m_colors.ink(PointerButton::Secondary));
-    if (!Clipboard::set_image(m_system_copy, m_system_copy.bounds()))
-        return IoResult::failure("The system clipboard is not available");
+    send_to_system_clipboard(m_document.display_region(region));
     return IoResult::success();
 }
 
@@ -315,12 +396,14 @@ bool AppController::is_own_copy(const PixelBuffer& image) const {
 }
 
 IoResult AppController::paste_from_file(const std::filesystem::path& path) {
+    const std::lock_guard lock(m_document_mutex);
     LoadResult loaded = load(path);
     if (!loaded.ok) return IoResult::failure(loaded.error);
     return paste_image(std::move(loaded.pixels));
 }
 
 IoResult AppController::paste_image(PixelBuffer image) {
+    const std::lock_guard lock(m_document_mutex);
     if (image.width() <= 0 || image.height() <= 0) return IoResult::failure("There is nothing to paste");
     if (image.width() > kMaxCanvasDimension || image.height() > kMaxCanvasDimension)
         return IoResult::failure("The image is larger than the canvas limit");

@@ -65,7 +65,13 @@ LoadResult decode_jxl(const std::uint8_t* data, std::size_t size) {
                     return failure("The JPEG XL file is not valid");
                 break;
             }
-            case JXL_DEC_FULL_IMAGE: return {true, pixels_from_rgba(bytes.data(), width, height), {}};
+            case JXL_DEC_FULL_IMAGE:
+                // The picture is only whole once an output buffer of the right
+                // size was given for it.
+                if (width <= 0 || height <= 0 ||
+                    bytes.size() != static_cast<std::size_t>(width) * height * kRgbaChannels)
+                    return failure("The JPEG XL file is not valid");
+                return {true, pixels_from_rgba(bytes.data(), width, height), {}};
             case JXL_DEC_NEED_MORE_INPUT: return failure("The JPEG XL file is not valid");
             case JXL_DEC_SUCCESS: return failure("The JPEG XL file is not valid");
             case JXL_DEC_ERROR: return failure("The JPEG XL file is not valid");

@@ -48,6 +48,21 @@ struct TileImage {
     PixelBuffer pixels;
 };
 
+// One flat color laid over rectangles of the canvas.
+struct FlatLayer {
+    Rgba8 color;
+    std::vector<RectI> rects;
+};
+
+// A picture in flat colors, made of rectangles. Later layers cover earlier ones.
+struct FlatArt {
+    std::vector<FlatLayer> layers;
+    // Where the one-pixel gaps between the first two layers' colors are closed:
+    // a pixel of neither color that has one of them within two pixels on one
+    // side and the other within two on the opposite side takes the first color.
+    std::optional<RectI> repair;
+};
+
 enum class CanvasBackendKind { Cpu, OpenGL };
 
 // The canvas pixels and everything that paints into them. Every operation that
@@ -61,6 +76,11 @@ public:
     // cancel_stroke(). Cancelling leaves the canvas as it was before the stroke.
     virtual void begin_stroke(const BrushParams& params) = 0;
     virtual RectI stroke_to(Point2f point) = 0;
+    virtual RectI stroke_path(std::span<const Point2f> points) {
+        RectI area;
+        for (const Point2f& point : points) area = area.united(stroke_to(point));
+        return area;
+    }
     virtual RectI end_stroke() = 0;
     virtual void cancel_stroke() = 0;
 
@@ -76,6 +96,11 @@ public:
     [[nodiscard]] virtual std::vector<PixelBuffer> read_regions(std::span<const RectI> regions) const = 0;
     // Puts `source` on the canvas with its top left corner at the region's.
     virtual void write_region(RectI region, const PixelBuffer& source) = 0;
+    // Puts each source on the canvas at the matching region.
+    virtual void write_regions(std::span<const RectI> regions, std::span<const PixelBuffer> sources) {
+        for (std::size_t i = 0; i < regions.size() && i < sources.size(); ++i)
+            write_region(regions[i], sources[i]);
+    }
 
     // Keeps the pixels of every square of kUndoTileSize pixels a side that the
     // canvas changes in, as they are before the first change, until
@@ -92,6 +117,8 @@ public:
     // Shows `contents`, a selection's contents that float above the canvas,
     // without writing them to it. Null takes the block away. Pixels of
     // `transparent`, and fully transparent ones, let the canvas show through.
+    // The backend keeps what it needs, so `contents` may change or go away
+    // afterwards; the picture only follows it at the next call.
     virtual void set_floating(const FloatingContents* contents, std::optional<Rgba8> transparent) = 0;
     // The pixels of `region` as they are shown: the canvas with the floating
     // contents over it.
@@ -104,6 +131,24 @@ public:
 
     // Whether the graphics card does the painting.
     [[nodiscard]] virtual bool uses_graphics_card() const = 0;
+
+    // Paints `art` on the canvas, held back by `clip`, and returns the area it
+    // covers. Returns nothing when the backend does not paint art itself, or
+    // cannot right now; the canvas is then as it was and the art is left to the
+    // caller to paint.
+    [[nodiscard]] virtual std::optional<RectI> paint_art(const FlatArt& /*art*/, const SelectionMask* /*clip*/) {
+        return std::nullopt;
+    }
+    // Draws `art`, held back by `clip`, on a transparent picture covering `area`
+    // of the canvas, in a texture the display can draw with. Returns false when
+    // the backend cannot, and then there is no such texture.
+    [[nodiscard]] virtual bool show_art(const FlatArt& /*art*/, RectI /*area*/, const SelectionMask* /*clip*/) {
+        return false;
+    }
+    // The texture of the art last shown. Not valid when there is none.
+    [[nodiscard]] virtual TextureHandle art_texture() { return {}; }
+    // Lets go of the art shown.
+    virtual void hide_art() {}
 
     // Whether the picture may hold pixels that are not opaque. A texture the
     // display draws is then handed over with each color weighted by its alpha,

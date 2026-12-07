@@ -37,6 +37,12 @@ public:
     virtual bool on_cancel(ToolContext&) { return false; }
     // The tool was deselected: release anything transient it was holding.
     virtual void on_deactivate(ToolContext&) {}
+    // The window is about to show a frame. A tool that puts off painting its
+    // preview until it is going to be seen does it here.
+    virtual void on_frame(ToolContext&) {}
+    // The colors or the tool's options changed while the tool holds work that
+    // has not been painted yet.
+    virtual void on_options_changed(ToolContext&) {}
 };
 
 }  // namespace lsp

@@ -43,9 +43,13 @@ public:
 
     // The canvas pixels as they are now.
     [[nodiscard]] PixelBuffer snapshot() const;
+    // The canvas pixels of `region`, without any floating block over them.
+    [[nodiscard]] PixelBuffer read_block(RectI region) const;
     // Writes `region` of `pixels`, a picture the size of the canvas, to the
     // canvas.
     void write_pixels(const PixelBuffer& pixels, RectI region);
+    // Writes `block` to the canvas with its top left corner at `origin`.
+    void write_block(Point2i origin, const PixelBuffer& block);
     void undo_delta(const PixelDelta& delta);
     void redo_delta(const PixelDelta& delta);
 
@@ -73,7 +77,9 @@ public:
 
     void restore(PixelBuffer pixels);
     // Exchanges the canvas pixels with `pixels`.
-    void swap_pixels(PixelBuffer& pixels);
+    // Returns whether the pixels were swapped, which they are not when `pixels`
+    // is empty.
+    [[nodiscard]] bool swap_pixels(PixelBuffer& pixels);
     void resize(int width, int height, Rgba8 fill);
     void crop_to(RectI region);
     // Stretches the canvas to the new size.
@@ -89,14 +95,14 @@ public:
 
 private:
     // Makes the canvas hold exactly `pixels`, whatever size they are.
-    void replace_pixels(const PixelBuffer& pixels);
-    // Forgets the picture of the floating block and marks everything dirty.
+    [[nodiscard]] bool replace_pixels(const PixelBuffer& pixels);
+    // Forgets where the floating block was placed and marks everything dirty.
     void rebuild_flattened();
 
     std::unique_ptr<ICanvasBackend> m_backend;
-    // The canvas with the floating block drawn over it. Empty unless a block is
-    // floating, because the canvas is the image the rest of the time.
-    PixelBuffer m_with_floating;
+    // Whether the backend has been handed the floating block, so that it shows
+    // the canvas with the block over it.
+    bool m_block_placed = false;
     RectI m_dirty;
     SelectionMask m_selection;
     std::optional<FloatingContents> m_floating;

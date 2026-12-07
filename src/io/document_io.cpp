@@ -4,10 +4,19 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
+#include <memory>
+#include <new>
 #include <optional>
 #include <span>
 #include <system_error>
 #include <vector>
+
+#if defined(_WIN32)
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "config.hpp"
 #include "core/canvas_document.hpp"
@@ -27,12 +36,81 @@ constexpr int kJpegQuality = 90;
 constexpr int kRgbChannels = 3;
 constexpr int kRgbaChannels = 4;
 
-// stb reads and writes through fopen, which cannot open every path on
-// Windows, so the file is opened here and handed over as a stream.
-// The vendored stb_image_write wants a void callback, so a write error is
-// caught by the fclose check in save() instead of here.
-void write_stream(void* context, void* data, int size) {
-    std::fwrite(data, 1, static_cast<std::size_t>(size), static_cast<std::FILE*>(context));
+// The largest file that is read whole into memory.
+constexpr std::uintmax_t kMaxFileBytes = std::uintmax_t{1} << 30;
+
+// stb writes through a callback that cannot report failure, so the encoded
+// bytes are gathered here and a failure to hold them is remembered.
+struct EncodedBytes {
+    std::vector<std::uint8_t> bytes;
+    bool failed = false;
+};
+
+void collect_bytes(void* context, void* data, int size) {
+    auto& encoded = *static_cast<EncodedBytes*>(context);
+    if (encoded.failed || size <= 0) return;
+    try {
+        const auto* first = static_cast<const std::uint8_t*>(data);
+        encoded.bytes.insert(encoded.bytes.end(), first, first + size);
+    } catch (...) {
+        // An exception must not unwind through stb's frames.
+        encoded.failed = true;
+    }
+}
+
+struct FileCloser {
+    void operator()(std::FILE* file) const noexcept {
+        if (file != nullptr) std::fclose(file);
+    }
+};
+using FilePtr = std::unique_ptr<std::FILE, FileCloser>;
+
+struct StbiFree {
+    void operator()(std::uint8_t* data) const noexcept { stbi_image_free(data); }
+};
+using StbiPixels = std::unique_ptr<std::uint8_t, StbiFree>;
+
+// Writes `bytes` to `file` and makes sure they reached the disk.
+bool write_and_sync(std::FILE* file, const std::vector<std::uint8_t>& bytes) {
+    if (std::fwrite(bytes.data(), 1, bytes.size(), file) != bytes.size()) return false;
+    if (std::fflush(file) != 0) return false;
+#if defined(_WIN32)
+    return _commit(_fileno(file)) == 0;
+#else
+    return fsync(fileno(file)) == 0;
+#endif
+}
+
+// Puts `bytes` at `path` without ever leaving a half-written file there: they
+// go to a file beside it, which then replaces it in one step.
+bool write_file_whole(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
+    std::filesystem::path temporary = path;
+    temporary += ".part";
+    {
+        FilePtr file(open_file(temporary, FileMode::Write));
+        if (file != nullptr) {
+            const bool written = write_and_sync(file.get(), bytes);
+            const bool closed = std::fclose(file.release()) == 0;
+            std::error_code error;
+            if (written && closed) {
+                // The new file keeps the old one's permissions.
+                const std::filesystem::file_status old_status = std::filesystem::status(path, error);
+                if (!error && std::filesystem::exists(old_status))
+                    std::filesystem::permissions(temporary, old_status.permissions(), error);
+                error.clear();
+                std::filesystem::rename(temporary, path, error);
+                if (!error) return true;
+            }
+            error.clear();
+            std::filesystem::remove(temporary, error);
+        }
+    }
+    // The folder may not allow a second file: the bytes are whole in memory
+    // already, so writing in place only risks what an interruption always did.
+    FilePtr file(open_file(path, FileMode::Write));
+    if (file == nullptr) return false;
+    const bool written = write_and_sync(file.get(), bytes);
+    return std::fclose(file.release()) == 0 && written;
 }
 
 // The pixel as it looks over an opaque background.
@@ -61,15 +139,11 @@ std::vector<std::uint8_t> to_rgb_bytes(const PixelBuffer& source, Rgba8 backgrou
 }
 
 // Takes the pixels stb decoded and turns them into a LoadResult.
-LoadResult from_decoded(std::uint8_t* data, int width, int height, const std::string& description) {
-    if (width <= 0 || height <= 0 || width > kMaxImageDimension || height > kMaxImageDimension) {
-        stbi_image_free(data);
+LoadResult from_decoded(StbiPixels data, int width, int height, const std::string& description) {
+    if (width <= 0 || height <= 0 || width > kMaxImageDimension || height > kMaxImageDimension)
         return {false, {}, "Image too large: " + description};
-    }
 
-    PixelBuffer pixels = pixels_from_rgba(data, width, height);
-    stbi_image_free(data);
-    return {true, std::move(pixels), {}};
+    return {true, pixels_from_rgba(data.get(), width, height), {}};
 }
 
 constexpr std::size_t kSniffSize = 16;
@@ -81,54 +155,81 @@ std::optional<LoadResult> decode_other_format(const std::uint8_t* data, std::siz
     return std::nullopt;
 }
 
-std::vector<std::uint8_t> read_rest(std::FILE* file) {
+// The rest of `file`, or nothing when it cannot be read whole.
+std::optional<std::vector<std::uint8_t>> read_rest(std::FILE* file) {
     std::vector<std::uint8_t> bytes;
     std::uint8_t chunk[1 << 16];
-    for (std::size_t count; (count = std::fread(chunk, 1, sizeof(chunk), file)) > 0;)
+    for (std::size_t count; (count = std::fread(chunk, 1, sizeof(chunk), file)) > 0;) {
+        if (bytes.size() + count > kMaxFileBytes) return std::nullopt;
         bytes.insert(bytes.end(), chunk, chunk + count);
+    }
+    if (std::ferror(file) != 0) return std::nullopt;
     return bytes;
 }
 
-}  // namespace
-
-LoadResult load(const std::filesystem::path& path) {
+LoadResult load_file(const std::filesystem::path& path) {
     std::error_code error;
     if (!std::filesystem::is_regular_file(path, error)) return {false, {}, "Not a file: " + utf8_from_path(path)};
+    if (std::filesystem::file_size(path, error) > kMaxFileBytes)
+        return {false, {}, "The file is too large: " + utf8_from_path(path)};
 
-    std::FILE* file = open_file(path, FileMode::Read);
+    FilePtr file(open_file(path, FileMode::Read));
     if (file == nullptr) return {false, {}, "Cannot open: " + utf8_from_path(path)};
     std::uint8_t head[kSniffSize];
-    const std::size_t head_size = std::fread(head, 1, sizeof(head), file);
-    std::rewind(file);
+    const std::size_t head_size = std::fread(head, 1, sizeof(head), file.get());
+    std::rewind(file.get());
     if (is_webp(head, head_size) || is_jxl(head, head_size)) {
-        const std::vector<std::uint8_t> bytes = read_rest(file);
-        std::fclose(file);
-        return *decode_other_format(bytes.data(), bytes.size());
+        const std::optional<std::vector<std::uint8_t>> bytes = read_rest(file.get());
+        if (!bytes) return {false, {}, "Cannot read: " + utf8_from_path(path)};
+        if (std::optional<LoadResult> other = decode_other_format(bytes->data(), bytes->size()))
+            return std::move(*other);
+        return {false, {}, "Cannot decode image: " + utf8_from_path(path)};
     }
 
     int width = 0;
     int height = 0;
     int channels = 0;
-    std::uint8_t* data = stbi_load_from_file(file, &width, &height, &channels, kRgbaChannels);
-    std::fclose(file);
+    StbiPixels data(stbi_load_from_file(file.get(), &width, &height, &channels, kRgbaChannels));
     if (data == nullptr) return {false, {}, std::string("Cannot decode image: ") + stbi_failure_reason()};
-    return from_decoded(data, width, height, utf8_from_path(path));
+    return from_decoded(std::move(data), width, height, utf8_from_path(path));
 }
 
-LoadResult load_from_memory(const void* data, std::size_t size) {
+LoadResult load_memory(const void* data, std::size_t size) {
+    if (size > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        return {false, {}, "The image is too large"};
     if (std::optional<LoadResult> other = decode_other_format(static_cast<const std::uint8_t*>(data), size))
         return std::move(*other);
     int width = 0;
     int height = 0;
     int channels = 0;
-    std::uint8_t* pixels = stbi_load_from_memory(static_cast<const std::uint8_t*>(data),
-                                                static_cast<int>(size), &width, &height, &channels, kRgbaChannels);
+    StbiPixels pixels(stbi_load_from_memory(static_cast<const std::uint8_t*>(data), static_cast<int>(size), &width,
+                                            &height, &channels, kRgbaChannels));
     if (pixels == nullptr) return {false, {}, std::string("Cannot decode image: ") + stbi_failure_reason()};
-    return from_decoded(pixels, width, height, "the pasted image");
+    return from_decoded(std::move(pixels), width, height, "the pasted image");
 }
 
-bool save(const CanvasDocument& document, const std::filesystem::path& path, ImageFormat format,
-          std::string* error) {
+}  // namespace
+
+LoadResult load(const std::filesystem::path& path) {
+    try {
+        return load_file(path);
+    } catch (const std::exception&) {
+        return {false, {}, "Not enough memory to open: " + utf8_from_path(path)};
+    }
+}
+
+LoadResult load_from_memory(const void* data, std::size_t size) {
+    try {
+        return load_memory(data, size);
+    } catch (const std::exception&) {
+        return {false, {}, "Not enough memory to read the image"};
+    }
+}
+
+namespace {
+
+bool save_document(const CanvasDocument& document, const std::filesystem::path& path, ImageFormat format,
+                   std::string* error) {
     const auto fail = [error](std::string message) {
         if (error != nullptr) *error = std::move(message);
         return false;
@@ -141,29 +242,41 @@ bool save(const CanvasDocument& document, const std::filesystem::path& path, Ima
             return fail("Directory does not exist: " + utf8_from_path(parent));
     }
 
-    const PixelBuffer& source = document.flattened();
+    const PixelBuffer source = document.flattened();
     if (source.width() <= 0 || source.height() <= 0) return fail("Nothing to save: " + utf8_from_path(path));
 
-    std::FILE* file = open_file(path, FileMode::Write);
-    if (file == nullptr) return fail("Cannot write " + utf8_from_path(path));
-
+    // The picture is encoded before the file is touched, so an encoder that
+    // fails leaves the file that is there alone.
+    EncodedBytes encoded;
     int written = 0;
     if (format == ImageFormat::Png) {
         const std::vector<Rgba8> pixels = source.contiguous_copy(source.bounds());
-        written = stbi_write_png_to_func(write_stream, file, source.width(), source.height(), kRgbaChannels,
+        written = stbi_write_png_to_func(collect_bytes, &encoded, source.width(), source.height(), kRgbaChannels,
                                          pixels.data(), source.width() * kRgbaChannels);
     } else if (format == ImageFormat::Bmp) {
         const std::vector<std::uint8_t> bytes = to_rgb_bytes(source, kWhite);
-        written = stbi_write_bmp_to_func(write_stream, file, source.width(), source.height(), kRgbChannels,
+        written = stbi_write_bmp_to_func(collect_bytes, &encoded, source.width(), source.height(), kRgbChannels,
                                          bytes.data());
     } else {
         const std::vector<std::uint8_t> bytes = to_rgb_bytes(source, kWhite);
-        written = stbi_write_jpg_to_func(write_stream, file, source.width(), source.height(), kRgbChannels,
+        written = stbi_write_jpg_to_func(collect_bytes, &encoded, source.width(), source.height(), kRgbChannels,
                                          bytes.data(), kJpegQuality);
     }
-    const bool closed = std::fclose(file) == 0;
-    if (written == 0 || !closed) return fail("Failed to write " + utf8_from_path(path));
+    if (written == 0 || encoded.failed || encoded.bytes.empty()) return fail("Failed to write " + utf8_from_path(path));
+    if (!write_file_whole(path, encoded.bytes)) return fail("Cannot write " + utf8_from_path(path));
     return true;
+}
+
+}  // namespace
+
+bool save(const CanvasDocument& document, const std::filesystem::path& path, ImageFormat format,
+          std::string* error) {
+    try {
+        return save_document(document, path, format, error);
+    } catch (const std::exception&) {
+        if (error != nullptr) *error = "Not enough memory to save " + utf8_from_path(path);
+        return false;
+    }
 }
 
 std::optional<ImageFormat> format_from_extension(const std::filesystem::path& path) {

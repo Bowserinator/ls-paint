@@ -1,10 +1,13 @@
 #include "core/pixel_delta.hpp"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <iterator>
 #include <unordered_set>
 
 #include "config.hpp"
+#include "utils/parallel.hpp"
 
 namespace lsp {
 
@@ -15,7 +18,7 @@ bool differs(const PixelBuffer& before, const PixelBuffer& after, RectI area) {
         if (before.row_shared_with(after, y)) continue;
         const auto x = static_cast<std::size_t>(area.x);
         const auto count = static_cast<std::size_t>(area.width);
-        if (!std::ranges::equal(before.row(y).subspan(x, count), after.row(y).subspan(x, count))) return true;
+        if (std::memcmp(before.row(y).data() + x, after.row(y).data() + x, count * sizeof(Rgba8)) != 0) return true;
     }
     return false;
 }
@@ -54,7 +57,7 @@ PixelDelta PixelDelta::between(const PixelBuffer& before, const PixelBuffer& aft
                                  bottom == rows.bottom();
         const long long band_pixels = static_cast<long long>(rows.width) * rows.height;
         if (covers_band && changed_pixels * 2 >= band_pixels) {
-            delta.m_bands.push_back({index, before.band(index), after.band(index)});
+            delta.m_bands.push_back({index, before.band(index), after.band(index), before.width()});
             delta.m_bounds = delta.m_bounds.united(rows);
             continue;
         }
@@ -69,12 +72,54 @@ PixelDelta PixelDelta::between(const PixelBuffer& before, const PixelBuffer& aft
     return delta;
 }
 
+PixelDelta PixelDelta::between_region(const PixelBuffer& before, const PixelBuffer& after, Point2i origin) {
+    PixelDelta delta;
+    if (before.width() != after.width() || before.height() != after.height() ||
+        before.width() <= 0 || before.height() <= 0)
+        return delta;
+
+    // Bands are independent, so they are searched in parallel and joined in order.
+    std::vector<std::vector<Tile>> found(static_cast<std::size_t>(before.band_count()));
+    parallel_for(found.size(), [&](std::size_t band_index) {
+        const int index = static_cast<int>(band_index);
+        if (before.band(index) == after.band(index)) return;
+        const RectI rows = before.band_rows(index);
+        for (int y = rows.y; y < rows.bottom(); y += kUndoTileSize) {
+            for (int x = 0; x < before.width(); x += kUndoTileSize) {
+                const RectI local{x, y, std::min(kUndoTileSize, before.width() - x),
+                                  std::min(kUndoTileSize, rows.bottom() - y)};
+                if (!differs(before, after, local)) continue;
+                const RectI area{origin.x + local.x, origin.y + local.y, local.width, local.height};
+                found[band_index].push_back({area, before.copy_region(local), after.copy_region(local)});
+            }
+        }
+    });
+    for (std::vector<Tile>& tiles : found) {
+        for (Tile& tile : tiles) {
+            delta.m_bytes += tile.before.storage_bytes() + tile.after.storage_bytes();
+            delta.m_bounds = delta.m_bounds.united(tile.area);
+            delta.m_tiles.push_back(std::move(tile));
+        }
+    }
+    return delta;
+}
+
 PixelDelta PixelDelta::from_tiles(std::span<const RectI> areas, std::vector<PixelBuffer> before,
                                   std::vector<PixelBuffer> after) {
     PixelDelta delta;
+    // Tiles that do not match their area are a caller's mistake: an undo entry
+    // that restores only part of a change is worse than none, so say so.
+    if (areas.size() != before.size() || areas.size() != after.size())
+        std::fprintf(stderr, "PixelDelta: %zu areas, %zu before and %zu after pictures\n", areas.size(),
+                     before.size(), after.size());
     for (std::size_t i = 0; i < areas.size() && i < before.size() && i < after.size(); ++i) {
-        if (before[i].width() != areas[i].width || before[i].height() != areas[i].height || before[i] == after[i])
+        const bool fits = before[i].width() == areas[i].width && before[i].height() == areas[i].height &&
+                          after[i].width() == areas[i].width && after[i].height() == areas[i].height;
+        if (!fits) {
+            std::fprintf(stderr, "PixelDelta: dropped a tile that does not fit its area\n");
             continue;
+        }
+        if (before[i] == after[i]) continue;
         Tile tile{areas[i], std::move(before[i]), std::move(after[i])};
         delta.m_bytes += tile.before.storage_bytes() + tile.after.storage_bytes();
         delta.m_bounds = delta.m_bounds.united(areas[i]);
@@ -109,7 +154,7 @@ void PixelDelta::apply(PixelBuffer& target, const Tile& tile, const PixelBuffer&
 }
 
 bool PixelDelta::fits(const PixelBuffer& target, const Band& band) const noexcept {
-    if (band.index >= target.band_count()) return false;
+    if (band.width != target.width() || band.index >= target.band_count()) return false;
     const RectI rows = target.band_rows(band.index);
     return band.before->size() == static_cast<std::size_t>(rows.width) * static_cast<std::size_t>(rows.height);
 }

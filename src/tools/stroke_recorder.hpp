@@ -1,29 +1,24 @@
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
-#include <unordered_set>
-
 #include "core/canvas_document.hpp"
 #include "history/history_stack.hpp"
 
 namespace lsp {
 
+// Collects what a change to the canvas alters, from construction until commit(),
+// and records it as one history entry.
 class StrokeRecorder {
 public:
     explicit StrokeRecorder(CanvasDocument& document);
+    ~StrokeRecorder();
+    StrokeRecorder(const StrokeRecorder&) = delete;
+    StrokeRecorder& operator=(const StrokeRecorder&) = delete;
 
-    void touch(RectI region);
     void commit(HistoryStack& history);
 
 private:
-    // Calls `visit` with the area of every square the stroke has touched.
-    template <typename VisitFn>
-    void for_each_touched(VisitFn visit) const;
-
     CanvasDocument& m_document;
-    PixelBuffer m_snapshot;
-    std::unordered_set<std::uint64_t> m_touched;
+    bool m_recording = true;
 };
 
 }  // namespace lsp

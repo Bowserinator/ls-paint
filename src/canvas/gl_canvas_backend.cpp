@@ -11,6 +11,7 @@
 #include "config.hpp"
 #include "utils/math.hpp"
 #include "utils/tiles.hpp"
+#include "utils/timing.hpp"
 
 namespace lsp {
 
@@ -55,10 +56,16 @@ struct GlCanvasBackend::Programs {
     std::unique_ptr<gl::GlProgram> fill_scan_step;
     std::unique_ptr<gl::GlProgram> fill_merge;
     std::unique_ptr<gl::GlProgram> fill_diff;
+    std::unique_ptr<gl::GlProgram> fill_extent_blocks;
     std::unique_ptr<gl::GlProgram> fill_extent;
     std::unique_ptr<gl::GlProgram> fill_paint;
     std::unique_ptr<gl::GlProgram> compose;
     std::unique_ptr<gl::GlProgram> reduce;
+    // These only serve art, which the processor can paint too, so a card that
+    // refuses them still paints everything else.
+    std::unique_ptr<gl::GlProgram> art_rect;
+    std::unique_ptr<gl::GlProgram> art_repair;
+    std::unique_ptr<gl::GlProgram> art_compose;
 };
 
 // One program drawing rectangles into one picture. The context is held and the
@@ -173,9 +180,19 @@ std::unique_ptr<GlCanvasBackend> GlCanvasBackend::create(int width, int height, 
         !build(programs->fill_scan_start, gl_shaders::kFillScanStart) ||
         !build(programs->fill_scan_step, gl_shaders::kFillScanStep) ||
         !build(programs->fill_merge, gl_shaders::kFillMerge) || !build(programs->fill_diff, gl_shaders::kFillDiff) ||
+        !build(programs->fill_extent_blocks, gl_shaders::kFillExtentBlocks) ||
         !build(programs->fill_extent, gl_shaders::kFillExtent) ||
         !build(programs->fill_paint, gl_shaders::kFillPaint) || !build(programs->compose, gl_shaders::kCompose))
         return nullptr;
+    const auto try_build = [&](std::unique_ptr<gl::GlProgram>& program, const char* fragment,
+                               const char* vertex = gl_shaders::kVertex) {
+        std::string reason;
+        program = gl::GlProgram::create(gl_context, vertex, fragment, &reason);
+        if (!program) std::fprintf(stderr, "ls_paint: the card cannot paint flat art this way: %s\n", reason.c_str());
+    };
+    try_build(programs->art_rect, gl_shaders::kArtRect, gl_shaders::kArtVertex);
+    try_build(programs->art_repair, gl_shaders::kArtRepair);
+    try_build(programs->art_compose, gl_shaders::kArtCompose);
     backend->m_programs = std::move(programs);
     backend->mark_dirty(backend->bounds());
     return backend;
@@ -200,18 +217,38 @@ std::optional<RectI> GlCanvasBackend::take_dirty_region() {
 }
 
 void GlCanvasBackend::record(RectI area) {
-    if (!m_recording) return;
+    if (!m_recording || area.empty()) return;
+    record_regions({&area, 1});
+}
+
+void GlCanvasBackend::record_regions(std::span<const RectI> areas) {
+    if (!m_recording || areas.empty()) return;
+    const timing::Scoped timed(timing::Undo);
     const int columns = ceil_div(width(), kUndoTileSize);
-    for_each_tile(area.intersected(bounds()), kUndoTileSize, [&](int column, int row) {
-        const std::size_t index = grid_index(column, row, columns);
-        if (m_recorded_tiles[index]) return;
-        const RectI tile =
-            RectI{column * kUndoTileSize, row * kUndoTileSize, kUndoTileSize, kUndoTileSize}.intersected(bounds());
-        std::unique_ptr<gl::PendingRead> read = m_canvas->read_async(tile);
-        if (!read) return;
-        m_recorded_tiles[index] = true;
-        m_recorded.push_back({tile, std::move(read)});
-    });
+    const RectI canvas_bounds = bounds();
+    std::vector<RectI> pending;
+    std::vector<std::size_t> indices;
+    for (const RectI& raw : areas) {
+        const RectI area = raw.intersected(canvas_bounds);
+        if (area.empty()) continue;
+        for_each_tile(area, kUndoTileSize, [&](int column, int row) {
+            const std::size_t index = grid_index(column, row, columns);
+            if (m_recorded_tiles[index]) return;
+            m_recorded_tiles[index] = true;
+            const RectI tile =
+                RectI{column * kUndoTileSize, row * kUndoTileSize, kUndoTileSize, kUndoTileSize}.intersected(canvas_bounds);
+            if (tile.empty()) return;
+            pending.push_back(tile);
+            indices.push_back(index);
+        });
+    }
+    if (pending.empty()) return;
+    std::unique_ptr<gl::PendingRegionRead> batch = m_canvas->read_regions_async(pending);
+    if (!batch) {
+        for (const std::size_t index : indices) m_recorded_tiles[index] = false;
+        return;
+    }
+    m_recorded.push_back(std::move(batch));
 }
 
 void GlCanvasBackend::begin_recording() {
@@ -223,9 +260,17 @@ void GlCanvasBackend::begin_recording() {
 }
 
 std::vector<TileImage> GlCanvasBackend::end_recording() {
+    // One hold of the context for every batch, instead of one per square.
+    const gl::GlContext::Scope scope(*m_context);
     std::vector<TileImage> tiles;
-    tiles.reserve(m_recorded.size());
-    for (RecordedTile& tile : m_recorded) tiles.push_back({tile.area, tile.read->take()});
+    for (const std::unique_ptr<gl::PendingRegionRead>& batch : m_recorded) {
+        if (!batch) continue;
+        const std::span<const RectI> areas = batch->areas();
+        std::vector<PixelBuffer> pixels = batch->take();
+        tiles.reserve(tiles.size() + areas.size());
+        for (std::size_t i = 0; i < areas.size() && i < pixels.size(); ++i)
+            tiles.push_back({areas[i], std::move(pixels[i])});
+    }
     m_recorded.clear();
     m_recorded_tiles.clear();
     m_recording = false;
@@ -233,20 +278,14 @@ std::vector<TileImage> GlCanvasBackend::end_recording() {
 }
 
 std::vector<PixelBuffer> GlCanvasBackend::read_regions(std::span<const RectI> regions) const {
-    // Every read is started before the first is collected, so the card works
-    // them out together.
-    std::vector<std::unique_ptr<gl::PendingRead>> reads;
-    reads.reserve(regions.size());
-    for (const RectI& region : regions) reads.push_back(m_canvas->read_async(region.intersected(bounds())));
-    std::vector<PixelBuffer> pictures;
-    pictures.reserve(regions.size());
-    for (auto& read : reads) pictures.push_back(read ? read->take() : PixelBuffer{});
-    return pictures;
+    return m_canvas->read_regions(regions);
 }
 
-bool GlCanvasBackend::ensure_layer(std::unique_ptr<gl::GlTexture>& texture) const {
+bool GlCanvasBackend::ensure_layer(std::unique_ptr<gl::GlTexture>& texture, std::optional<Rgba8> fill) const {
     if (texture && texture->width() == width() && texture->height() == height()) return true;
-    texture = gl::GlTexture::create(*m_context, width(), height(), kTransparent);
+    const timing::Scoped timed(timing::Layers);
+    texture = fill ? gl::GlTexture::create(*m_context, width(), height(), *fill)
+                   : gl::GlTexture::create_uninitialized(*m_context, width(), height());
     return texture != nullptr;
 }
 
@@ -257,6 +296,7 @@ bool GlCanvasBackend::load_clip(const SelectionMask* clip) {
     if (m_clip_texture && m_clip_texture->width() == width() && m_clip_texture->height() == height() &&
         m_clip_revision == clip->revision())
         return true;
+    const timing::Scoped timed(timing::Clip);
     m_clip_revision = 0;
     if (!ensure_layer(m_clip_texture) || !m_clip_texture->clear(bounds(), kTransparent)) return false;
 
@@ -278,7 +318,8 @@ void GlCanvasBackend::reset_stroke_resources() {
 
 void GlCanvasBackend::capture(RectI area) {
     area = area.intersected(bounds());
-    if (area.empty() || !m_source) return;
+    if (area.empty() || m_captured.empty() || !m_source) return;
+    const timing::Scoped timed(timing::Capture);
     for_each_tile(area, kUndoTileSize, [&](int column, int row) {
         const std::size_t index = grid_index(column, row, m_captured_columns);
         if (m_captured[index]) return;
@@ -308,7 +349,7 @@ bool GlCanvasBackend::ensure_scratch(gl::GlTexture& source, RectI area) {
     if (!m_scratch || m_scratch->width() < area.width || m_scratch->height() < area.height) {
         const int wide = std::max(area.width, m_scratch ? m_scratch->width() : 0);
         const int high = std::max(area.height, m_scratch ? m_scratch->height() : 0);
-        m_scratch = gl::GlTexture::create(*m_context, wide, high, kTransparent);
+        m_scratch = gl::GlTexture::create_uninitialized(*m_context, wide, high);
         if (!m_scratch) return false;
     }
     return m_scratch->copy_from(source, area, {0, 0});
@@ -318,17 +359,27 @@ void GlCanvasBackend::begin_stroke(const BrushParams& params) {
     cancel_stroke();
     m_params = params;
     m_stroke_area = {};
-    if (!ensure_layer(m_source) || !load_clip(params.clip)) return;
-    m_captured_columns = ceil_div(width(), kUndoTileSize);
-    m_captured.assign(static_cast<std::size_t>(m_captured_columns) * ceil_div(height(), kUndoTileSize), false);
+    if (!load_clip(params.clip)) return;
     m_planner.emplace(params.brush, params.color);
     m_stroke_described = false;
-    if (m_planner->profile().flat && !ensure_layer(m_laid)) {
+    const BrushProfile& profile = m_planner->profile();
+    const bool needs_source = !m_recording || params.brush.kind == BrushKind::Blur || profile.pickup > 0.0f;
+    if (needs_source) {
+        if (!ensure_layer(m_source)) {
+            m_planner.reset();
+            return;
+        }
+        m_captured_columns = ceil_div(width(), kUndoTileSize);
+        m_captured.assign(static_cast<std::size_t>(m_captured_columns) * ceil_div(height(), kUndoTileSize), false);
+    } else {
+        m_captured_columns = 0;
+        m_captured.clear();
+    }
+    if (profile.flat && !ensure_layer(m_laid, kTransparent)) {
         m_planner.reset();
         return;
     }
     // A tip whose stamps put the colour on whole needs nothing of what is under it.
-    const BrushProfile& profile = m_planner->profile();
     m_reads = params.erase || !(params.brush.kind == BrushKind::Brush && profile.alpha >= 1.0f && !profile.flat &&
                                 std::max(1, params.brush.size) <= kMaxHardTipSize);
     m_stroking = true;
@@ -371,6 +422,7 @@ void GlCanvasBackend::bind_stamp_textures(Pass& pass, int stage) {
 RectI GlCanvasBackend::paint_stamp(const StampPlan& plan) {
     const RectI area = plan.area;
     if (area.empty()) return {};
+    const timing::Scoped timed(timing::Stamps);
     const Brush& brush = m_params.brush;
     const BrushProfile& profile = m_planner->profile();
     const bool blur = brush.kind == BrushKind::Blur;
@@ -435,6 +487,16 @@ RectI GlCanvasBackend::paint_stamp(const StampPlan& plan) {
 }
 
 void GlCanvasBackend::paint_hard(std::span<const StampPlan> plans) {
+    if (plans.empty()) return;
+    const timing::Scoped timed(timing::Stamps);
+    if (m_recording) {
+        std::vector<RectI> record_areas;
+        record_areas.reserve(plans.size());
+        for (const StampPlan& plan : plans) {
+            if (!plan.area.empty()) record_areas.push_back(plan.area);
+        }
+        record_regions(record_areas);
+    }
     // Where a hard tip reaches, the colour lands whole, so the order of its
     // stamps does not matter and many are drawn at once.
     for (std::size_t first = 0; first < plans.size(); first += gl_shaders::kStampBatch) {
@@ -445,7 +507,6 @@ void GlCanvasBackend::paint_hard(std::span<const StampPlan> plans) {
         centers.reserve(count * 4);
         for (const StampPlan& plan : plans.subspan(first, count)) {
             if (plan.area.empty()) continue;
-            record(plan.area);
             areas.insert(areas.end(), {plan.area.x, plan.area.y, plan.area.width, plan.area.height});
             centers.insert(centers.end(), {round_to_int(plan.cx * 2.0f), round_to_int(plan.cy * 2.0f), 0, 0});
             m_stroke_area = m_stroke_area.united(plan.area);
@@ -488,7 +549,7 @@ void GlCanvasBackend::ensure_blurred(RectI area) {
     area = area.intersected(bounds());
     if (area.empty()) return;
     if (!m_blurred) {
-        m_blurred = gl::GlTexture::create(*m_context, width(), height(), kTransparent);
+        m_blurred = gl::GlTexture::create_uninitialized(*m_context, width(), height());
         if (!m_blurred) return;
         m_blurred_columns = ceil_div(width(), kBlurChunkSize);
         m_blurred_done.assign(static_cast<std::size_t>(m_blurred_columns) * ceil_div(height(), kBlurChunkSize),
@@ -515,8 +576,8 @@ void GlCanvasBackend::ensure_blurred(RectI area) {
         capture(window);
         const auto room = [&](std::unique_ptr<gl::GlTexture>& texture) {
             if (texture && texture->width() >= window.width && texture->height() >= window.height) return true;
-            texture = gl::GlTexture::create(*m_context, std::max(window.width, texture ? texture->width() : 0),
-                                            std::max(window.height, texture ? texture->height() : 0), kTransparent);
+            texture = gl::GlTexture::create_uninitialized(*m_context, std::max(window.width, texture ? texture->width() : 0),
+                                                          std::max(window.height, texture ? texture->height() : 0));
             return texture != nullptr;
         };
         if (!room(m_blur_a) || !room(m_blur_b)) return;
@@ -545,14 +606,43 @@ void GlCanvasBackend::ensure_blurred(RectI area) {
 
 RectI GlCanvasBackend::stroke_to(Point2f point) {
     if (!m_stroking) return {};
+    const timing::Clock::time_point asked = timing::Clock::now();
     const gl::GlContext::Scope scope(*m_context);
+    timing::add(timing::Context, timing::Clock::now() - asked);
     const SourceView view(*this);
     return plan_and_paint(
         [&](const BrushPlanner::Painter& paint) { return m_planner->stroke_to(bounds(), point, view, paint); });
 }
 
+RectI GlCanvasBackend::stroke_path(std::span<const Point2f> points) {
+    if (!m_stroking || points.empty()) return {};
+    const timing::Clock::time_point asked = timing::Clock::now();
+    const gl::GlContext::Scope scope(*m_context);
+    timing::add(timing::Context, timing::Clock::now() - asked);
+    const SourceView view(*this);
+    if (m_reads) {
+        RectI area;
+        for (const Point2f& point : points) {
+            area = area.united(m_planner->stroke_to(
+                bounds(), point, view, [this](const StampPlan& stamp) { return paint_stamp(stamp); }));
+        }
+        return area;
+    }
+    std::vector<StampPlan> stamps;
+    RectI area;
+    for (const Point2f& point : points) {
+        area = area.united(m_planner->stroke_to(bounds(), point, view, [&](const StampPlan& stamp) {
+            stamps.push_back(stamp);
+            return stamp.area;
+        }));
+    }
+    paint_hard(stamps);
+    return area;
+}
+
 RectI GlCanvasBackend::end_stroke() {
     if (!m_stroking) return {};
+    const timing::Scoped timed(timing::Finish);
     const gl::GlContext::Scope scope(*m_context);
     const SourceView view(*this);
     const RectI area =
@@ -566,14 +656,27 @@ RectI GlCanvasBackend::end_stroke() {
 void GlCanvasBackend::cancel_stroke() {
     if (!m_stroking) return;
     const gl::GlContext::Scope scope(*m_context);
-    // Puts back the squares the stroke reached, and only those: elsewhere the
-    // source holds nothing.
-    for_each_tile(m_stroke_area.intersected(bounds()), kUndoTileSize, [&](int column, int row) {
-        if (!m_captured[grid_index(column, row, m_captured_columns)]) return;
-        const RectI tile =
-            RectI{column * kUndoTileSize, row * kUndoTileSize, kUndoTileSize, kUndoTileSize}.intersected(bounds());
-        (void)m_canvas->copy_from(*m_source, tile, {tile.x, tile.y});
-    });
+    if (!m_captured.empty() && m_source) {
+        // Puts back the squares the stroke reached, and only those: elsewhere the
+        // source holds nothing.
+        for_each_tile(m_stroke_area.intersected(bounds()), kUndoTileSize, [&](int column, int row) {
+            if (!m_captured[grid_index(column, row, m_captured_columns)]) return;
+            const RectI tile =
+                RectI{column * kUndoTileSize, row * kUndoTileSize, kUndoTileSize, kUndoTileSize}.intersected(bounds());
+            (void)m_canvas->copy_from(*m_source, tile, {tile.x, tile.y});
+        });
+    } else if (m_recording) {
+        const std::vector<TileImage> tiles = end_recording();
+        std::vector<RectI> areas;
+        std::vector<PixelBuffer> pixels;
+        areas.reserve(tiles.size());
+        pixels.reserve(tiles.size());
+        for (const TileImage& tile : tiles) {
+            areas.push_back(tile.area);
+            pixels.push_back(tile.pixels);
+        }
+        (void)m_canvas->upload_regions(areas, pixels);
+    }
     if (m_laid) (void)m_laid->clear(m_stroke_area, kTransparent);
     mark_dirty(m_stroke_area);
     reset_stroke_resources();
@@ -588,6 +691,7 @@ RectI GlCanvasBackend::stamp(const Dab& dab) {
 }
 
 RectI GlCanvasBackend::fill(Point2i seed, Rgba8 color, const SelectionMask* clip) {
+    const timing::Scoped timed(timing::Fill);
     if (!bounds().contains(seed.x, seed.y)) return {};
     if (clip != nullptr && !clip->contains(seed.x, seed.y)) return {};
     if (const std::optional<RectI> area = fill_on_card(seed, color, clip)) {
@@ -606,88 +710,172 @@ std::optional<RectI> GlCanvasBackend::fill_on_card(Point2i seed, Rgba8 color, co
     if (target == color) return RectI{};
     if (!load_clip(clip)) return std::nullopt;
 
-    const auto layer = [&] { return gl::GlTexture::create(*m_context, width(), height(), kTransparent); };
+    const auto layer = [&] { return gl::GlTexture::create_uninitialized(*m_context, width(), height()); };
     std::unique_ptr<gl::GlTexture> base[2] = {layer(), layer()};
     std::unique_ptr<gl::GlTexture> scan[2] = {layer(), layer()};
     if (!base[0] || !base[1] || !scan[0] || !scan[1]) return std::nullopt;
     const gl::Api& api = m_context->api();
     const RectI whole = bounds();
     const Programs& programs = *m_programs;
+    const int block_cols = ceil_div(width(), 64);
+
+    // Keeps one framebuffer and vertex array bound across the flood passes.
+    struct FloodDrawScope {
+        const gl::Api& api;
+        gl::UInt framebuffer;
+        gl::UInt vertex_array;
+        gl::UInt query = 0;
+        unsigned bound_target = 0;
+        unsigned bound_tex[2] = {0, 0};
+
+        FloodDrawScope(const gl::Api& gl_api, gl::UInt fbo, gl::UInt vao)
+            : api(gl_api), framebuffer(fbo), vertex_array(vao) {
+            api.BindFramebuffer(gl::kDrawFramebuffer, framebuffer);
+            api.BindVertexArray(vertex_array);
+            api.GenQueries(1, &query);
+        }
+
+        ~FloodDrawScope() {
+            if (query != 0) api.DeleteQueries(1, &query);
+            api.BindVertexArray(0);
+            for (unsigned unit = 0; unit < 2; ++unit) {
+                if (bound_tex[unit] == 0) continue;
+                api.ActiveTexture(gl::kTexture0 + unit);
+                api.BindTexture(gl::kTexture2D, 0);
+            }
+            api.ActiveTexture(gl::kTexture0);
+            api.FramebufferTexture2D(gl::kDrawFramebuffer, gl::kColorAttachment0, gl::kTexture2D, 0, 0);
+            api.BindFramebuffer(gl::kDrawFramebuffer, 0);
+        }
+
+        void bind_tex(unsigned unit, const gl::GlProgram& prog, const char* name, const gl::GlTexture& tex) {
+            if (bound_tex[unit] != tex.id()) {
+                api.ActiveTexture(gl::kTexture0 + unit);
+                api.BindTexture(gl::kTexture2D, tex.id());
+                bound_tex[unit] = tex.id();
+            }
+            api.Uniform1i(prog.uniform(name), static_cast<int>(unit));
+        }
+
+        void bind_target(const gl::GlTexture& target) {
+            for (unsigned unit = 0; unit < 2; ++unit) {
+                if (bound_tex[unit] == target.id()) {
+                    api.ActiveTexture(gl::kTexture0 + unit);
+                    api.BindTexture(gl::kTexture2D, 0);
+                    bound_tex[unit] = 0;
+                }
+            }
+            if (bound_target != target.id()) {
+                api.FramebufferTexture2D(gl::kDrawFramebuffer, gl::kColorAttachment0, gl::kTexture2D, target.id(), 0);
+                bound_target = target.id();
+            }
+        }
+    };
 
     {
-        Pass pass(*m_context, *programs.fill_init, *base[0]);
-        if (!pass.ok()) return std::nullopt;
-        pass.texture("u_canvas", 0, *m_canvas);
-        pass.texture("u_clip", 1, m_clipped ? *m_clip_texture : *m_dummy);
-        pass.i4("u_replaced", target.r, target.g, target.b, target.a);
-        pass.i2("u_seed", seed.x, seed.y);
-        pass.i1("u_clipped", m_clipped ? 1 : 0);
-        pass.draw(whole);
-    }
+        FloodDrawScope draw(api, m_context->draw_framebuffer(), m_context->vertex_array());
+        api.Viewport(0, 0, width(), height());
 
-    gl::UInt query = 0;
-    api.GenQueries(1, &query);
-    int current = 0;
-    bool failed = false;
-
-    // Spreads the fill along rows or columns as far as the open pixels run.
-    const auto spread = [&](Point2i direction, int extent) {
-        int from = 0;
-        {
-            Pass pass(*m_context, *programs.fill_scan_start, *scan[0]);
-            if (!pass.ok()) { failed = true; return; }
-            pass.texture("u_base", 0, *base[current]);
-            pass.draw(whole);
+        for (const gl::GlTexture* target : {base[0].get(), base[1].get(), scan[0].get(), scan[1].get()}) {
+            draw.bind_target(*target);
+            if (api.CheckFramebufferStatus(gl::kDrawFramebuffer) != gl::kFramebufferComplete) return std::nullopt;
         }
-        for (int step = 1; step < extent; step *= 2) {
-            Pass pass(*m_context, *programs.fill_scan_step, *scan[1 - from]);
-            if (!pass.ok()) { failed = true; return; }
-            pass.texture("u_scan", 0, *scan[from]);
-            pass.i2("u_size", width(), height());
-            pass.i2("u_step", direction.x * step, direction.y * step);
-            pass.draw(whole);
-            from = 1 - from;
-        }
-        Pass pass(*m_context, *programs.fill_merge, *base[1 - current]);
-        if (!pass.ok()) { failed = true; return; }
-        pass.texture("u_base", 0, *base[current]);
-        pass.texture("u_scan", 1, *scan[from]);
-        pass.draw(whole);
-    };
-    // Whether the pictures of what is filled differ.
-    const auto differ = [&](const gl::GlTexture& a, const gl::GlTexture& b) {
-        Pass pass(*m_context, *programs.fill_diff, *scan[0]);
-        if (!pass.ok()) { failed = true; return false; }
-        pass.texture("u_a", 0, a);
-        pass.texture("u_b", 1, b);
-        api.BeginQuery(gl::kAnySamplesPassed, query);
-        pass.draw(whole);
-        api.EndQuery(gl::kAnySamplesPassed);
-        gl::UInt any = 0;
-        api.GetQueryObjectuiv(query, gl::kQueryResult, &any);
-        return any != 0;
-    };
 
-    for (int round = 0; round < kMaxFloodRounds && !failed; ++round) {
-        spread({1, 0}, width());
-        bool changed = !failed && differ(*base[current], *base[1 - current]);
-        current = 1 - current;
-        spread({0, 1}, height());
-        changed = (!failed && differ(*base[current], *base[1 - current])) || changed;
-        current = 1 - current;
-        if (!changed) break;
+        const auto set_static = [&](const gl::GlProgram& prog) {
+            prog.use();
+            api.Uniform2i(prog.uniform("u_target"), width(), height());
+            api.Uniform4i(prog.uniform("u_rect"), whole.x, whole.y, whole.width, whole.height);
+        };
+
+        set_static(*programs.fill_scan_start);
+        api.Uniform2i(programs.fill_scan_start->uniform("u_size"), width(), height());
+        set_static(*programs.fill_scan_step);
+        api.Uniform2i(programs.fill_scan_step->uniform("u_size"), width(), height());
+        set_static(*programs.fill_merge);
+        set_static(*programs.fill_diff);
+        set_static(*programs.fill_extent_blocks);
+        api.Uniform4i(programs.fill_extent_blocks->uniform("u_rect"), 0, 0, block_cols, height());
+        api.Uniform1i(programs.fill_extent_blocks->uniform("u_width"), width());
+
+        set_static(*programs.fill_init);
+        draw.bind_target(*base[0]);
+        draw.bind_tex(0, *programs.fill_init, "u_canvas", *m_canvas);
+        draw.bind_tex(1, *programs.fill_init, "u_clip", m_clipped ? *m_clip_texture : *m_dummy);
+        api.Uniform4i(programs.fill_init->uniform("u_replaced"), target.r, target.g, target.b, target.a);
+        api.Uniform2i(programs.fill_init->uniform("u_seed"), seed.x, seed.y);
+        api.Uniform1i(programs.fill_init->uniform("u_clipped"), m_clipped ? 1 : 0);
+        api.DrawArrays(gl::kTriangleStrip, 0, 4);
+
+        int current = 0;
+
+        // Spreads the fill along rows or columns as far as the open pixels run.
+        const auto spread = [&](Point2i direction, int extent) {
+            int from = 0;
+            programs.fill_scan_start->use();
+            draw.bind_target(*scan[0]);
+            draw.bind_tex(0, *programs.fill_scan_start, "u_base", *base[current]);
+            api.Uniform2i(programs.fill_scan_start->uniform("u_dir"), direction.x, direction.y);
+            api.DrawArrays(gl::kTriangleStrip, 0, 4);
+
+            programs.fill_scan_step->use();
+            for (int step = 4; step < extent; step *= 4) {
+                draw.bind_target(*scan[1 - from]);
+                draw.bind_tex(0, *programs.fill_scan_step, "u_scan", *scan[from]);
+                api.Uniform2i(programs.fill_scan_step->uniform("u_step"), direction.x * step, direction.y * step);
+                api.DrawArrays(gl::kTriangleStrip, 0, 4);
+                from = 1 - from;
+            }
+
+            programs.fill_merge->use();
+            draw.bind_target(*base[1 - current]);
+            draw.bind_tex(0, *programs.fill_merge, "u_base", *base[current]);
+            draw.bind_tex(1, *programs.fill_merge, "u_scan", *scan[from]);
+            api.DrawArrays(gl::kTriangleStrip, 0, 4);
+        };
+
+        // Checks whether vertical spread changed the horizontally closed set.
+        const auto differ = [&](const gl::GlTexture& a, const gl::GlTexture& b) {
+            programs.fill_diff->use();
+            draw.bind_target(*scan[0]);
+            draw.bind_tex(0, *programs.fill_diff, "u_a", a);
+            draw.bind_tex(1, *programs.fill_diff, "u_b", b);
+            api.BeginQuery(gl::kAnySamplesPassed, draw.query);
+            api.DrawArrays(gl::kTriangleStrip, 0, 4);
+            api.EndQuery(gl::kAnySamplesPassed);
+            gl::UInt any = 0;
+            api.GetQueryObjectuiv(draw.query, gl::kQueryResult, &any);
+            return any != 0;
+        };
+
+        for (int round = 0; round < kMaxFloodRounds; ++round) {
+            spread({1, 0}, width());
+            current = 1 - current;
+            spread({0, 1}, height());
+            const bool changed = differ(*base[current], *base[1 - current]);
+            current = 1 - current;
+            if (!changed) break;
+        }
+
+        // Summarizes 64-pixel blocks into scan[0] before reducing each row.
+        programs.fill_extent_blocks->use();
+        draw.bind_target(*scan[0]);
+        draw.bind_tex(0, *programs.fill_extent_blocks, "u_base", *base[current]);
+        api.DrawArrays(gl::kTriangleStrip, 0, 4);
+        if (m_context->take_error()) return std::nullopt;
+
+        // Re-anchor current so fill_extent and fill_paint below use the final mask.
+        base[0].swap(base[current]);
     }
-    api.DeleteQueries(1, &query);
-    if (failed || m_context->take_error()) return std::nullopt;
+    const int current = 0;
 
     // The first and last filled pixel of each row give the area.
-    std::unique_ptr<gl::GlTexture> rows = gl::GlTexture::create(*m_context, 1, height(), kTransparent);
+    std::unique_ptr<gl::GlTexture> rows = gl::GlTexture::create_uninitialized(*m_context, 1, height());
     if (!rows) return std::nullopt;
     {
         Pass pass(*m_context, *programs.fill_extent, *rows);
         if (!pass.ok()) return std::nullopt;
-        pass.texture("u_base", 0, *base[current]);
-        pass.i1("u_width", width());
+        pass.texture("u_blocks", 0, *scan[0]);
+        pass.i1("u_blocks_count", block_cols);
         pass.draw({0, 0, 1, height()});
     }
     const PixelBuffer extents = rows->read({0, 0, 1, height()});
@@ -726,7 +914,7 @@ RectI GlCanvasBackend::fill_on_processor(Point2i seed, Rgba8 color, const Select
 
 bool GlCanvasBackend::upload_mask(std::unique_ptr<gl::GlTexture>& texture, int width, int height,
                                   const std::vector<std::uint8_t>& cells) {
-    texture = gl::GlTexture::create(*m_context, width, height, kTransparent);
+    texture = gl::GlTexture::create_uninitialized(*m_context, width, height);
     return texture != nullptr && texture->upload({0, 0, width, height}, mask_picture(cells, width, height));
 }
 
@@ -757,8 +945,8 @@ void GlCanvasBackend::set_floating(const FloatingContents* contents, std::option
 
     bool ok = true;
     if (!same_content) {
-        m_floating_content = gl::GlTexture::create(*m_context, contents->content.width(),
-                                                   contents->content.height(), kTransparent);
+        m_floating_content = gl::GlTexture::create_uninitialized(*m_context, contents->content.width(),
+                                                                 contents->content.height());
         ok = m_floating_content && m_floating_content->upload(contents->content.bounds(), contents->content);
     }
     if (ok && !same_mask)
@@ -777,7 +965,15 @@ void GlCanvasBackend::set_floating(const FloatingContents* contents, std::option
         return;
     }
 
-    m_floating_state = *contents;
+    // Only what the card draws from is kept, and the large parts only when they
+    // have changed, so moving the contents costs no copying.
+    FloatingContents& state = m_floating_state;
+    state.content = contents->content;
+    if (!same_mask) state.mask = contents->mask;
+    if (!same_origin) state.origin_mask = contents->origin_mask;
+    state.position = contents->position;
+    state.origin = contents->origin;
+    state.fill = contents->fill;
     m_floating = true;
     m_transparent = transparent;
     m_display_stale = m_display_stale.united(before).united(floating_footprint());
@@ -787,7 +983,7 @@ void GlCanvasBackend::set_floating(const FloatingContents* contents, std::option
 void GlCanvasBackend::compose(RectI region) const {
     region = region.intersected(bounds());
     if (region.empty() || !m_floating) return;
-    if (!ensure_layer(m_display)) return;
+    if (!ensure_layer(m_display, kTransparent)) return;
     const FloatingContents& block = m_floating_state;
     Pass pass(*m_context, *m_programs->compose, *m_display);
     if (!pass.ok()) return;
@@ -796,6 +992,7 @@ void GlCanvasBackend::compose(RectI region) const {
     pass.texture("u_mask", 2, *m_floating_mask);
     pass.texture("u_origin_mask", 3, m_floating_origin ? *m_floating_origin : *m_floating_mask);
     pass.i4("u_position", block.position.x, block.position.y, block.position.width, block.position.height);
+    pass.i2("u_content_size", m_floating_content->width(), m_floating_content->height());
     pass.i4("u_origin", block.origin.x, block.origin.y, block.origin.width, block.origin.height);
     pass.f4("u_fill", unit_of(block.fill.r), unit_of(block.fill.g), unit_of(block.fill.b), unit_of(block.fill.a));
     pass.i1("u_has_origin", m_floating_origin ? 1 : 0);
@@ -825,8 +1022,8 @@ PixelBuffer GlCanvasBackend::read_reduced(RectI area, int factor) const {
     const int columns = ceil_div(area.width, factor);
     const int rows = ceil_div(area.height, factor);
     if (!m_reduced || m_reduced->width() < columns || m_reduced->height() < rows) {
-        m_reduced = gl::GlTexture::create(*m_context, std::max(columns, m_reduced ? m_reduced->width() : 0),
-                                          std::max(rows, m_reduced ? m_reduced->height() : 0), kTransparent);
+        m_reduced = gl::GlTexture::create_uninitialized(*m_context, std::max(columns, m_reduced ? m_reduced->width() : 0),
+                                                        std::max(rows, m_reduced ? m_reduced->height() : 0));
         if (!m_reduced) return {};
     }
     {
@@ -851,8 +1048,8 @@ void GlCanvasBackend::update_levels(int levels) {
     while (static_cast<int>(m_levels.size()) < levels) {
         const int level = static_cast<int>(m_levels.size()) + 1;
         const int factor = 1 << level;
-        m_levels.push_back(gl::GlTexture::create(*m_context, ceil_div(width(), factor), ceil_div(height(), factor),
-                                                 kTransparent));
+        m_levels.push_back(
+            gl::GlTexture::create_uninitialized(*m_context, ceil_div(width(), factor), ceil_div(height(), factor)));
         m_level_whole.push_back(true);
     }
     const gl::GlTexture* source = m_floating && m_display ? m_display.get() : m_canvas.get();
@@ -885,7 +1082,7 @@ void GlCanvasBackend::update_levels(int levels) {
             std::unique_ptr<gl::GlTexture>& weighted = m_weighted_levels[index];
             RectI redo = cells;
             if (!weighted) {
-                weighted = gl::GlTexture::create(*m_context, target->width(), target->height(), kTransparent);
+                weighted = gl::GlTexture::create_uninitialized(*m_context, target->width(), target->height());
                 redo = {0, 0, target->width(), target->height()};
             }
             if (weighted && !redo.empty()) {
@@ -907,7 +1104,7 @@ void GlCanvasBackend::update_levels(int levels) {
 void GlCanvasBackend::update_weighted(RectI region) {
     region = region.intersected(bounds());
     if (!m_weighted || m_weighted->width() != width() || m_weighted->height() != height()) {
-        m_weighted = gl::GlTexture::create(*m_context, width(), height(), kTransparent);
+        m_weighted = gl::GlTexture::create_uninitialized(*m_context, width(), height());
         region = bounds();
     }
     if (!m_weighted || region.empty()) return;
@@ -933,9 +1130,12 @@ TextureHandle GlCanvasBackend::display_texture(int level) {
     if (!scope.ok()) return {};
     present();
     level = std::max(0, level);
-    // Every copy that exists is kept up to date, not only the one asked for.
-    if (level > 0 || !m_levels.empty()) update_levels(std::max(level, static_cast<int>(m_levels.size())));
-    if (m_translucent) update_weighted(m_levels_stale);
+    {
+        const timing::Scoped timed(timing::Levels);
+        // Every copy that exists is kept up to date, not only the one asked for.
+        if (level > 0 || !m_levels.empty()) update_levels(std::max(level, static_cast<int>(m_levels.size())));
+        if (m_translucent) update_weighted(m_levels_stale);
+    }
     m_levels_stale = {};
     const std::size_t copy = static_cast<std::size_t>(std::max(level - 1, 0));
     const gl::GlTexture* shown = nullptr;
@@ -949,8 +1149,180 @@ TextureHandle GlCanvasBackend::display_texture(int level) {
     if (shown == nullptr) return {};
     // Whoever draws with the texture does so from another context, so what was
     // drawn here has to have finished first.
-    m_context->api().Finish();
+    {
+        const timing::Scoped timed(timing::GpuWait);
+        m_context->api().Finish();
+    }
     return TextureHandle{shown->id(), shown->width(), shown->height()};
+}
+
+namespace {
+
+// How far the gap repair looks from a pixel.
+constexpr int kArtRepairReach = 2;
+
+// The part of `canvas` that `art` reaches.
+RectI art_region(const FlatArt& art, RectI canvas) {
+    RectI region;
+    for (const FlatLayer& layer : art.layers) {
+        for (const RectI& rect : layer.rects) region = region.united(rect.intersected(canvas));
+    }
+    if (art.repair && !region.empty()) region = region.united(art.repair->intersected(canvas));
+    return region;
+}
+
+// Whether the art closes gaps between two of its colors.
+bool repairs_gaps(const FlatArt& art) {
+    return art.repair.has_value() && art.layers.size() >= 2;
+}
+
+}  // namespace
+
+bool GlCanvasBackend::can_paint_art(const FlatArt& art) const noexcept {
+    if (!m_programs || !m_programs->art_rect) return false;
+    return !repairs_gaps(art) || (m_programs->art_repair && m_programs->art_compose);
+}
+
+bool GlCanvasBackend::draw_art_layers(gl::GlTexture& target, Point2i origin, const FlatArt& art, bool* drew) {
+    const RectI extent{origin.x, origin.y, target.width(), target.height()};
+    const gl::Api& api = m_context->api();
+    for (const FlatLayer& layer : art.layers) {
+        std::vector<gl::Int> rects;
+        rects.reserve(layer.rects.size() * 4);
+        for (const RectI& raw : layer.rects) {
+            const RectI rect = raw.intersected(extent);
+            if (!rect.empty()) rects.insert(rects.end(), {rect.x, rect.y, rect.width, rect.height});
+        }
+        if (rects.empty()) continue;
+
+        Pass pass(*m_context, *m_programs->art_rect, target);
+        if (!pass.ok()) return false;
+        pass.f4("u_color", static_cast<float>(layer.color.r), static_cast<float>(layer.color.g),
+                static_cast<float>(layer.color.b), static_cast<float>(layer.color.a));
+        pass.i2("u_origin", origin.x, origin.y);
+        pass.i1("u_clipped", m_clipped ? 1 : 0);
+        pass.texture("u_clip", 0, m_clipped ? *m_clip_texture : *m_dummy);
+        const std::size_t total = rects.size() / 4;
+        for (std::size_t first = 0; first < total; first += gl_shaders::kArtBatch) {
+            const std::size_t count = std::min<std::size_t>(gl_shaders::kArtBatch, total - first);
+            api.Uniform4iv(m_programs->art_rect->uniform("u_rects"), static_cast<gl::SizeI>(count),
+                           rects.data() + first * 4);
+            pass.draw_instances(static_cast<int>(count));
+            if (drew != nullptr) *drew = true;
+        }
+    }
+    return true;
+}
+
+bool GlCanvasBackend::repair_art(const gl::GlTexture& layer, gl::GlTexture& repaired, Point2i origin,
+                                 const FlatArt& art) {
+    const RectI extent{origin.x, origin.y, layer.width(), layer.height()};
+    const RectI area = art.repair->intersected(extent);
+    Pass pass(*m_context, *m_programs->art_repair, repaired);
+    if (!pass.ok()) return false;
+    const Rgba8 fill = art.layers[0].color;
+    const Rgba8 outline = art.layers[1].color;
+    pass.texture("u_layer", 0, layer);
+    pass.texture("u_clip", 1, m_clipped ? *m_clip_texture : *m_dummy);
+    pass.i1("u_clipped", m_clipped ? 1 : 0);
+    pass.i2("u_origin", origin.x, origin.y);
+    pass.i4("u_area", area.x - origin.x, area.y - origin.y, std::max(area.width, 0), std::max(area.height, 0));
+    pass.i4("u_fill", fill.r, fill.g, fill.b, fill.a);
+    pass.i4("u_outline", outline.r, outline.g, outline.b, outline.a);
+    pass.draw({0, 0, repaired.width(), repaired.height()});
+    return true;
+}
+
+std::optional<RectI> GlCanvasBackend::paint_art(const FlatArt& art, const SelectionMask* clip) {
+    if (m_stroking || !can_paint_art(art)) return std::nullopt;
+    const gl::GlContext::Scope scope(*m_context);
+    if (!scope.ok()) return std::nullopt;
+    const RectI region = art_region(art, bounds());
+    if (region.empty()) return RectI{};
+    if (!load_clip(clip)) return std::nullopt;
+
+    const bool repairs = repairs_gaps(art);
+    std::unique_ptr<gl::GlTexture> drawn;
+    std::unique_ptr<gl::GlTexture> repaired;
+    if (repairs) {
+        drawn = gl::GlTexture::create(*m_context, region.width, region.height, kTransparent);
+        repaired = gl::GlTexture::create_uninitialized(*m_context, region.width, region.height);
+        if (!drawn || !repaired) return std::nullopt;
+    }
+
+    if (m_recording) {
+        // The repair reaches a little past what is drawn.
+        const int reach = repairs ? kArtRepairReach : 0;
+        std::vector<RectI> areas;
+        for (const FlatLayer& layer : art.layers) {
+            for (const RectI& rect : layer.rects)
+                areas.push_back({rect.x - reach, rect.y - reach, rect.width + 2 * reach, rect.height + 2 * reach});
+        }
+        record_regions(areas);
+    }
+
+    if (!repairs) {
+        bool drew = false;
+        // Once the canvas has been touched it counts as painted, so that what
+        // was recorded still undoes it.
+        if (!draw_art_layers(*m_canvas, {0, 0}, art, &drew) && !drew) return std::nullopt;
+    } else {
+        const Point2i origin{region.x, region.y};
+        if (!draw_art_layers(*drawn, origin, art) || !repair_art(*drawn, *repaired, origin, art))
+            return std::nullopt;
+        Pass pass(*m_context, *m_programs->art_compose, *m_canvas);
+        if (!pass.ok()) return std::nullopt;
+        pass.texture("u_layer", 0, *repaired);
+        pass.i2("u_origin", origin.x, origin.y);
+        pass.draw(region);
+    }
+    mark_dirty(region);
+    return region;
+}
+
+bool GlCanvasBackend::show_art(const FlatArt& art, RectI area, const SelectionMask* clip) {
+    area = area.intersected(bounds());
+    if (area.empty() || !can_paint_art(art)) return false;
+    const gl::GlContext::Scope scope(*m_context);
+    if (!scope.ok() || !load_clip(clip)) return false;
+
+    // A picture of the right size is drawn over again; any other is made anew.
+    const auto prepare = [&](std::unique_ptr<gl::GlTexture>& picture) {
+        if (picture && picture->width() == area.width && picture->height() == area.height)
+            return picture->clear(picture->bounds(), kTransparent);
+        picture = gl::GlTexture::create(*m_context, area.width, area.height, kTransparent);
+        return picture != nullptr;
+    };
+    const Point2i origin{area.x, area.y};
+    bool drawn = prepare(m_art);
+    if (drawn && repairs_gaps(art)) {
+        drawn = prepare(m_art_drawn) && draw_art_layers(*m_art_drawn, origin, art) &&
+                repair_art(*m_art_drawn, *m_art, origin, art);
+    } else if (drawn) {
+        drawn = draw_art_layers(*m_art, origin, art);
+    }
+    if (!drawn) m_art.reset();
+    return drawn;
+}
+
+TextureHandle GlCanvasBackend::art_texture() {
+    const gl::GlContext::Scope scope(*m_context);
+    if (!m_art || !scope.ok()) return {};
+    // The display draws with the texture from another context.
+    m_context->api().Finish();
+    return TextureHandle{m_art->id(), m_art->width(), m_art->height()};
+}
+
+void GlCanvasBackend::hide_art() {
+    if (!m_art && !m_art_drawn) return;
+    const gl::GlContext::Scope scope(*m_context);
+    m_art.reset();
+    m_art_drawn.reset();
+}
+
+PixelBuffer GlCanvasBackend::read_shown_art() const {
+    const gl::GlContext::Scope scope(*m_context);
+    return m_art && scope.ok() ? m_art->read(m_art->bounds()) : PixelBuffer{};
 }
 
 RectI GlCanvasBackend::clear(RectI region, Rgba8 color) {
@@ -966,10 +1338,23 @@ PixelBuffer GlCanvasBackend::read_region(RectI region) const {
 }
 
 void GlCanvasBackend::write_region(RectI region, const PixelBuffer& source) {
-    if (region.empty()) return;
-    record(RectI{region.x, region.y, source.width(), source.height()});
-    if (!m_canvas->upload(region, source)) return;
-    mark_dirty(region);
+    write_regions({&region, 1}, {&source, 1});
+}
+
+void GlCanvasBackend::write_regions(std::span<const RectI> regions, std::span<const PixelBuffer> sources) {
+    const std::size_t count = std::min(regions.size(), sources.size());
+    if (count == 0) return;
+    std::vector<RectI> placed;
+    placed.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        if (regions[i].empty()) continue;
+        placed.push_back(RectI{regions[i].x, regions[i].y, sources[i].width(), sources[i].height()});
+    }
+    record_regions(placed);
+    if (!m_canvas->upload_regions(regions, sources)) return;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!regions[i].empty()) mark_dirty(regions[i]);
+    }
 }
 
 void GlCanvasBackend::resize(int width, int height, Rgba8 fill) {

@@ -47,24 +47,45 @@ std::vector<std::uint8_t> pixels_to_bytes(const PixelBuffer& pixels) {
     return bytes;
 }
 
+// Sets the first `count` pixels of `out` to `fill` wherever `marks` is set.
+void fill_marked(Rgba8* out, const std::uint8_t* marks, int count, Rgba8 fill) {
+    int i = 0;
+    while (i < count) {
+        if (marks[i] == 0) {
+            ++i;
+            continue;
+        }
+        const int start = i;
+        while (i < count && marks[i] != 0) ++i;
+        std::fill(out + start, out + i, fill);
+    }
+}
+
 // The background color is what shows through wherever a selection used to be,
-// so vacated pixels are painted with it rather than left transparent.
-void fill_selected(PixelBuffer& pixels, const SelectionMask& mask, RectI region, Rgba8 fill) {
-    region = region.intersected(pixels.bounds());
-    for (int y = region.y; y < region.bottom(); ++y)
-        for (int x = region.x; x < region.right(); ++x)
-            if (mask.contains(x, y)) pixels.at(x, y) = fill;
+// so vacated pixels are painted with it rather than left transparent. `pixels`
+// holds the canvas from `origin` on.
+void fill_selected(PixelBuffer& pixels, Point2i origin, const SelectionMask& mask, RectI region, Rgba8 fill) {
+    region = region.intersected({origin.x, origin.y, pixels.width(), pixels.height()});
+    for (int y = region.y; y < region.bottom(); ++y) {
+        Rgba8* out = pixels.row(y - origin.y).data() + (region.x - origin.x);
+        const std::span<const std::uint8_t> cells = mask.row(y);
+        if (cells.empty())
+            std::fill_n(out, region.width, fill);
+        else
+            fill_marked(out, cells.data() + region.x, region.width, fill);
+    }
 }
 
 // Same fill, driven by region-local 0/1 bytes instead of a document mask — the
 // shape a floating selection was lifted with travels with the float.
 void fill_from_bytes(PixelBuffer& pixels, RectI rect, const std::vector<std::uint8_t>& bytes, RectI region,
-                     Rgba8 fill) {
+                     Rgba8 fill, Point2i origin = {}) {
     if (rect.empty() || bytes.empty()) return;
-    region = region.intersected(pixels.bounds()).intersected(rect);
-    for (int y = region.y; y < region.bottom(); ++y)
-        for (int x = region.x; x < region.right(); ++x)
-            if (bytes[grid_index(x - rect.x, y - rect.y, rect.width)]) pixels.at(x, y) = fill;
+    region = region.intersected({origin.x, origin.y, pixels.width(), pixels.height()}).intersected(rect);
+    for (int y = region.y; y < region.bottom(); ++y) {
+        Rgba8* out = pixels.row(y - origin.y).data() + (region.x - origin.x);
+        fill_marked(out, bytes.data() + grid_index(region.x - rect.x, y - rect.y, rect.width), region.width, fill);
+    }
 }
 
 // Whether a block pixel lets what is under it show through.
@@ -77,17 +98,21 @@ bool see_through(const std::optional<Rgba8>& transparent, Rgba8 pixel) {
 // Pixels that are not opaque are laid over what is under them.
 void stamp_from_bytes(PixelBuffer& target, RectI rect, const PixelBuffer& content,
                       const std::vector<std::uint8_t>& bytes, RectI region,
-                      const std::optional<Rgba8>& transparent) {
+                      const std::optional<Rgba8>& transparent, Point2i origin = {}) {
     if (rect.empty() || content.width() <= 0 || bytes.empty()) return;
-    region = region.intersected(target.bounds()).intersected(rect);
-    for (int y = region.y; y < region.bottom(); ++y)
+    region = region.intersected({origin.x, origin.y, target.width(), target.height()}).intersected(rect);
+    for (int y = region.y; y < region.bottom(); ++y) {
+        const std::span<const Rgba8> from = content.row(y - rect.y);
+        const std::uint8_t* marks = bytes.data() + grid_index(0, y - rect.y, rect.width);
+        const std::span<Rgba8> onto = target.row(y - origin.y);
         for (int x = region.x; x < region.right(); ++x) {
-            if (!bytes[grid_index(x - rect.x, y - rect.y, rect.width)]) continue;
-            const Rgba8 pixel = content.at(x - rect.x, y - rect.y);
+            if (!marks[x - rect.x]) continue;
+            const Rgba8 pixel = from[static_cast<std::size_t>(x - rect.x)];
             if (see_through(transparent, pixel) || pixel.a == 0) continue;
-            Rgba8& under = target.at(x, y);
+            Rgba8& under = onto[static_cast<std::size_t>(x - origin.x)];
             under = pixel.a == kChannelMax ? pixel : blend_fn_for(BlendMode::Normal)(under, pixel, 1.0f);
         }
+    }
 }
 
 std::vector<std::uint8_t> resample(const std::vector<std::uint8_t>& source, int source_width, int source_height,
@@ -156,11 +181,12 @@ bool has_selection(const SelectionMask& mask) { return mask.active() && !mask.bo
 // Starts an edit of the floating contents, lifting them first when needed.
 // False when there is nothing selected to edit.
 bool begin_float_edit(const PixelBuffer& pixels, SelectionMask& mask,
-                      std::optional<FloatingContents>& floating, Rgba8 fill, SelectionEdit& edit) {
+                      std::optional<FloatingContents>& floating, Rgba8 fill, SelectionEdit& edit,
+                      Point2i origin) {
     if (!has_selection(mask)) return false;
     edit.mask_before = mask;
     edit.float_before = floating;
-    lift_contents(pixels, mask, floating, fill);
+    lift_contents(pixels, mask, floating, fill, origin);
     return floating.has_value();
 }
 
@@ -174,8 +200,7 @@ SelectionEdit finish_float_edit(SelectionEdit edit, const SelectionMask& mask,
 // Rebuilds the document mask from a floating selection's local mask, which is
 // what keeps the two in step after a move, rotate or resize.
 void sync_mask(SelectionMask& mask, const FloatingContents& contents) {
-    mask.clear();
-    mask.replace_region(contents.position, contents.mask);
+    mask.assign_region(contents.position, contents.mask);
 }
 
 // Brings `source` up to the turned state, for an operation that samples it
@@ -226,6 +251,19 @@ ClipboardContent capture_clipboard(const PixelBuffer& pixels, const SelectionMas
     return clip;
 }
 
+ClipboardContent clipboard_from_block(PixelBuffer block, const SelectionMask& mask) {
+    if (!has_selection(mask)) return {};
+    const RectI region = mask.bounds();
+    if (block.width() != region.width || block.height() != region.height) return {};
+
+    ClipboardContent clip;
+    clip.width = region.width;
+    clip.height = region.height;
+    clip.mask = mask.extract_region(region);
+    clip.pixels = std::move(block);
+    return clip;
+}
+
 ClipboardContent capture_floating(const FloatingContents& contents, RectI canvas) {
     if (contents.empty()) return {};
     const RectI visible = contents.position.intersected(canvas);
@@ -245,8 +283,13 @@ ClipboardContent capture_floating(const FloatingContents& contents, RectI canvas
     return clip;
 }
 
-SelectionEdit erase_contents(PixelBuffer& pixels, SelectionMask& mask,
+RectI erase_area(const SelectionMask& mask, const std::optional<FloatingContents>& floating, RectI canvas) {
+    return (floating ? floating->origin : mask.bounds()).intersected(canvas);
+}
+
+SelectionEdit erase_contents(PixelBuffer& block, Point2i origin, SelectionMask& mask,
                              std::optional<FloatingContents>& floating, Rgba8 fill) {
+    const RectI held{origin.x, origin.y, block.width(), block.height()};
     SelectionEdit edit;
     edit.mask_before = mask;
     edit.mask_after = mask;
@@ -257,23 +300,28 @@ SelectionEdit erase_contents(PixelBuffer& pixels, SelectionMask& mask,
         // over in the meantime survives untouched.
         edit.float_before = floating;
         edit.float_after = std::nullopt;
-        edit.region = floating->origin.intersected(pixels.bounds());
+        edit.region = floating->origin.intersected(held);
         if (!edit.region.empty()) {
-            const PixelBuffer before = pixels;
-            fill_from_bytes(pixels, floating->origin, floating->origin_mask, edit.region, fill);
-            edit.pixels = PixelDelta::between(before, pixels, edit.region);
+            const PixelBuffer before = block;
+            fill_from_bytes(block, floating->origin, floating->origin_mask, edit.region, fill, origin);
+            edit.pixels = PixelDelta::between_region(before, block, origin);
         }
         floating.reset();
         return edit;
     }
 
-    const RectI region = mask.bounds().intersected(pixels.bounds());
+    const RectI region = mask.bounds().intersected(held);
     if (region.empty()) return {};
     edit.region = region;
-    const PixelBuffer before = pixels;
-    fill_selected(pixels, mask, region, fill);
-    edit.pixels = PixelDelta::between(before, pixels, region);
+    const PixelBuffer before = block;
+    fill_selected(block, origin, mask, region, fill);
+    edit.pixels = PixelDelta::between_region(before, block, origin);
     return edit;
+}
+
+SelectionEdit erase_contents(PixelBuffer& pixels, SelectionMask& mask,
+                             std::optional<FloatingContents>& floating, Rgba8 fill) {
+    return erase_contents(pixels, Point2i{}, mask, floating, fill);
 }
 
 FloatingContents float_block(PixelBuffer content, std::vector<std::uint8_t> mask, int x, int y) {
@@ -291,17 +339,36 @@ FloatingContents float_block(PixelBuffer content, std::vector<std::uint8_t> mask
     return contents;
 }
 
+bool needs_lift(const SelectionMask& mask, const std::optional<FloatingContents>& floating) {
+    return !floating && has_selection(mask);
+}
+
+RectI contents_footprint(const std::optional<FloatingContents>& floating) {
+    return floating ? floating->position.united(floating->origin) : RectI{};
+}
+
+void stretch_contents(SelectionMask& mask, FloatingContents& contents, RectI new_bounds) {
+    if (contents.empty() || new_bounds.empty()) return;
+    bake_turn(contents);
+    if (contents.source.width() > 0 && !contents.source_mask.empty()) {
+        contents.content = contents.source;
+        contents.mask = contents.source_mask;
+    }
+    contents.position = new_bounds;
+    mask.fill_rect(new_bounds);
+}
+
 void lift_contents(const PixelBuffer& pixels, const SelectionMask& mask,
-                   std::optional<FloatingContents>& floating, Rgba8 fill) {
+                   std::optional<FloatingContents>& floating, Rgba8 fill, Point2i origin) {
     if (floating) return;
-    const RectI bounds = mask.bounds().intersected(pixels.bounds());
+    const RectI bounds = mask.bounds().intersected({origin.x, origin.y, pixels.width(), pixels.height()});
     if (!mask.active() || bounds.empty()) return;
 
     FloatingContents contents;
     contents.position = bounds;
     contents.mask = mask.extract_region(bounds);
     contents.source_mask = contents.mask;
-    contents.content = pixels.copy_region(bounds);
+    contents.content = pixels.copy_region({bounds.x - origin.x, bounds.y - origin.y, bounds.width, bounds.height});
     contents.source = contents.content;
     contents.origin = bounds;
     contents.origin_mask = contents.mask;
@@ -321,9 +388,9 @@ void translate_contents(SelectionMask& mask, FloatingContents& contents, int dx,
 
 SelectionEdit transform_contents(const PixelBuffer& pixels, SelectionMask& mask,
                                  std::optional<FloatingContents>& floating, ContentTransform transform,
-                                 Rgba8 fill) {
+                                 Rgba8 fill, Point2i origin) {
     SelectionEdit edit;
-    if (!begin_float_edit(pixels, mask, floating, fill, edit)) return {};
+    if (!begin_float_edit(pixels, mask, floating, fill, edit, origin)) return {};
 
     FloatingContents& contents = *floating;
     const RectI old_position = contents.position;
@@ -354,9 +421,10 @@ SelectionEdit transform_contents(const PixelBuffer& pixels, SelectionMask& mask,
 }
 
 SelectionEdit rotate_contents(const PixelBuffer& pixels, SelectionMask& mask,
-                              std::optional<FloatingContents>& floating, float degrees, Rgba8 fill) {
+                              std::optional<FloatingContents>& floating, float degrees, Rgba8 fill,
+                              Point2i origin) {
     SelectionEdit edit;
-    if (!begin_float_edit(pixels, mask, floating, fill, edit)) return {};
+    if (!begin_float_edit(pixels, mask, floating, fill, edit, origin)) return {};
 
     FloatingContents& contents = *floating;
     if (contents.rotation == 0.0f) contents.turn_bounds = contents.position;
@@ -395,11 +463,11 @@ SelectionEdit rotate_contents(const PixelBuffer& pixels, SelectionMask& mask,
 
 SelectionEdit scale_contents(const PixelBuffer& pixels, SelectionMask& mask,
                              std::optional<FloatingContents>& floating, int width, int height,
-                             Rgba8 fill) {
+                             Rgba8 fill, Point2i origin) {
     if (width <= 0 || height <= 0 || !has_selection(mask)) return {};
 
     const std::optional<FloatingContents> float_before = floating;  // before the lift: undo drops it
-    lift_contents(pixels, mask, floating, fill);
+    lift_contents(pixels, mask, floating, fill, origin);
     if (!floating) return {};
 
     const RectI position = floating->position;
@@ -410,9 +478,9 @@ SelectionEdit scale_contents(const PixelBuffer& pixels, SelectionMask& mask,
 
 SelectionEdit skew_contents(const PixelBuffer& pixels, SelectionMask& mask,
                             std::optional<FloatingContents>& floating, float horizontal_degrees,
-                            float vertical_degrees, Rgba8 fill) {
+                            float vertical_degrees, Rgba8 fill, Point2i origin) {
     SelectionEdit edit;
-    if (!begin_float_edit(pixels, mask, floating, fill, edit)) return {};
+    if (!begin_float_edit(pixels, mask, floating, fill, edit, origin)) return {};
 
     FloatingContents& contents = *floating;
     const int width = contents.content.width();
@@ -420,10 +488,17 @@ SelectionEdit skew_contents(const PixelBuffer& pixels, SelectionMask& mask,
     const PixelBuffer shape = bytes_to_pixels(contents.mask, width, height);
     const Rgba8 outside{0, 0, 0, kChannelMax};
 
-    contents.content = contents.content.skewed_horizontal(horizontal_degrees, kTransparent)
-                           .skewed_vertical(vertical_degrees, kTransparent);
+    PixelBuffer skewed = contents.content.skewed_horizontal(horizontal_degrees, kTransparent)
+                             .skewed_vertical(vertical_degrees, kTransparent);
     const PixelBuffer skewed_shape =
         shape.skewed_horizontal(horizontal_degrees, outside).skewed_vertical(vertical_degrees, outside);
+    if (skewed.width() <= 0 || skewed_shape.width() <= 0) {
+        // Too large a shear: leave the selection as it was.
+        floating = edit.float_before;
+        mask = edit.mask_before;
+        return {};
+    }
+    contents.content = std::move(skewed);
     contents.mask = pixels_to_bytes(skewed_shape);
     contents.position = {contents.position.x, contents.position.y, contents.content.width(),
                          contents.content.height()};
@@ -464,14 +539,13 @@ SelectionEdit resize_selection(SelectionMask& mask, std::optional<FloatingConten
         const std::vector<std::uint8_t> bytes =
             resample(mask.extract_region(old_bounds), old_bounds.width, old_bounds.height, new_bounds.width,
                      new_bounds.height);
-        mask.clear();
-        mask.replace_region(new_bounds, bytes);
+        mask.assign_region(new_bounds, bytes);
     }
 
     return finish_float_edit(std::move(edit), mask, floating);
 }
 
-SelectionEdit commit_contents(PixelBuffer& pixels, SelectionMask& mask,
+SelectionEdit commit_contents(PixelBuffer& block, Point2i origin, SelectionMask& mask,
                               std::optional<FloatingContents>& floating,
                               std::optional<Rgba8> transparent) {
     if (!floating || floating->empty()) return {};
@@ -481,17 +555,23 @@ SelectionEdit commit_contents(PixelBuffer& pixels, SelectionMask& mask,
     edit.mask_after = mask;
     edit.float_before = floating;
     edit.float_after = std::nullopt;
-    edit.region = floating->origin.united(floating->position).intersected(pixels.bounds());
+    edit.region = contents_footprint(floating).intersected({origin.x, origin.y, block.width(), block.height()});
 
     if (!edit.region.empty()) {
-        const PixelBuffer before = pixels;
-        fill_from_bytes(pixels, floating->origin, floating->origin_mask, edit.region, floating->fill);
-        stamp_from_bytes(pixels, floating->position, floating->content, floating->mask, edit.region,
-                         transparent);
-        edit.pixels = PixelDelta::between(before, pixels, edit.region);
+        const PixelBuffer before = block;
+        fill_from_bytes(block, floating->origin, floating->origin_mask, edit.region, floating->fill, origin);
+        stamp_from_bytes(block, floating->position, floating->content, floating->mask, edit.region, transparent,
+                         origin);
+        edit.pixels = PixelDelta::between_region(before, block, origin);
     }
     floating.reset();
     return edit;
+}
+
+SelectionEdit commit_contents(PixelBuffer& pixels, SelectionMask& mask,
+                              std::optional<FloatingContents>& floating,
+                              std::optional<Rgba8> transparent) {
+    return commit_contents(pixels, Point2i{}, mask, floating, transparent);
 }
 
 void draw_floating(PixelBuffer& target, const FloatingContents& contents, RectI region,

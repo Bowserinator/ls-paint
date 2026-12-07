@@ -11,7 +11,6 @@ void FillTool::on_pointer_down(ToolContext& context, Point2f position, PointerBu
     const Point2i seed{floor_to_int(position.x), floor_to_int(position.y)};
     const RectI dirty = context.document.backend().fill(seed, context.colors.ink(button), &context.document.selection());
     if (dirty.empty()) return;
-    recorder.touch(dirty);
     recorder.commit(context.history);
 }
 

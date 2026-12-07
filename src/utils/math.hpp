@@ -16,9 +16,15 @@ inline constexpr float kHalfTurnDegrees = 180.0f;
 inline constexpr float kThreeQuarterTurnDegrees = 270.0f;
 inline constexpr float kFullTurnDegrees = 360.0f;
 
-[[nodiscard]] inline int round_to_int(float value) { return static_cast<int>(std::lround(value)); }
-[[nodiscard]] inline int floor_to_int(float value) { return static_cast<int>(std::floor(value)); }
-[[nodiscard]] inline int ceil_to_int(float value) { return static_cast<int>(std::ceil(value)); }
+// Values beyond a billion saturate, and a value that is not a number
+// reads as zero, so none of these can overflow on bad input.
+[[nodiscard]] inline float saturated_for_int(float value) {
+    constexpr float kLimit = 1.0e9f;  // two of them still add up inside an int
+    return std::isnan(value) ? 0.0f : std::clamp(value, -kLimit, kLimit);
+}
+[[nodiscard]] inline int round_to_int(float value) { return static_cast<int>(std::lround(saturated_for_int(value))); }
+[[nodiscard]] inline int floor_to_int(float value) { return static_cast<int>(std::floor(saturated_for_int(value))); }
+[[nodiscard]] inline int ceil_to_int(float value) { return static_cast<int>(std::ceil(saturated_for_int(value))); }
 
 [[nodiscard]] constexpr float radians_from_degrees(float degrees) noexcept {
     return degrees * std::numbers::pi_v<float> / kHalfTurnDegrees;

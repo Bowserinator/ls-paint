@@ -1,8 +1,19 @@
 #include "app/stroke_worker.hpp"
 
+#include <chrono>
+#include <thread>
 #include <utility>
 
+#include "utils/timing.hpp"
+
 namespace lsp {
+
+namespace {
+
+// The longest a step waits for a window that asked for the document.
+constexpr std::chrono::milliseconds kWindowGrace{5};
+
+}  // namespace
 
 StrokeWorker::StrokeWorker(ToolContext& base, std::recursive_mutex& document_mutex)
     : m_document_mutex(document_mutex),
@@ -54,6 +65,7 @@ void StrokeWorker::set_progress_listener(std::function<void()> listener) {
 void StrokeWorker::post(Event event) {
     {
         const std::lock_guard lock(m_mutex);
+        event.posted = timing::Clock::now();
         m_queue.push_back(std::move(event));
         ++m_unfinished;
     }
@@ -74,8 +86,21 @@ void StrokeWorker::run(std::stop_token stop) {
 
         // The mutex is taken per step, so a reader waits for one step at most.
         for (const Event& event : batch) {
-            const std::lock_guard document(m_document_mutex);
-            apply(event);
+            {
+                const timing::Clock::time_point asked = timing::Clock::now();
+                timing::add(timing::QueueWait, asked - event.posted);
+                const std::lock_guard document(m_document_mutex);
+                const timing::Clock::time_point started = timing::Clock::now();
+                timing::add(timing::LockWait, started - asked);
+                try {
+                    apply(event);
+                } catch (...) {
+                    abandon_gesture();
+                }
+                timing::add(timing::Stroke, timing::Clock::now() - started);
+            }
+            const timing::Clock::time_point until = timing::Clock::now() + kWindowGrace;
+            while (m_window_waiting && timing::Clock::now() < until) std::this_thread::yield();
         }
 
         lock.lock();
@@ -88,22 +113,37 @@ void StrokeWorker::run(std::stop_token stop) {
     }
 }
 
+void StrokeWorker::abandon_gesture() noexcept {
+    // The rest of the gesture's steps find no tool and do nothing, and the
+    // count of unfinished steps still goes down, so a waiting window is let go.
+    ITool* tool = std::exchange(m_tool, nullptr);
+    if (tool == nullptr) return;
+    try {
+        (void)tool->on_cancel(m_context);
+    } catch (...) {
+    }
+}
+
 void StrokeWorker::apply(const Event& event) {
     switch (event.kind) {
-        case Event::Kind::Begin:
+        case Event::Kind::Begin: {
+            const timing::Scoped timed(timing::Begin);
             m_brush = event.brush;
             m_colors = event.colors;
             m_tool = event.tool;
             m_context.commit_selection();
             m_tool->on_pointer_down(m_context, event.position, event.button);
             break;
+        }
         case Event::Kind::Move:
             if (m_tool) m_tool->on_pointer_move(m_context, event.position);
             break;
-        case Event::Kind::End:
+        case Event::Kind::End: {
+            const timing::Scoped timed(timing::End);
             if (m_tool) m_tool->on_pointer_up(m_context, event.position);
             m_tool = nullptr;
             break;
+        }
         case Event::Kind::Cancel:
             if (m_tool) (void)m_tool->on_cancel(m_context);
             m_tool = nullptr;

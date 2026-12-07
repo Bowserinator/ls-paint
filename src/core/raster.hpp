@@ -16,12 +16,33 @@
 // previewed and unit-tested without a window.
 namespace lsp::raster {
 
+// What painting a target with a sink collects: the painted pixels as
+// rectangles, in the order they were painted.
+class RectSink {
+public:
+    // Adds the pixels from `first` to `last` of row `y`. A run directly under
+    // the previous one with the same extent joins it.
+    void add_row(int y, int first, int last);
+    [[nodiscard]] std::vector<RectI> take() noexcept { return std::move(m_rects); }
+
+private:
+    std::vector<RectI> m_rects;
+};
+
 struct Target {
     PixelBuffer& pixels;
-    // The selection that holds painting back, sized like `pixels`. Null means
+    // The selection that holds painting back, in canvas coordinates. Null means
     // the whole canvas is writable.
     const SelectionMask* clip = nullptr;
+    Point2i origin{0, 0};
+    // When set, painting is collected here instead of written to `pixels`, and
+    // `area` is where it may land.
+    RectSink* sink = nullptr;
+    RectI area = {};
 
+    [[nodiscard]] RectI bounds() const noexcept {
+        return sink != nullptr ? area : RectI{origin.x, origin.y, pixels.width(), pixels.height()};
+    }
     [[nodiscard]] bool allows(int x, int y) const noexcept;
 };
 

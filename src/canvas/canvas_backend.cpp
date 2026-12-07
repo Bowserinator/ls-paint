@@ -1,6 +1,7 @@
 #include "canvas/canvas_backend.hpp"
 
 #include <cstdio>
+#include <mutex>
 #include <string>
 
 #include "canvas/cpu_canvas_backend.hpp"
@@ -17,6 +18,12 @@ std::optional<std::string>& backend_notice() {
     return notice;
 }
 
+// A backend may be made on any thread.
+std::mutex& backend_notice_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 }  // namespace
 
 std::unique_ptr<ICanvasBackend> create_canvas_backend(CanvasBackendKind kind, int width, int height,
@@ -28,12 +35,14 @@ std::unique_ptr<ICanvasBackend> create_canvas_backend(CanvasBackendKind kind, in
         std::fprintf(stderr, "ls_paint: the OpenGL canvas is not available (%s), using the CPU canvas\n",
                      reason.c_str());
         // Kept for the user interface to say once it is up.
+        const std::lock_guard lock(backend_notice_mutex());
         if (!backend_notice()) backend_notice() = "Painting falls back to the processor.\n\n" + reason;
     }
     return std::make_unique<CpuCanvasBackend>(width, height, fill);
 }
 
 std::optional<std::string> take_backend_notice() {
+    const std::lock_guard lock(backend_notice_mutex());
     std::optional<std::string> notice = std::move(backend_notice());
     backend_notice().reset();
     return notice;

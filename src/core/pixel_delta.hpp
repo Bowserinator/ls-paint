@@ -21,6 +21,9 @@ public:
     [[nodiscard]] static PixelDelta between(const PixelBuffer& before, const PixelBuffer& after,
                                             RectI region);
 
+    [[nodiscard]] static PixelDelta between_region(const PixelBuffer& before, const PixelBuffer& after,
+                                                   Point2i origin);
+
     // Collects what differs between each square as it was and as it is now. The
     // squares must not overlap; those that did not change are left out.
     [[nodiscard]] static PixelDelta from_tiles(std::span<const RectI> areas, std::vector<PixelBuffer> before,
@@ -58,6 +61,9 @@ private:
         int index = 0;
         PixelBuffer::Band before;
         PixelBuffer::Band after;
+        // Of the picture the band came from, so a picture of another shape that
+        // happens to split into bands of the same size is told apart.
+        int width = 0;
     };
 
     [[nodiscard]] std::size_t band_bytes() const;

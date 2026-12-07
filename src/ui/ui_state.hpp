@@ -65,6 +65,9 @@ private:
     void sync_colors();
     // Pulls the shape, outline, fill and thickness choices into the shape tool's options.
     void sync_shape_style();
+    // Applies the colors and shape options as they stand now to the shape that
+    // has not been painted yet.
+    void do_restyle_shape();
     // Pulls the font controls into the text options.
     void sync_font_style();
     // Publishes the family list, narrowed to the names that contain `query`.
@@ -379,7 +382,9 @@ private:
     bool m_move_active = false;
     std::vector<float> m_text_grips_key;
     std::shared_ptr<slint::VectorModel<SelectionGrip>> m_grips;
+    std::shared_ptr<slint::VectorModel<StrokePatch>> m_shape_patches;
     std::uint64_t m_shape_preview_revision = 0;
+    bool m_shape_art_shown = false;
     // Whether the system clipboard last offered an image, for the Paste commands.
     bool m_system_clipboard = false;
     // Used to detect double clicks.

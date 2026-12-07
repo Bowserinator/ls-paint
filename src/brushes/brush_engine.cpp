@@ -189,27 +189,34 @@ namespace {
 // Reads the pixels of a picture for a tip that picks up colour.
 class BufferSource final : public PickupSource {
 public:
-    explicit BufferSource(const PixelBuffer& pixels) : m_pixels(pixels) {}
+    BufferSource(const PixelBuffer& pixels, Point2i origin) : m_pixels(pixels), m_origin(origin) {}
 
-    [[nodiscard]] bool contains(int x, int y) const override { return m_pixels.contains(x, y); }
-    [[nodiscard]] Rgba8 at(int x, int y) const override { return m_pixels.at(x, y); }
+    [[nodiscard]] bool contains(int x, int y) const override {
+        return m_pixels.contains(x - m_origin.x, y - m_origin.y);
+    }
+    [[nodiscard]] Rgba8 at(int x, int y) const override {
+        return m_pixels.at(x - m_origin.x, y - m_origin.y);
+    }
 
 private:
     const PixelBuffer& m_pixels;
+    Point2i m_origin;
 };
 
 }  // namespace
 
 RectI BrushEngine::stroke_to(PixelBuffer& target, Point2f to) {
     prepare_source();
-    const BufferSource pickup(picks_from_source(target) ? *m_source : target);
-    return m_planner.stroke_to(target.bounds(), to, pickup,
+    const BufferSource pickup(picks_from_source(target) ? *m_source : target, m_paper_origin);
+    const RectI canvas{m_paper_origin.x, m_paper_origin.y, target.width(), target.height()};
+    return m_planner.stroke_to(canvas, to, pickup,
                                [&](const StampPlan& plan) { return stamp(target, plan); });
 }
 
 RectI BrushEngine::finish(PixelBuffer& target) {
-    const BufferSource pickup(picks_from_source(target) ? *m_source : target);
-    return m_planner.finish(target.bounds(), pickup, [&](const StampPlan& plan) { return stamp(target, plan); });
+    const BufferSource pickup(picks_from_source(target) ? *m_source : target, m_paper_origin);
+    const RectI canvas{m_paper_origin.x, m_paper_origin.y, target.width(), target.height()};
+    return m_planner.finish(canvas, pickup, [&](const StampPlan& plan) { return stamp(target, plan); });
 }
 
 bool BrushEngine::picks_from_source(const PixelBuffer& target) const noexcept {
@@ -224,7 +231,8 @@ RectI BrushEngine::stamp(PixelBuffer& target, const StampPlan& plan) {
 
     const BlendFn blend = blend_fn_for(m_erase ? BlendMode::Erase : profile.blend);
     const bool blur_stamp = m_brush.kind == BrushKind::Blur && !m_blurred.empty() && picks_from_source(target);
-    if (blur_stamp) ensure_blurred(area);
+    if (blur_stamp)
+        ensure_blurred({area.x - m_paper_origin.x, area.y - m_paper_origin.y, area.width, area.height});
     const bool warp_stamp = m_brush.kind == BrushKind::Liquify;
 
     // The pushing kind carries what is already on the canvas along by the tip's
@@ -234,16 +242,18 @@ RectI BrushEngine::stamp(PixelBuffer& target, const StampPlan& plan) {
     const Point2f push = plan.push;
     if (warp_stamp) {
         const int pad = ceil_to_int(std::max(std::abs(push.x), std::abs(push.y))) + 2;
-        before_area =
-            RectI{area.x - pad, area.y - pad, area.width + 2 * pad, area.height + 2 * pad}.intersected(
-                target.bounds());
+        before_area = RectI{area.x - m_paper_origin.x - pad, area.y - m_paper_origin.y - pad,
+                            area.width + 2 * pad, area.height + 2 * pad}
+                          .intersected(target.bounds());
         before = target.copy_region(before_area);
     }
 
     for (int y = area.y; y < area.bottom(); ++y) {
-        const std::span<Rgba8> out = target.row(y);
+        const int local_y = y - m_paper_origin.y;
+        const std::span<Rgba8> out = target.row(local_y);
         for (int x = area.x; x < area.right(); ++x) {
-            if (!m_selection.contains(x, y)) continue;
+            const int local_x = x - m_paper_origin.x;
+            if (!m_selection.contains(local_x, local_y)) continue;
             const Sample sample = ink_at(profile, plan.tip, pixel_center(x) - cx, pixel_center(y) - cy, x, y);
             float ink = sample.ink;
             if (ink <= 0.0f) continue;
@@ -251,24 +261,24 @@ RectI BrushEngine::stamp(PixelBuffer& target, const StampPlan& plan) {
             if (warp_stamp) {
                 // Each pixel takes what lay just behind it, less and less near
                 // the rim, so the picture follows the tip without being copied.
-                out[static_cast<std::size_t>(x)] = warp::sample_bilinear(
-                    before, pixel_center(x - before_area.x) - push.x * ink,
-                    pixel_center(y - before_area.y) - push.y * ink);
+                out[static_cast<std::size_t>(local_x)] = warp::sample_bilinear(
+                    before, pixel_center(local_x - before_area.x) - push.x * ink,
+                    pixel_center(local_y - before_area.y) - push.y * ink);
                 continue;
             }
             if (blur_stamp) {
-                color = blurred_at(x, y);
+                color = blurred_at(local_x, local_y);
             }
             if (profile.flat) {
                 // Only the ink beyond what this stroke already put here is added.
-                std::uint8_t& laid = coverage_at(x, y, target.width(), target.height());
+                std::uint8_t& laid = coverage_at(local_x, local_y, target.width(), target.height());
                 const std::uint8_t wanted = byte_from_unit(ink);
                 if (wanted <= laid) continue;
-                const float before = unit_from_byte(laid);
+                const float before_ink = unit_from_byte(laid);
                 laid = wanted;
-                ink = (unit_from_byte(wanted) - before) / (1.0f - before);
+                ink = (unit_from_byte(wanted) - before_ink) / (1.0f - before_ink);
             }
-            Rgba8& pixel = out[static_cast<std::size_t>(x)];
+            Rgba8& pixel = out[static_cast<std::size_t>(local_x)];
             pixel = ink >= 1.0f && !m_erase ? color : blend(pixel, color, ink);
         }
     }

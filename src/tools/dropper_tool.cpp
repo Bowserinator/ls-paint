@@ -6,11 +6,13 @@
 namespace lsp {
 
 void DropperTool::on_pointer_down(ToolContext& context, Point2f position, PointerButton button) {
-    const PixelBuffer flattened = context.document.flattened();
     const int x = floor_to_int(position.x);
     const int y = floor_to_int(position.y);
-    if (!flattened.contains(x, y)) return;
-    Rgba8 picked = flattened.at(x, y);
+    if (!context.document.bounds().contains(x, y)) return;
+    // Only the pixel under the pointer is read, not the picture.
+    const PixelBuffer pixel = context.document.display_region({x, y, 1, 1});
+    if (!pixel.contains(0, 0)) return;
+    Rgba8 picked = pixel.at(0, 0);
     picked.a = kChannelMax;
     context.colors.for_button(button) = picked;
 }

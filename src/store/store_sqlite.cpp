@@ -11,6 +11,11 @@ namespace lsp {
 
 namespace {
 
+constexpr int kBusyTimeoutMs = 2000;
+
+// Whether `code` says the file itself is damaged, not merely unavailable.
+bool means_corruption(int code) { return (code & 0xFF) == SQLITE_CORRUPT || (code & 0xFF) == SQLITE_NOTADB; }
+
 constexpr const char* kCreateTableSql =
     "CREATE TABLE IF NOT EXISTS kv ("
     "  key   TEXT PRIMARY KEY,"
@@ -59,6 +64,8 @@ bool SQLiteStore::connect() {
     }
     // A write-ahead log keeps a crash mid-save from corrupting committed data,
     // and settings do not need to survive a power loss.
+    // Another instance may hold the file for a moment.
+    sqlite3_busy_timeout(m_db, kBusyTimeoutMs);
     sqlite3_exec(m_db, "PRAGMA journal_mode=WAL;", nullptr, nullptr, nullptr);
     sqlite3_exec(m_db, "PRAGMA synchronous=NORMAL;", nullptr, nullptr, nullptr);
     return true;
@@ -81,7 +88,7 @@ void SQLiteStore::open_db() {
     if (!connect()) return;
 
     // A damaged file can still open, so it is checked before it is used.
-    if (!database_is_healthy()) {
+    if (database_is_corrupt()) {
         std::fprintf(stderr, "SQLiteStore: '%s' failed integrity check\n", utf8_from_path(m_path).c_str());
         close_db();
         recover_from_corruption();
@@ -117,18 +124,21 @@ void SQLiteStore::recover_from_corruption() {
     m_backup_path = std::move(backup_path);
 }
 
-bool SQLiteStore::database_is_healthy() const {
+bool SQLiteStore::database_is_corrupt() const {
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(m_db, "PRAGMA quick_check(1);", -1, &stmt, nullptr) != SQLITE_OK)
-        return false;
+    const int prepared = sqlite3_prepare_v2(m_db, "PRAGMA quick_check(1);", -1, &stmt, nullptr);
+    if (prepared != SQLITE_OK) return means_corruption(prepared);
 
-    bool ok = false;
-    if (sqlite3_step(stmt) == SQLITE_ROW) {
+    bool corrupt = false;
+    const int stepped = sqlite3_step(stmt);
+    if (stepped == SQLITE_ROW) {
         const auto* text = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
-        ok = text && std::string_view(text) == "ok";
+        corrupt = !text || std::string_view(text) != "ok";
+    } else if (stepped != SQLITE_DONE) {
+        corrupt = means_corruption(stepped);
     }
     sqlite3_finalize(stmt);
-    return ok;
+    return corrupt;
 }
 
 std::optional<std::string> SQLiteStore::get(std::string_view key) const {
@@ -176,8 +186,9 @@ void SQLiteStore::load() {
 void SQLiteStore::save() const {
     if (!m_db) return;
 
-    // Nothing was read and nothing was set: writing would clear the table.
-    if (!m_loaded && m_data.empty()) return;
+    // The cache is written over the whole table, so it has to hold what the
+    // table held: after a failed read it would wipe every other setting.
+    if (!m_loaded) return;
 
     char* err = nullptr;
     if (sqlite3_exec(m_db, "BEGIN IMMEDIATE TRANSACTION;", nullptr, nullptr, &err) != SQLITE_OK) {
@@ -217,7 +228,13 @@ void SQLiteStore::save() const {
     }
     if (stmt) sqlite3_finalize(stmt);
 
-    sqlite3_exec(m_db, ok ? "COMMIT;" : "ROLLBACK;", nullptr, nullptr, nullptr);
+    if (ok && sqlite3_exec(m_db, "COMMIT;", nullptr, nullptr, &err) != SQLITE_OK) {
+        std::fprintf(stderr, "SQLiteStore: failed to commit: %s\n", err ? err : "unknown error");
+        sqlite3_free(err);
+        ok = false;
+    }
+    // A transaction left open would make every later save fail to begin.
+    if (!ok) sqlite3_exec(m_db, "ROLLBACK;", nullptr, nullptr, nullptr);
 }
 
 }  // namespace lsp

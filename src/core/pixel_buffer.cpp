@@ -1,6 +1,8 @@
 #include "core/pixel_buffer.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <unordered_set>
 
 #include "config.hpp"
@@ -29,6 +31,10 @@ PixelBuffer::PixelBuffer(int width, int height, Rgba8 fill) : m_width(width), m_
     // Every full band starts out as the same storage and is split off when
     // written to.
     m_bands.reserve(band_count);
+    if (band_count == 1) {
+        m_bands.push_back(make_band(row_count));
+        return;
+    }
     const Band full = make_band(std::min(band_rows, row_count));
     for (std::size_t i = 0; i < band_count; ++i) {
         const std::size_t rows = std::min(band_rows, row_count - i * band_rows);
@@ -36,11 +42,36 @@ PixelBuffer::PixelBuffer(int width, int height, Rgba8 fill) : m_width(width), m_
     }
 }
 
+PixelBuffer PixelBuffer::allocated(int width, int height) {
+    if (width <= 0 || height <= 0) return {};
+    PixelBuffer result;
+    result.m_width = width;
+    result.m_height = height;
+    const auto rows_per_band = std::max<std::size_t>(1, kPixelBandPixels / static_cast<std::size_t>(width));
+    const auto band_rows = std::bit_floor(rows_per_band);
+    result.m_band_shift = static_cast<unsigned>(std::countr_zero(band_rows));
+    result.m_band_mask = band_rows - 1;
+    const std::size_t band_count = ceil_div(static_cast<std::size_t>(height), band_rows);
+    result.m_bands.resize(band_count);
+    result.allocate_all_bands();
+    return result;
+}
+
 bool operator==(const PixelBuffer& a, const PixelBuffer& b) {
     if (a.m_width != b.m_width || a.m_height != b.m_height) return false;
+    if (a.m_band_shift == b.m_band_shift) {
+        for (int index = 0; index < a.band_count(); ++index) {
+            if (a.m_bands[index] == b.m_bands[index]) continue;
+            const auto& ba = *a.m_bands[index];
+            const auto& bb = *b.m_bands[index];
+            if (std::memcmp(ba.data(), bb.data(), ba.size() * sizeof(Rgba8)) != 0) return false;
+        }
+        return true;
+    }
     for (int y = 0; y < a.m_height; ++y) {
-        if (a.row_shared_with(b, y)) continue;
-        if (!std::ranges::equal(a.row(y), b.row(y))) return false;
+        if (std::memcmp(a.row(y).data(), b.row(y).data(),
+                        static_cast<std::size_t>(a.m_width) * sizeof(Rgba8)) != 0)
+            return false;
     }
     return true;
 }
@@ -74,32 +105,32 @@ std::vector<Rgba8> PixelBuffer::contiguous_copy(RectI region) const {
 PixelBuffer PixelBuffer::copy_region(RectI region) const {
     region = region.intersected(bounds());
     if (region == bounds()) return *this;
-    PixelBuffer result(region.width, region.height);
+    PixelBuffer result = allocated(region.width, region.height);
+    if (result.m_width == 0) return result;
+    const std::size_t row_bytes = static_cast<std::size_t>(region.width) * sizeof(Rgba8);
     for (int y = 0; y < region.height; ++y) {
-        const auto source = row(region.y + y).subspan(static_cast<std::size_t>(region.x),
-                                                      static_cast<std::size_t>(region.width));
-        std::ranges::copy(source, result.row(y).begin());
+        std::memcpy(result.row(y).data(), row(region.y + y).data() + region.x, row_bytes);
     }
     return result;
 }
 
 void PixelBuffer::blit(int x, int y, const PixelBuffer& source) {
     const RectI area = RectI{x, y, source.width(), source.height()}.intersected(bounds());
+    if (area.empty()) return;
+    const std::size_t row_bytes = static_cast<std::size_t>(area.width) * sizeof(Rgba8);
     for (int target_y = area.y; target_y < area.bottom(); ++target_y) {
-        const auto pixels = source.row(target_y - y).subspan(static_cast<std::size_t>(area.x - x),
-                                                             static_cast<std::size_t>(area.width));
-        std::ranges::copy(pixels, row(target_y).begin() + area.x);
+        std::memcpy(row(target_y).data() + area.x, source.row(target_y - y).data() + (area.x - x), row_bytes);
     }
 }
 
 void PixelBuffer::copy_region_from(const PixelBuffer& source, RectI region) {
     if (source.m_width != m_width || source.m_height != m_height) return;
     region = region.intersected(bounds());
+    if (region.empty()) return;
+    const std::size_t row_bytes = static_cast<std::size_t>(region.width) * sizeof(Rgba8);
     for (int y = region.y; y < region.bottom(); ++y) {
         if (row_shared_with(source, y)) continue;
-        const auto pixels = source.row(y).subspan(static_cast<std::size_t>(region.x),
-                                                  static_cast<std::size_t>(region.width));
-        std::ranges::copy(pixels, row(y).begin() + region.x);
+        std::memcpy(row(y).data() + region.x, source.row(y).data() + region.x, row_bytes);
     }
 }
 
@@ -130,8 +161,7 @@ constexpr int kTransposeBlock = 32;
 template <typename ColumnFn, typename SourceXFn>
 PixelBuffer PixelBuffer::transposed(ColumnFn column_of, SourceXFn source_x_of) const {
     const int source_height = m_height;
-    PixelBuffer result(source_height, m_width);
-    result.allocate_all_bands();
+    PixelBuffer result = allocated(source_height, m_width);
     parallel_for(static_cast<std::size_t>(result.band_count()), [&](std::size_t index) {
         const RectI rows = result.band_rows(static_cast<int>(index));
         for (int r0 = rows.y; r0 < rows.bottom(); r0 += kTransposeBlock) {
@@ -159,20 +189,20 @@ PixelBuffer PixelBuffer::rotated_90_ccw() const {
 }
 
 PixelBuffer PixelBuffer::rotated_180() const {
-    PixelBuffer result(m_width, m_height);
+    PixelBuffer result = allocated(m_width, m_height);
     for (int y = 0; y < m_height; ++y)
         std::ranges::reverse_copy(row(y), result.row(m_height - 1 - y).begin());
     return result;
 }
 
 PixelBuffer PixelBuffer::flipped_horizontal() const {
-    PixelBuffer result(m_width, m_height);
+    PixelBuffer result = allocated(m_width, m_height);
     for (int y = 0; y < m_height; ++y) std::ranges::reverse_copy(row(y), result.row(y).begin());
     return result;
 }
 
 PixelBuffer PixelBuffer::flipped_vertical() const {
-    PixelBuffer result(m_width, m_height);
+    PixelBuffer result = allocated(m_width, m_height);
     for (int y = 0; y < m_height; ++y)
         std::ranges::copy(row(y), result.row(m_height - 1 - y).begin());
     return result;
@@ -187,11 +217,18 @@ int skew_shift(float slope, int position, int length) {
     return round_to_int(std::abs(slope) * static_cast<float>(slope >= 0.0f ? position : length - 1 - position));
 }
 
+// A shear this steep makes the picture all but endless.
+constexpr float kMaxSkewDegrees = 89.0f;
+
+float usable_skew(float degrees) {
+    return std::isfinite(degrees) ? std::clamp(degrees, -kMaxSkewDegrees, kMaxSkewDegrees) : 0.0f;
+}
+
 }  // namespace
 
 PixelBuffer PixelBuffer::scaled(int width, int height) const {
     if (width <= 0 || height <= 0 || m_width <= 0 || m_height <= 0) return {};
-    PixelBuffer result(width, height);
+    PixelBuffer result = allocated(width, height);
     for (int y = 0; y < height; ++y) {
         const int source_y = nearest_source_index(y, m_height, height);
         const std::span<const Rgba8> source = row(source_y);
@@ -206,8 +243,9 @@ PixelBuffer PixelBuffer::scaled(int width, int height) const {
 
 PixelBuffer PixelBuffer::skewed_horizontal(float degrees, Rgba8 fill) const {
     if (m_width <= 0 || m_height <= 0) return {};
-    const float slope = std::tan(radians_from_degrees(degrees));
+    const float slope = std::tan(radians_from_degrees(usable_skew(degrees)));
     const int room = std::max(skew_shift(slope, 0, m_height), skew_shift(slope, m_height - 1, m_height));
+    if (room > kMaxCanvasDimension - m_width) return {};
     PixelBuffer result(m_width + room, m_height, fill);
     for (int y = 0; y < m_height; ++y)
         std::ranges::copy(row(y), result.row(y).begin() + skew_shift(slope, y, m_height));
@@ -216,8 +254,9 @@ PixelBuffer PixelBuffer::skewed_horizontal(float degrees, Rgba8 fill) const {
 
 PixelBuffer PixelBuffer::skewed_vertical(float degrees, Rgba8 fill) const {
     if (m_width <= 0 || m_height <= 0) return {};
-    const float slope = std::tan(radians_from_degrees(degrees));
+    const float slope = std::tan(radians_from_degrees(usable_skew(degrees)));
     const int room = std::max(skew_shift(slope, 0, m_width), skew_shift(slope, m_width - 1, m_width));
+    if (room > kMaxCanvasDimension - m_height) return {};
     PixelBuffer result(m_width, m_height + room, fill);
     for (int y = 0; y < m_height; ++y) {
         const std::span<const Rgba8> source = row(y);

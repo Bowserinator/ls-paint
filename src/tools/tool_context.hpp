@@ -77,6 +77,9 @@ struct MovePreview {
 
 // What the active tool tells the UI about a gesture that is still running.
 struct ToolUiState {
+    // Whether the window draws pictures the graphics card holds, so a tool may
+    // keep what it previews there.
+    bool card_pictures = false;
     ShapePreview shape;
     TextOverlayState text;
     SelectionPreview selection;
@@ -115,11 +118,12 @@ struct ToolContext {
     // paste, another tool taking over — applies it first, like mspaint does.
     void commit_selection() {
         if (!document.floating()) return;
-        PixelBuffer pixels = document.snapshot();
-        SelectionEdit edit = commit_contents(pixels, document.selection(), document.floating(),
+        const RectI area = contents_footprint(document.floating()).intersected(document.bounds());
+        PixelBuffer block = area.empty() ? PixelBuffer{} : document.read_block(area);
+        SelectionEdit edit = commit_contents(block, {area.x, area.y}, document.selection(), document.floating(),
                                              document.transparent_color());
         if (edit.empty()) return;
-        document.write_pixels(pixels, edit.region);
+        if (!edit.region.empty()) document.write_block({area.x, area.y}, block);
         history.push(make_selection_edit(std::move(edit)));
     }
 };

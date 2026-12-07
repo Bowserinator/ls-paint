@@ -335,38 +335,79 @@ void main() {
 }
 )";
 
-// Starts a scan along rows or columns from what is filled so far. Red and
-// green hold the scan that runs towards higher positions, blue and alpha the
-// one that runs towards lower ones: red says every pixel of the stretch is
-// open, green that a filled pixel reaches this one through open pixels.
+// Starts a radix-4 scan along rows or columns from what is filled so far. Red
+// and green hold the scan towards higher positions, blue and alpha towards lower
+// ones: red says every pixel of the stretch is open, green that a filled pixel
+// reaches this one through open pixels.
 inline constexpr const char* kFillScanStart = R"(uniform sampler2D u_base;
+uniform ivec2 u_size;
+uniform ivec2 u_dir;
 out vec4 result;
+
+vec2 base_at(ivec2 pixel) {
+    if (pixel.x < 0 || pixel.y < 0 || pixel.x >= u_size.x || pixel.y >= u_size.y) return vec2(0.0);
+    return texelFetch(u_base, pixel, 0).rg;
+}
+
 void main() {
-    vec4 value = texelFetch(u_base, ivec2(gl_FragCoord.xy), 0);
-    float fillable = value.r;
-    float filled = value.g * value.r;
-    result = vec4(fillable, filled, fillable, filled);
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    vec2 v0 = base_at(pixel);
+    vec2 v1 = base_at(pixel - u_dir);
+    vec2 v2 = base_at(pixel - 2 * u_dir);
+    vec2 v3 = base_at(pixel - 3 * u_dir);
+    vec2 w1 = base_at(pixel + u_dir);
+    vec2 w2 = base_at(pixel + 2 * u_dir);
+    vec2 w3 = base_at(pixel + 3 * u_dir);
+
+    float o0 = v0.r;
+    float o1 = o0 * v1.r;
+    float o2 = o1 * v2.r;
+    float open_up = o2 * v3.r;
+    float fill_up = max(max(o0 * v0.g, o1 * v1.g), max(o2 * v2.g, open_up * v3.g));
+
+    float d0 = v0.r;
+    float d1 = d0 * w1.r;
+    float d2 = d1 * w2.r;
+    float open_down = d2 * w3.r;
+    float fill_down = max(max(d0 * v0.g, d1 * w1.g), max(d2 * w2.g, open_down * w3.g));
+
+    result = vec4(open_up, fill_up, open_down, fill_down);
 }
 )";
 
-// Doubles the stretch each scan looks along.
+// Quadruples the stretch each scan looks along.
 inline constexpr const char* kFillScanStep = R"(uniform sampler2D u_scan;
 uniform ivec2 u_size;
 uniform ivec2 u_step;
 out vec4 result;
+
 vec4 at(ivec2 pixel) {
     if (pixel.x < 0 || pixel.y < 0 || pixel.x >= u_size.x || pixel.y >= u_size.y) return vec4(0.0);
     return texelFetch(u_scan, pixel, 0);
 }
+
 void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
-    vec4 here = at(pixel);
-    vec4 before = at(pixel - u_step);
-    vec4 after = at(pixel + u_step);
-    float open_up = here.r * before.r;
-    float fill_up = max(here.g, here.r * before.g);
-    float open_down = here.b * after.b;
-    float fill_down = max(here.a, here.b * after.a);
+    vec4 h = at(pixel);
+    vec4 b1 = at(pixel - u_step);
+    vec4 b2 = at(pixel - 2 * u_step);
+    vec4 b3 = at(pixel - 3 * u_step);
+    vec4 a1 = at(pixel + u_step);
+    vec4 a2 = at(pixel + 2 * u_step);
+    vec4 a3 = at(pixel + 3 * u_step);
+
+    float o0 = h.r;
+    float o1 = o0 * b1.r;
+    float o2 = o1 * b2.r;
+    float open_up = o2 * b3.r;
+    float fill_up = max(max(h.g, o0 * b1.g), max(o1 * b2.g, o2 * b3.g));
+
+    float d0 = h.b;
+    float d1 = d0 * a1.b;
+    float d2 = d1 * a2.b;
+    float open_down = d2 * a3.b;
+    float fill_down = max(max(h.a, d0 * a1.a), max(d1 * a2.a, d2 * a3.a));
+
     result = vec4(open_up, fill_up, open_down, fill_down);
 }
 )";
@@ -394,18 +435,42 @@ void main() {
 }
 )";
 
-// For each row, the first and the last filled pixel, each as two bytes.
-inline constexpr const char* kFillExtent = R"(uniform sampler2D u_base;
+// For each 64-pixel block of a row, the first and last filled offset (+1, 0 if empty).
+inline constexpr const char* kFillExtentBlocks = R"(uniform sampler2D u_base;
 uniform int u_width;
+out vec4 result;
+void main() {
+    int bx = int(gl_FragCoord.x);
+    int y = int(gl_FragCoord.y);
+    int x0 = bx * 64;
+    int x1 = min(x0 + 64, u_width);
+    int first = -1;
+    int last = -1;
+    for (int x = x0; x < x1; ++x) {
+        if (texelFetch(u_base, ivec2(x, y), 0).g > 0.5) {
+            if (first < 0) first = x - x0;
+            last = x - x0;
+        }
+    }
+    result = vec4(float(first + 1), float(last + 1), 0.0, 0.0) / 255.0;
+}
+)";
+
+// For each row, the first and the last filled pixel, each as two bytes.
+inline constexpr const char* kFillExtent = R"(uniform sampler2D u_blocks;
+uniform int u_blocks_count;
 out vec4 result;
 void main() {
     int y = int(gl_FragCoord.y);
     int first = -1;
     int last = -1;
-    for (int x = 0; x < u_width; ++x) {
-        if (texelFetch(u_base, ivec2(x, y), 0).g > 0.5) {
-            if (first < 0) first = x;
-            last = x;
+    for (int bx = 0; bx < u_blocks_count; ++bx) {
+        ivec2 v = ivec2(texelFetch(u_blocks, ivec2(bx, y), 0).rg * 255.0 + 0.5);
+        if (v.g > 0) {
+            int f = bx * 64 + v.r - 1;
+            int l = bx * 64 + v.g - 1;
+            if (first < 0) first = f;
+            last = l;
         }
     }
     int a = first + 1;
@@ -431,6 +496,7 @@ uniform sampler2D u_content;
 uniform sampler2D u_mask;
 uniform sampler2D u_origin_mask;
 uniform ivec4 u_position;
+uniform ivec2 u_content_size;  // of the content and its mask, which are stretched to u_position
 uniform ivec4 u_origin;
 uniform vec4 u_fill;
 uniform int u_has_origin;
@@ -448,7 +514,11 @@ void main() {
     if (u_has_origin != 0 && within(lifted, u_origin) && texelFetch(u_origin_mask, lifted, 0).a > 0.5)
         shown = u_fill;
     ivec2 placed = pixel - u_position.xy;
-    if (within(placed, u_position) && texelFetch(u_mask, placed, 0).a > 0.5) {
+    if (within(placed, u_position)) {
+        // The same cell a rescale of the contents to u_position would copy.
+        placed = placed * u_content_size / u_position.zw;
+    }
+    if (within(pixel - u_position.xy, u_position) && texelFetch(u_mask, placed, 0).a > 0.5) {
         vec4 block = texelFetch(u_content, placed, 0);
         bool see_through = u_transparent.w != 0 &&
                            (block.a == 0.0 || ivec3(block.rgb * 255.0 + 0.5) == u_transparent.xyz);
@@ -501,6 +571,100 @@ void main() {
                         alpha == 0u ? 0u : (blue + half_alpha) / alpha,
                         (alpha + count / 2u) / count);
     result = vec4(value & 255u) / 255.0;
+}
+)";
+
+// The rectangles of flat art, drawn as instances.
+inline constexpr int kArtBatch = 128;
+inline constexpr const char* kArtVertex = R"(uniform ivec4 u_rects[128];
+uniform ivec2 u_origin;
+uniform ivec2 u_target;
+void main() {
+    ivec4 rect = u_rects[gl_InstanceID];
+    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    vec2 pixel = vec2(rect.xy - u_origin) + corner * vec2(rect.zw);
+    gl_Position = vec4(pixel / vec2(u_target) * 2.0 - 1.0, 0.0, 1.0);
+}
+)";
+
+// One flat colour, kept back where the selection does not hold.
+inline constexpr const char* kArtRect = R"(uniform vec4 u_color;   // in bytes
+uniform sampler2D u_clip;
+uniform int u_clipped;
+uniform ivec2 u_origin;
+out vec4 result;
+void main() {
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    if (u_clipped != 0 && texelFetch(u_clip, pixel + u_origin, 0).a < 0.5) discard;
+    result = u_color / 255.0;
+}
+)";
+
+// Closes the one-pixel gaps between two flat colours: a pixel of neither that
+// has one of them within two pixels on one side and the other within two on the
+// opposite side takes the first.
+inline constexpr const char* kArtRepair = R"(uniform sampler2D u_layer;
+uniform sampler2D u_clip;
+uniform int u_clipped;
+uniform ivec2 u_origin;   // of the layer on the canvas
+uniform ivec4 u_area;     // where the repair works, in the layer
+uniform ivec4 u_fill;     // the colours, in bytes
+uniform ivec4 u_outline;
+out vec4 result;
+
+ivec4 value_at(ivec2 pixel) {
+    return ivec4(texelFetch(u_layer, pixel, 0) * 255.0 + 0.5);
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    vec4 here = texelFetch(u_layer, pixel, 0);
+    result = here;
+    ivec4 value = ivec4(here * 255.0 + 0.5);
+    if (value == u_fill || value == u_outline) return;
+    ivec2 low = u_area.xy;
+    ivec2 high = u_area.xy + u_area.zw;
+    if (pixel.x < low.x || pixel.y < low.y || pixel.x >= high.x || pixel.y >= high.y) return;
+    if (u_clipped != 0 && texelFetch(u_clip, pixel + u_origin, 0).a < 0.5) return;
+
+    bool left_fill = false, left_outline = false, right_fill = false, right_outline = false;
+    bool up_fill = false, up_outline = false, down_fill = false, down_outline = false;
+    for (int distance = 1; distance <= 2; ++distance) {
+        if (pixel.x - distance >= low.x) {
+            ivec4 seen = value_at(pixel + ivec2(-distance, 0));
+            left_fill = left_fill || seen == u_fill;
+            left_outline = left_outline || seen == u_outline;
+        }
+        if (pixel.x + distance < high.x) {
+            ivec4 seen = value_at(pixel + ivec2(distance, 0));
+            right_fill = right_fill || seen == u_fill;
+            right_outline = right_outline || seen == u_outline;
+        }
+        if (pixel.y - distance >= low.y) {
+            ivec4 seen = value_at(pixel + ivec2(0, -distance));
+            up_fill = up_fill || seen == u_fill;
+            up_outline = up_outline || seen == u_outline;
+        }
+        if (pixel.y + distance < high.y) {
+            ivec4 seen = value_at(pixel + ivec2(0, distance));
+            down_fill = down_fill || seen == u_fill;
+            down_outline = down_outline || seen == u_outline;
+        }
+    }
+    bool sideways = (left_fill && right_outline) || (left_outline && right_fill);
+    bool upright = (up_fill && down_outline) || (up_outline && down_fill);
+    if (sideways || upright) result = vec4(u_fill) / 255.0;
+}
+)";
+
+// Lays a picture of flat art over the canvas wherever it has anything.
+inline constexpr const char* kArtCompose = R"(uniform sampler2D u_layer;
+uniform ivec2 u_origin;
+out vec4 result;
+void main() {
+    vec4 value = texelFetch(u_layer, ivec2(gl_FragCoord.xy) - u_origin, 0);
+    if (value.a <= 0.0) discard;
+    result = value;
 }
 )";
 

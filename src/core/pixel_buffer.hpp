@@ -1,6 +1,7 @@
 #pragma once
 
 #include <bit>
+#include <cassert>
 #include <cstddef>
 #include <memory>
 #include <span>
@@ -23,6 +24,9 @@ public:
 
     PixelBuffer() = default;
     PixelBuffer(int width, int height, Rgba8 fill = kTransparent);
+    // A picture whose pixels are not set to anything in particular, and are
+    // opaque black when read: the caller writes every one of them.
+    [[nodiscard]] static PixelBuffer allocated(int width, int height);
 
     [[nodiscard]] int width() const noexcept { return m_width; }
     [[nodiscard]] int height() const noexcept { return m_height; }
@@ -32,19 +36,31 @@ public:
         return x >= 0 && y >= 0 && x < m_width && y < m_height;
     }
 
+    // Rows are copied on first write after a copy of the buffer was made. That
+    // is not synchronised: nothing may write to a buffer while another thread
+    // copies or reads it, so callers share a buffer across threads only under
+    // the document mutex.
     [[nodiscard]] std::span<Rgba8> row(int y) {
+        assert(y >= 0 && y < m_height);
         Band& band = m_bands[static_cast<std::size_t>(y) >> m_band_shift];
         if (band.use_count() > 1) band = std::make_shared<std::vector<Rgba8>>(*band);
         return {band->data() + row_offset(y), static_cast<std::size_t>(m_width)};
     }
 
     [[nodiscard]] std::span<const Rgba8> row(int y) const {
+        assert(y >= 0 && y < m_height);
         const Band& band = m_bands[static_cast<std::size_t>(y) >> m_band_shift];
         return {band->data() + row_offset(y), static_cast<std::size_t>(m_width)};
     }
 
-    [[nodiscard]] Rgba8& at(int x, int y) { return row(y)[static_cast<std::size_t>(x)]; }
-    [[nodiscard]] const Rgba8& at(int x, int y) const { return row(y)[static_cast<std::size_t>(x)]; }
+    [[nodiscard]] Rgba8& at(int x, int y) {
+        assert(x >= 0 && x < m_width);
+        return row(y)[static_cast<std::size_t>(x)];
+    }
+    [[nodiscard]] const Rgba8& at(int x, int y) const {
+        assert(x >= 0 && x < m_width);
+        return row(y)[static_cast<std::size_t>(x)];
+    }
 
     friend bool operator==(const PixelBuffer& a, const PixelBuffer& b);
 
@@ -82,6 +98,8 @@ public:
     // The picture sheared by `degrees`, positive leaning to the right (or
     // downward). The result grows by the room the lean needs, and the corners it
     // leaves uncovered take `fill`.
+    // The shears give an empty picture when the result would pass the largest
+    // canvas. Angles are kept short of a right angle.
     [[nodiscard]] PixelBuffer skewed_horizontal(float degrees, Rgba8 fill) const;
     [[nodiscard]] PixelBuffer skewed_vertical(float degrees, Rgba8 fill) const;
 

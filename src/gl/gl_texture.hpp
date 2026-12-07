@@ -1,7 +1,11 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "core/pixel_buffer.hpp"
 #include "core/types.hpp"
@@ -20,16 +24,17 @@ class GlTexture;
 class PendingRead {
 public:
     ~PendingRead();
-
     PendingRead(const PendingRead&) = delete;
     PendingRead& operator=(const PendingRead&) = delete;
 
     [[nodiscard]] RectI area() const noexcept { return m_area; }
+
     // Waits for the read to finish and returns the pixels. Empty when it failed.
     [[nodiscard]] PixelBuffer take();
 
 private:
     friend class GlTexture;
+
     PendingRead(GlContext& context, RectI area) : m_context(context), m_area(area) {}
 
     GlContext& m_context;
@@ -37,13 +42,56 @@ private:
     unsigned int m_buffer = 0;
 };
 
+// A batched read of multiple regions from a picture that has been started and
+// not yet collected.
+class PendingRegionRead {
+public:
+    ~PendingRegionRead();
+    PendingRegionRead(const PendingRegionRead&) = delete;
+    PendingRegionRead& operator=(const PendingRegionRead&) = delete;
+
+    [[nodiscard]] std::span<const RectI> areas() const noexcept { return m_areas; }
+    [[nodiscard]] std::vector<PixelBuffer> take();
+
+private:
+    friend class GlTexture;
+
+    struct Strip {
+        RectI area;
+        unsigned int buffer = 0;
+        std::ptrdiff_t bytes = 0;
+    };
+
+    struct PackedItem {
+        std::size_t index = 0;
+        RectI area;
+        std::ptrdiff_t offset = 0;
+    };
+
+    struct PackedChunk {
+        unsigned int buffer = 0;
+        std::ptrdiff_t bytes = 0;
+        std::vector<PackedItem> items;
+    };
+
+    explicit PendingRegionRead(GlContext& context) : m_context(context) {}
+
+    GlContext& m_context;
+    std::vector<RectI> m_areas;
+    std::vector<bool> m_valid;
+    bool m_dense = false;
+    std::vector<Strip> m_strips;
+    std::vector<PackedChunk> m_chunks;
+};
+
 class GlTexture {
 public:
     // Returns null and sets `error` when the picture cannot be allocated.
     [[nodiscard]] static std::unique_ptr<GlTexture> create(GlContext& context, int width, int height,
                                                            Rgba8 fill, std::string* error = nullptr);
+    [[nodiscard]] static std::unique_ptr<GlTexture> create_uninitialized(GlContext& context, int width, int height,
+                                                                         std::string* error = nullptr);
     ~GlTexture();
-
     GlTexture(const GlTexture&) = delete;
     GlTexture& operator=(const GlTexture&) = delete;
 
@@ -56,6 +104,7 @@ public:
     bool clear(RectI region, Rgba8 color);
     // Puts `pixels` on the picture with its top left corner at the region's.
     bool upload(RectI region, const PixelBuffer& pixels);
+    bool upload_regions(std::span<const RectI> regions, std::span<const PixelBuffer> sources);
     // Copies `region` of `source` to `destination`. The two must be different
     // pictures.
     bool copy_from(const GlTexture& source, RectI region, Point2i destination);
@@ -65,10 +114,11 @@ public:
 
     // The pixels of `region`. Empty when the read fails.
     [[nodiscard]] PixelBuffer read(RectI region) const;
-
+    [[nodiscard]] std::vector<PixelBuffer> read_regions(std::span<const RectI> regions) const;
     // Starts reading `region` without waiting for it. Null when the read cannot
     // be started.
     [[nodiscard]] std::unique_ptr<PendingRead> read_async(RectI region) const;
+    [[nodiscard]] std::unique_ptr<PendingRegionRead> read_regions_async(std::span<const RectI> regions) const;
 
     // Makes the picture what drawing commands write to, with the viewport over
     // all of it, until release_target(). The caller holds the context for
@@ -77,11 +127,13 @@ public:
     void release_target();
 
 private:
-    GlTexture(GlContext& context) : m_context(context) {}
+    explicit GlTexture(GlContext& context) : m_context(context) {}
 
-    // Allocates storage of the given size and fills it. Returns the new
-    // texture's name, or 0 on failure.
-    [[nodiscard]] static unsigned int allocate(GlContext& context, int width, int height, Rgba8 fill);
+    [[nodiscard]] static std::unique_ptr<GlTexture> create_internal(GlContext& context, int width, int height,
+                                                                    std::optional<Rgba8> fill, std::string* error);
+    // Allocates storage of the given size and optionally fills it. Returns the
+    // new texture's name, or 0 on failure.
+    [[nodiscard]] static unsigned int allocate(GlContext& context, int width, int height, std::optional<Rgba8> fill);
 
     GlContext& m_context;
     unsigned int m_id = 0;

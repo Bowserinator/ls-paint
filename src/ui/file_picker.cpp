@@ -36,7 +36,10 @@ std::optional<std::filesystem::path> pick_image_to_open(const std::string& title
     const std::vector<std::string> chosen =
         pfd::open_file(title, folder_hint(directory), filters).result();
     if (chosen.empty()) return std::nullopt;
-    return path_from_utf8(chosen.front());
+    // Text that is not a valid name converts to no path at all.
+    std::filesystem::path path = path_from_utf8(chosen.front());
+    if (path.empty()) return std::nullopt;
+    return path;
 }
 
 std::optional<std::filesystem::path> pick_image_to_save(const std::filesystem::path& directory,
@@ -45,7 +48,9 @@ std::optional<std::filesystem::path> pick_image_to_save(const std::filesystem::p
     const std::string chosen =
         pfd::save_file(words.save_as, utf8_from_path(directory / path_from_utf8(file_name)), filters).result();
     if (chosen.empty()) return std::nullopt;
-    return path_from_utf8(chosen);
+    std::filesystem::path path = path_from_utf8(chosen);
+    if (path.empty()) return std::nullopt;
+    return path;
 }
 
 }  // namespace lsp

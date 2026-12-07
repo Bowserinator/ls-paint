@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <utility>
+#include <vector>
 
 #include "tools/tool_context.hpp"
 
@@ -14,7 +15,7 @@ void BrushStrokeTool::on_pointer_down(ToolContext& context, Point2f position, Po
     canvas.begin_stroke({context.brush, stroke_color(context, button), &context.document.selection(), erases(context)});
     m_points = {position, position};
     m_has_previous = false;
-    m_recorder->touch(canvas.stroke_to(position));
+    canvas.stroke_to(position);
 }
 
 void BrushStrokeTool::on_pointer_move(ToolContext& context, Point2f position) {
@@ -41,13 +42,12 @@ void BrushStrokeTool::draw_curve(ToolContext& context, Point2f p0, Point2f p1, P
     };
     const auto [x1, x2] = controls(p0.x, p1.x, p2.x, next.x);
     const auto [y1, y2] = controls(p0.y, p1.y, p2.y, next.y);
-    RectI dirty;
-    ICanvasBackend& canvas = context.document.backend();
+    std::vector<Point2f> points;
     const auto flatten = [&](auto&& self, Point2f a, Point2f b, Point2f c, Point2f d, int depth) -> void {
         const Point2f one_third{(2 * a.x + d.x) / 3, (2 * a.y + d.y) / 3};
         const Point2f two_thirds{(a.x + 2 * d.x) / 3, (a.y + 2 * d.y) / 3};
         if (depth == 10 || (distance(b, one_third) <= 0.25f && distance(c, two_thirds) <= 0.25f)) {
-            dirty = dirty.united(canvas.stroke_to(d));
+            points.push_back(d);
             return;
         }
         const Point2f ab = midpoint(a, b), bc = midpoint(b, c), cd = midpoint(c, d);
@@ -57,13 +57,13 @@ void BrushStrokeTool::draw_curve(ToolContext& context, Point2f p0, Point2f p1, P
         self(self, middle, bcd, cd, d, depth + 1);
     };
     flatten(flatten, p1, {x1, y1}, {x2, y2}, p2, 0);
-    m_recorder->touch(dirty);
+    context.document.backend().stroke_path(points);
 }
 
 void BrushStrokeTool::on_pointer_up(ToolContext& context, Point2f position) {
     if (!m_recorder) return;
     on_pointer_move(context, position);
-    m_recorder->touch(context.document.backend().end_stroke());
+    context.document.backend().end_stroke();
     m_recorder->commit(context.history);
     m_recorder.reset();
 }

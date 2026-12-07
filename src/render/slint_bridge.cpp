@@ -1,5 +1,6 @@
 #include "render/slint_bridge.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -175,9 +176,22 @@ slint::Image image_from(const PixelBuffer& source, RectI region) {
                                                      static_cast<std::uint32_t>(region.height));
     static_assert(sizeof(Rgba8) == sizeof(slint::Rgba8Pixel));
     auto* out = pixels.begin();
-    for (int y = region.y; y < region.bottom(); ++y) {
-        std::memcpy(out, source.row(y).data() + region.x, static_cast<std::size_t>(region.width) * sizeof(Rgba8));
-        out += region.width;
+    if (region.x == 0 && region.width == source.width()) {
+        for (int index = 0; index < source.band_count(); ++index) {
+            const RectI rows = source.band_rows(index);
+            const int top = std::max(rows.y, region.y);
+            const int bottom = std::min(rows.bottom(), region.bottom());
+            if (top >= bottom) continue;
+            const std::size_t count = static_cast<std::size_t>(bottom - top) * static_cast<std::size_t>(region.width);
+            const std::size_t offset = static_cast<std::size_t>(top - rows.y) * static_cast<std::size_t>(region.width);
+            std::memcpy(out, source.band(index)->data() + offset, count * sizeof(Rgba8));
+            out += count;
+        }
+    } else {
+        for (int y = region.y; y < region.bottom(); ++y) {
+            std::memcpy(out, source.row(y).data() + region.x, static_cast<std::size_t>(region.width) * sizeof(Rgba8));
+            out += region.width;
+        }
     }
     return slint::Image(std::move(pixels));
 }

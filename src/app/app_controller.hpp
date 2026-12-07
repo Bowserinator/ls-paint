@@ -1,7 +1,10 @@
 #pragma once
 
+#include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <span>
 #include <string>
@@ -63,6 +66,11 @@ public:
     void resize_and_skew(int width, int height, float horizontal_degrees, float vertical_degrees,
                          Rgba8 fill);
 
+    // Step through the history while no freehand gesture is editing the
+    // document.
+    void undo();
+    void redo();
+
     void select_all();
     void invert_selection();
     void clear_selection();
@@ -122,19 +130,43 @@ private:
     void push_geometry_edit(PixelBuffer before, SelectionMask selection_before);
     void push_selection_edit(SelectionEdit edit);
     // Applies `change` to the whole document as one undo step, after the
-    // floating selection has been put down.
+    // floating selection has been put down. With `must_change`, a change that
+    // the document refused to make leaves no undo step behind. A change that
+    // runs out of memory leaves the document as it was.
     template <typename ChangeFn>
-    void edit_geometry(ChangeFn change) {
+    void edit_geometry(ChangeFn change, bool must_change = false) {
         commit_selection_contents();
-        PixelBuffer before = m_document.snapshot();
-        SelectionMask selection_before = m_document.selection();
-        change();
-        push_geometry_edit(std::move(before), std::move(selection_before));
+        try {
+            PixelBuffer before = m_document.snapshot();
+            SelectionMask selection_before = m_document.selection();
+            const std::uint64_t generation = m_document.generation();
+            change();
+            if (must_change && m_document.generation() == generation) return;
+            push_geometry_edit(std::move(before), std::move(selection_before));
+        } catch (const std::bad_alloc&) {
+            std::fprintf(stderr, "ls_paint: not enough memory for that change\n");
+        }
     }
     // What the space a selection leaves behind is filled with.
     [[nodiscard]] Rgba8 vacated_fill() const;
     // The selection's bounds, or the whole canvas when nothing is selected.
     [[nodiscard]] RectI copy_source_rect() const;
+    // Copies the selection to both clipboards. Returns the canvas pixels it
+    // read to do so, or an empty picture when it read none that an erase could
+    // use.
+    [[nodiscard]] PixelBuffer copy_selected_block();
+    // The canvas pixels that lifting the selection reads, and where they start;
+    // nothing when there is nothing to lift.
+    struct LiftSource {
+        PixelBuffer pixels;
+        Point2i origin;
+    };
+    [[nodiscard]] LiftSource lift_source() const;
+    // Hands `image` to the system clipboard.
+    void send_to_system_clipboard(PixelBuffer image);
+    // Erases what the selection holds. `block` is the canvas pixels of the
+    // area that erases, when the caller has them already.
+    void erase_selected(PixelBuffer block);
 
     CanvasDocument m_document;
     HistoryStack m_history;

@@ -188,9 +188,13 @@ PixelBuffer CpuCanvasBackend::read_display(RectI region) const {
 
 void CpuCanvasBackend::resize(int width, int height, Rgba8 fill) {
     if (width == m_pixels.width() && height == m_pixels.height()) return;
-    // What was recorded no longer fits the canvas.
+    // What was recorded, and a stroke under way, no longer fit the canvas.
     m_recording = false;
     m_recording_base = {};
+    m_changed_tiles.clear();
+    m_engine.reset();
+    m_stroke_source = {};
+    m_stroke_area = {};
     PixelBuffer resized(width, height, fill);
     resized.blit(0, 0, m_pixels);
     m_pixels = std::move(resized);
