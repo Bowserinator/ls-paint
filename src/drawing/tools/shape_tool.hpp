@@ -110,6 +110,10 @@ public:
     void on_frame(ToolContext& context) override;
     void on_options_changed(ToolContext& context) override;
 
+    // Steps the pending shape back by one edit, or drops it once it is back to
+    // how it was first drawn. False when no shape is pending.
+    bool undo_pending(ToolContext& context);
+
 private:
     // What a drag on a pending shape is moving.
     enum class Edit { None, Box, Endpoint, Move, Rotate };
@@ -166,6 +170,18 @@ private:
     bool m_bending = false;
     Point2f m_curve_end{};
     Point2f m_curve_control{};
+
+    // The pending shape's geometry after each finished edit, oldest first.
+    struct PendingState {
+        Point2f origin;
+        Point2f end;
+        float rotation = 0.0f;
+    };
+    void remember_pending();
+    std::vector<PendingState> m_pending_steps;
+    // Whether the pending shape began with the press that painted the one
+    // before it.
+    bool m_replaced_shape = false;
 
     bool m_pending = false;
     Edit m_edit = Edit::None;

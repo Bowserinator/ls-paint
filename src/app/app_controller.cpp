@@ -222,6 +222,8 @@ void AppController::install_floating(FloatingContents contents) {
 
 void AppController::undo() {
     const std::lock_guard lock(m_document_mutex);
+    // A shape still waiting to be painted has its own edits to step back first.
+    if (ShapeTool* shape = m_registry.shape_tool(); shape != nullptr && shape->undo_pending(m_context)) return;
     m_history.undo();
 }
 

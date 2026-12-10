@@ -87,6 +87,7 @@ void CanvasPresenter::request_art() {
 
 void CanvasPresenter::update() {
     std::vector<RectI> dirty;
+    if (m_document.floating().has_value()) m_document.mark_dirty(m_document.bounds());
     {
         const ScopedPhase flushing(m_diagnostics, Phase::Flush);
         dirty = m_document.flush_regions();

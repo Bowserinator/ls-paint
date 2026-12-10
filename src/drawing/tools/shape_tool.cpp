@@ -1089,9 +1089,11 @@ constexpr RectI kUnboundedBox{-(1 << 20), -(1 << 20), 1 << 21, 1 << 21};
 }  // namespace
 
 void ShapeTool::on_pointer_down(ToolContext& context, Point2f position, PointerButton button) {
+    m_replaced_shape = false;
     if (m_pending) {
         if (grab_pending(context, position)) return;
         commit_pending(context);
+        m_replaced_shape = true;
     }
     if (m_curve_pending) {
         if (context.shape_options.kind == ShapeId::Curve) {
@@ -1149,6 +1151,7 @@ void ShapeTool::on_pointer_up(ToolContext& context, Point2f position) {
     if (m_edit != Edit::None) {
         edit_pending(context, position);
         m_edit = Edit::None;
+        remember_pending();
         m_interaction.move_dragging = false;
         m_interaction.rotate_active = false;
         hover_pending(context, position);
@@ -1250,6 +1253,8 @@ void ShapeTool::finish_drag(ToolContext& context, Point2f end) {
     m_cursor = end;
     m_end = constrained_end(context, end);
     m_pending = true;
+    m_pending_steps.clear();
+    remember_pending();
     invalidate_preview(context);
 }
 
@@ -1289,6 +1294,7 @@ void ShapeTool::cancel_polygon(ToolContext& context) {
 void ShapeTool::commit_pending(ToolContext& context) {
     if (!m_pending) return;
     m_pending = false;
+    m_pending_steps.clear();
     m_edit = Edit::None;
     hide_preview(context);
     commit_shape(context, m_kind, m_origin, m_end, {}, m_paint, m_rotation);
@@ -1297,8 +1303,42 @@ void ShapeTool::commit_pending(ToolContext& context) {
 void ShapeTool::cancel_pending(ToolContext& context) {
     if (!m_pending) return;
     m_pending = false;
+    m_pending_steps.clear();
     m_edit = Edit::None;
     hide_preview(context);
+}
+
+void ShapeTool::remember_pending() {
+    const PendingState state{m_origin, m_end, m_rotation};
+    if (!m_pending_steps.empty()) {
+        const PendingState& last = m_pending_steps.back();
+        if (last.origin.x == state.origin.x && last.origin.y == state.origin.y && last.end.x == state.end.x &&
+            last.end.y == state.end.y && last.rotation == state.rotation)
+            return;
+    }
+    m_pending_steps.push_back(state);
+}
+
+bool ShapeTool::undo_pending(ToolContext& context) {
+    if (!m_pending) return false;
+    if (m_pending_steps.size() <= 1) {
+        // The press that paints a shape also starts the next one, and a plain
+        // click leaves a speck of it pending. That speck is not what the user
+        // is undoing, so it goes and the undo carries on to the painted shape.
+        const PendingState& first = m_pending_steps.front();
+        const bool speck = m_replaced_shape && first.origin.x == first.end.x && first.origin.y == first.end.y;
+        cancel_pending(context);
+        return !speck;
+    }
+    m_pending_steps.pop_back();
+    const PendingState& state = m_pending_steps.back();
+    m_origin = state.origin;
+    m_end = state.end;
+    m_rotation = state.rotation;
+    m_edit = Edit::None;
+    m_interaction = {};
+    invalidate_preview(context);
+    return true;
 }
 
 ShapeTool::Grab ShapeTool::grab_at(const ToolContext& context, Point2f position) const {
