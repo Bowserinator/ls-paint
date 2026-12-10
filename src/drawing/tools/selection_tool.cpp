@@ -306,6 +306,7 @@ void SelectionTool::on_pointer_down(ToolContext& context, Point2f position, Poin
 
     // A new selection replaces the old one, which applies a floating one first.
     context.commit_selection();
+    remember_selection(context);
 
     if (shape == SelectionShape::Polygon) {
         m_polygon.push_back(position);
@@ -555,8 +556,8 @@ bool SelectionTool::on_cancel(ToolContext& context) {
     const bool dragging = m_drag != Drag::None;
     const bool lassoing = !m_polygon.empty();
     if (!dragging && !lassoing) return false;
-    context.document.selection() = std::move(m_mask_before);
-    context.document.floating() = std::move(m_float_before);
+    context.document.selection() = m_mask_before;
+    context.document.floating() = m_float_before;
     m_lifted.reset();
     m_stretching = false;
     context.document.mark_dirty(context.document.bounds());

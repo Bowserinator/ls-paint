@@ -233,12 +233,13 @@ UiState::UiState(AppWindow& window, AppController& controller)
 
     m_window.global<UserState>().on_key_pressed([this](const slint::SharedString& text, bool ctrl, bool shift, bool alt) {
         if (m_controller.input().active()) {
-            if (std::string_view(text) == kKeyEscape &&
-                m_controller.input().cancel(
-                    tool_from_slint(m_window.global<UserState>().get_selected_tool()))) {
-                refresh();
-            }
-            return;
+            if (std::string_view(text) != kKeyEscape) return;
+            // Escape always ends the gesture; one that had nothing to abandon
+            // goes on to deselect, so it can never leave a selection behind.
+            const bool abandoned = m_controller.input().cancel(
+                tool_from_slint(m_window.global<UserState>().get_selected_tool()));
+            refresh();
+            if (abandoned) return;
         }
         if (m_text_overlay.text_open()) return;
         if (std::string_view(text) == kKeyEscape && m_controller.discard_floating()) {

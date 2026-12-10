@@ -11,8 +11,14 @@ void InputRouter::pointer_down(ToolId tool, Point2f position, PointerButton butt
         // A gesture owns the pointer until it ends. The other button asks for
         // it back: the gesture is abandoned rather than left to swallow the
         // press, which is what Escape does too.
-        if (button == PointerButton::Secondary) cancel(tool);
-        return;
+        if (button == PointerButton::Secondary) {
+            (void)cancel(tool);
+            return;
+        }
+        // The same button cannot be pressed twice: its release was lost, so the
+        // old gesture is dropped and this press starts a new one.
+        if (button != m_press_button) return;
+        pointer_cancel();
     }
     ITool* instance = m_registry.find(tool);
     const std::optional<ToolDescriptor> descriptor = m_registry.describe(tool);
@@ -88,7 +94,9 @@ bool InputRouter::cancel(ToolId tool) {
             m_threaded = false;
         } else {
             const std::lock_guard document(m_document_mutex);
-            if (!m_active->on_cancel(m_context)) return false;
+            const bool abandoned = m_active->on_cancel(m_context);
+            m_active = nullptr;
+            return abandoned;
         }
         m_active = nullptr;
         return true;

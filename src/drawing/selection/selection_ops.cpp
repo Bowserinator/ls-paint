@@ -124,13 +124,18 @@ RegionMask resample(const RegionMask& source, int source_width, int source_heigh
     if (width <= 0 || height <= 0 || source_width <= 0 || source_height <= 0 || source.empty()) return {};
     if (source.full()) return RegionMask::filled(static_cast<std::size_t>(width) * height);
     std::vector<std::uint8_t> result(static_cast<std::size_t>(width) * height, 0);
+    bool any = false;
     for (int y = 0; y < height; ++y) {
         const int source_y = nearest_source_index(y, source_height, height);
         for (int x = 0; x < width; ++x) {
-            result[grid_index(x, y, width)] =
-                source[grid_index(nearest_source_index(x, source_width, width), source_y, source_width)] ? 1 : 0;
+            const bool set =
+                source[grid_index(nearest_source_index(x, source_width, width), source_y, source_width)] != 0;
+            result[grid_index(x, y, width)] = set ? 1 : 0;
+            any = any || set;
         }
     }
+    // A selection never shrinks to nothing: it keeps at least one pixel.
+    if (!any) result[grid_index(width / 2, height / 2, width)] = 1;
     return result;
 }
 
