@@ -6,6 +6,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <filesystem>
 #include <map>
@@ -721,6 +722,12 @@ void TextTool::on_pointer_down(ToolContext& context, Point2f position, PointerBu
     text.width = static_cast<float>(kMinTextBoxSize);
     text.height = static_cast<float>(kMinTextBoxSize);
     text.visible = true;
+
+    // Dragging from the press sizes the new box.
+    m_drag = Drag::Create;
+    m_start = text.origin;
+    m_origin_before = text.origin;
+    m_bounds_before = text_box_bounds(text);
 }
 
 void TextTool::on_pointer_move(ToolContext& context, Point2f position) {
@@ -730,6 +737,23 @@ void TextTool::on_pointer_move(ToolContext& context, Point2f position) {
     if (m_drag == Drag::Move) {
         text.origin = {m_origin_before.x + static_cast<float>(round_to_int(position.x - m_start.x)),
                        m_origin_before.y + static_cast<float>(round_to_int(position.y - m_start.y))};
+        return;
+    }
+    if (m_drag == Drag::Create) {
+        const RectI canvas = context.document.bounds();
+        const int anchor_x = std::clamp(round_to_int(m_start.x), canvas.x, canvas.right() - 1);
+        const int anchor_y = std::clamp(round_to_int(m_start.y), canvas.y, canvas.bottom() - 1);
+        const int pointer_x = std::clamp(round_to_int(position.x), canvas.x, canvas.right() - 1);
+        const int pointer_y = std::clamp(round_to_int(position.y), canvas.y, canvas.bottom() - 1);
+        const int left = std::min(anchor_x, pointer_x);
+        const int top = std::min(anchor_y, pointer_y);
+        const int width = std::abs(pointer_x - anchor_x) + 1;
+        const int height = std::abs(pointer_y - anchor_y) + 1;
+        const bool dragged = width > kMinTextBoxSize || height > kMinTextBoxSize;
+        text.origin = dragged ? Point2f{static_cast<float>(left), static_cast<float>(top)} : m_origin_before;
+        text.width = static_cast<float>(width);
+        text.height = static_cast<float>(height);
+        text.sized = dragged;
         return;
     }
     if (m_drag == Drag::Resize) {
@@ -759,9 +783,10 @@ bool TextTool::on_cancel(ToolContext&) {
     if (m_drag == Drag::None) return false;
     TextOverlayState& text = m_overlay;
     text.origin = m_origin_before;
-    if (m_drag == Drag::Resize) {
+    if (m_drag == Drag::Resize || m_drag == Drag::Create) {
         text.width = static_cast<float>(m_bounds_before.width);
         text.height = static_cast<float>(m_bounds_before.height);
+        if (m_drag == Drag::Create) text.sized = false;
     }
     m_drag = Drag::None;
     m_interaction = {};

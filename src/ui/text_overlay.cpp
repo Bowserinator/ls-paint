@@ -112,7 +112,6 @@ void TextOverlayController::publish_preview(std::string_view text) {
         box.styles = restyled_after_edit(m_text_last, text, box.styles, typing,
                                          static_cast<std::size_t>(std::max(cursor, 0)));
         m_text_last = std::string(text);
-        box.sized = false;
     }
     box.styles.resize(text.size(), typing);
     show_text_style();

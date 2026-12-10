@@ -37,7 +37,7 @@ struct TextOverlayState {
     Rgba8 color{0, 0, 0, kChannelMax};
     std::vector<TextStyle> styles;
     // The size of the box in document pixels. It follows the text until a drag
-    // gives it a size of its own, and typing takes that away again.
+    // gives it a size of its own.
     float width = 0.0f;
     float height = 0.0f;
     bool sized = false;
@@ -131,7 +131,7 @@ public:
     void on_deactivate(ToolContext& context) override;
 
 private:
-    enum class Drag { None, Move, Resize };
+    enum class Drag { None, Move, Resize, Create };
 
     Drag m_drag = Drag::None;
     Point2f m_start;
