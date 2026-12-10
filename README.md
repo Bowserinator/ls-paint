@@ -70,7 +70,7 @@ The language follows the system's: the locale on Windows, and `LANGUAGE`, `LC_AL
 
 Set the `LS_PAINT_LANG` environment variable to force a language regardless of the system's settings, for example `LS_PAINT_LANG=fr` or `LS_PAINT_LANG=zh_TW` (any locale name the program has a translation for). A value with no translation, such as `en`, gives the English interface.
 
-The translations are compiled into the program from `lang/<locale>/LC_MESSAGES/ls_paint.po`. To add a language, copy `lang/ls_paint.pot` to a new locale folder, translate it and add the locale to `translation_for_locale` in `src/utils/language.cpp`. After the text of the interface changes, make the template again with `slint-tr-extractor` over every `.slint` file in `ui/`.
+The translations are compiled into the program from `lang/<locale>/LC_MESSAGES/ls_paint.po`. To add a language, copy `lang/ls_paint.pot` to a new locale folder, translate it and add the locale to `translation_for_locale` in `src/platform/language.cpp`. After the text of the interface changes, make the template again with `slint-tr-extractor` over every `.slint` file in `ui/`.
 
 ## Debugging
 

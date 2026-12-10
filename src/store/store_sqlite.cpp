@@ -5,7 +5,8 @@
 #include <sqlite3.h>
 #include <system_error>
 
-#include "utils/path_text.hpp"
+#include "platform/path_text.hpp"
+#include "util/diag/log.hpp"
 
 namespace lsp {
 
@@ -57,7 +58,7 @@ void SQLiteStore::close_db() {
 
 bool SQLiteStore::connect() {
     if (sqlite3_open(utf8_from_path(m_path).c_str(), &m_db) != SQLITE_OK) {
-        std::fprintf(stderr, "SQLiteStore: failed to open '%s': %s\n", utf8_from_path(m_path).c_str(),
+        LSP_LOG_ERROR("SQLiteStore: failed to open '%s': %s", utf8_from_path(m_path).c_str(),
                      m_db ? sqlite3_errmsg(m_db) : "unknown error");
         if (m_db) close_db();
         return false;
@@ -74,7 +75,7 @@ bool SQLiteStore::connect() {
 bool SQLiteStore::create_table() {
     char* error = nullptr;
     if (sqlite3_exec(m_db, kCreateTableSql, nullptr, nullptr, &error) == SQLITE_OK) return true;
-    std::fprintf(stderr, "SQLiteStore: failed to create table: %s\n", error ? error : "unknown error");
+    LSP_LOG_ERROR("SQLiteStore: failed to create table: %s", error ? error : "unknown error");
     sqlite3_free(error);
     close_db();
     return false;
@@ -89,7 +90,7 @@ void SQLiteStore::open_db() {
 
     // A damaged file can still open, so it is checked before it is used.
     if (database_is_corrupt()) {
-        std::fprintf(stderr, "SQLiteStore: '%s' failed integrity check\n", utf8_from_path(m_path).c_str());
+        LSP_LOG_ERROR("SQLiteStore: '%s' failed integrity check", utf8_from_path(m_path).c_str());
         close_db();
         recover_from_corruption();
         return;
@@ -109,11 +110,11 @@ void SQLiteStore::recover_from_corruption() {
     if (error) {
         // Without the file moved aside there is nothing safe to replace it
         // with, so the store stays in memory only.
-        std::fprintf(stderr, "SQLiteStore: could not move aside corrupted '%s': %s\n",
+        LSP_LOG_ERROR("SQLiteStore: could not move aside corrupted '%s': %s",
                      utf8_from_path(m_path).c_str(), error.message().c_str());
         return;
     }
-    std::fprintf(stderr, "SQLiteStore: backed up corrupted '%s' to '%s', starting fresh\n",
+    LSP_LOG_INFO("SQLiteStore: backed up corrupted '%s' to '%s', starting fresh",
                  utf8_from_path(m_path).c_str(), utf8_from_path(backup_path).c_str());
 
     move_wal_sidecars(m_path, backup_path);
@@ -158,7 +159,7 @@ void SQLiteStore::load() {
 
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(m_db, "SELECT key, value FROM kv;", -1, &stmt, nullptr) != SQLITE_OK) {
-        std::fprintf(stderr, "SQLiteStore: failed to prepare select: %s\n", sqlite3_errmsg(m_db));
+        LSP_LOG_ERROR("SQLiteStore: failed to prepare select: %s", sqlite3_errmsg(m_db));
         return;
     }
 
@@ -174,7 +175,7 @@ void SQLiteStore::load() {
     }
 
     if (step_result != SQLITE_DONE) {
-        std::fprintf(stderr, "SQLiteStore: failed to read every row: %s\n", sqlite3_errmsg(m_db));
+        LSP_LOG_ERROR("SQLiteStore: failed to read every row: %s", sqlite3_errmsg(m_db));
     } else {
         m_data = std::move(loaded);
         m_loaded = true;
@@ -192,7 +193,7 @@ void SQLiteStore::save() const {
 
     char* err = nullptr;
     if (sqlite3_exec(m_db, "BEGIN IMMEDIATE TRANSACTION;", nullptr, nullptr, &err) != SQLITE_OK) {
-        std::fprintf(stderr, "SQLiteStore: failed to begin transaction: %s\n",
+        LSP_LOG_ERROR("SQLiteStore: failed to begin transaction: %s",
                      err ? err : "unknown error");
         sqlite3_free(err);
         return;
@@ -201,7 +202,7 @@ void SQLiteStore::save() const {
     bool ok = true;
 
     if (sqlite3_exec(m_db, "DELETE FROM kv;", nullptr, nullptr, &err) != SQLITE_OK) {
-        std::fprintf(stderr, "SQLiteStore: failed to clear table: %s\n", err ? err : "unknown error");
+        LSP_LOG_ERROR("SQLiteStore: failed to clear table: %s", err ? err : "unknown error");
         sqlite3_free(err);
         ok = false;
     }
@@ -209,7 +210,7 @@ void SQLiteStore::save() const {
     sqlite3_stmt* stmt = nullptr;
     if (ok && sqlite3_prepare_v2(m_db, "INSERT INTO kv (key, value) VALUES (?, ?);", -1, &stmt,
                                  nullptr) != SQLITE_OK) {
-        std::fprintf(stderr, "SQLiteStore: failed to prepare insert: %s\n", sqlite3_errmsg(m_db));
+        LSP_LOG_ERROR("SQLiteStore: failed to prepare insert: %s", sqlite3_errmsg(m_db));
         ok = false;
     }
 
@@ -219,7 +220,7 @@ void SQLiteStore::save() const {
             sqlite3_bind_text(stmt, 1, key.data(), static_cast<int>(key.size()), SQLITE_TRANSIENT);
             sqlite3_bind_text(stmt, 2, value.data(), static_cast<int>(value.size()), SQLITE_TRANSIENT);
             if (sqlite3_step(stmt) != SQLITE_DONE) {
-                std::fprintf(stderr, "SQLiteStore: failed to write key '%s': %s\n", key.c_str(),
+                LSP_LOG_ERROR("SQLiteStore: failed to write key '%s': %s", key.c_str(),
                              sqlite3_errmsg(m_db));
                 ok = false;
                 break;
@@ -229,7 +230,7 @@ void SQLiteStore::save() const {
     if (stmt) sqlite3_finalize(stmt);
 
     if (ok && sqlite3_exec(m_db, "COMMIT;", nullptr, nullptr, &err) != SQLITE_OK) {
-        std::fprintf(stderr, "SQLiteStore: failed to commit: %s\n", err ? err : "unknown error");
+        LSP_LOG_ERROR("SQLiteStore: failed to commit: %s", err ? err : "unknown error");
         sqlite3_free(err);
         ok = false;
     }

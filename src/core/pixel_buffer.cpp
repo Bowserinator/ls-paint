@@ -5,9 +5,9 @@
 #include <cstring>
 #include <unordered_set>
 
-#include "config.hpp"
-#include "utils/math.hpp"
-#include "utils/parallel.hpp"
+#include "core/limits.hpp"
+#include "util/math.hpp"
+#include "util/parallel.hpp"
 
 namespace lsp {
 

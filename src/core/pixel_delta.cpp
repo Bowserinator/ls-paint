@@ -1,13 +1,13 @@
 #include "core/pixel_delta.hpp"
 
 #include <algorithm>
-#include <cstdio>
 #include <cstring>
 #include <iterator>
 #include <unordered_set>
 
-#include "config.hpp"
-#include "utils/parallel.hpp"
+#include "core/limits.hpp"
+#include "util/diag/log.hpp"
+#include "util/parallel.hpp"
 
 namespace lsp {
 
@@ -110,13 +110,12 @@ PixelDelta PixelDelta::from_tiles(std::span<const RectI> areas, std::vector<Pixe
     // Tiles that do not match their area are a caller's mistake: an undo entry
     // that restores only part of a change is worse than none, so say so.
     if (areas.size() != before.size() || areas.size() != after.size())
-        std::fprintf(stderr, "PixelDelta: %zu areas, %zu before and %zu after pictures\n", areas.size(),
-                     before.size(), after.size());
+        LSP_LOG_WARN("PixelDelta: %zu areas, %zu before and %zu after pictures", areas.size(), before.size(), after.size());
     for (std::size_t i = 0; i < areas.size() && i < before.size() && i < after.size(); ++i) {
         const bool fits = before[i].width() == areas[i].width && before[i].height() == areas[i].height &&
                           after[i].width() == areas[i].width && after[i].height() == areas[i].height;
         if (!fits) {
-            std::fprintf(stderr, "PixelDelta: dropped a tile that does not fit its area\n");
+            LSP_LOG_WARN("PixelDelta: dropped a tile that does not fit its area");
             continue;
         }
         if (before[i] == after[i]) continue;

@@ -5,28 +5,18 @@
 #include <cmath>
 #include <cstdio>
 
-#include "utils/math.hpp"
-#include "utils/text.hpp"
+#include "util/math.hpp"
+#include "util/strings.hpp"
 
 namespace lsp {
-
-float wrap_hue(float hue) noexcept {
-    return std::fmod(std::fmod(hue, kFullTurnDegrees) + kFullTurnDegrees, kFullTurnDegrees);
-}
 
 namespace {
 
 constexpr std::size_t kRgbComponents = 3;
 constexpr float kHueSectorDegrees = 60.0f;
 
-int hex_value(char digit) {
-    if (digit >= '0' && digit <= '9') return digit - '0';
-    if (digit >= 'a' && digit <= 'f') return digit - 'a' + 10;
-    return digit - 'A' + 10;
-}
-
 std::uint8_t hex_byte(char high, char low) {
-    return static_cast<std::uint8_t>(hex_value(high) * 16 + hex_value(low));
+    return static_cast<std::uint8_t>(hex_digit_value(high) * 16 + hex_digit_value(low));
 }
 
 std::optional<Rgba8> parse_hex(std::string_view digits) {

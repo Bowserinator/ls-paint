@@ -11,13 +11,15 @@
 #include <string>
 #include <string_view>
 
-#include "store.hpp"
+#include "store/store.hpp"
 
 // Forward-declared so headers that only need the Store interface do not pull
 // in the C API.
 struct sqlite3;
 
 namespace lsp {
+
+inline constexpr std::string_view kStoreFilename = "config.sqlite3";
 
 class SQLiteStore : public Store {
 public:

@@ -1,34 +1,30 @@
 #include "store/window_settings.hpp"
 
+#include "core/limits.hpp"
+
 #include <algorithm>
 #include <cstdint>
 
 namespace lsp {
 
-RectI restore_window_settings(Store& store, RectI defaults, std::span<const RectI> work_areas,
+RectI restore_window_settings(SettingsRepository& settings, RectI defaults, std::span<const RectI> work_areas,
                               bool position_supported) {
     constexpr int kMinWidth = 620;
     constexpr int kMinHeight = 240;
     defaults.width = std::clamp(defaults.width, kMinWidth, kMaxImageDimension);
     defaults.height = std::clamp(defaults.height, kMinHeight, kMaxImageDimension);
-    RectI geometry{stored_int(store, kStoreKeyWindowX).value_or(defaults.x),
-                   stored_int(store, kStoreKeyWindowY).value_or(defaults.y),
-                   std::clamp(stored_int(store, kStoreKeyWindowWidth).value_or(defaults.width),
+    RectI geometry{settings.find(settings::window_x).value_or(defaults.x),
+                   settings.find(settings::window_y).value_or(defaults.y),
+                   std::clamp(settings.find(settings::window_width).value_or(defaults.width),
                               kMinWidth, kMaxImageDimension),
-                   std::clamp(stored_int(store, kStoreKeyWindowHeight).value_or(defaults.height),
+                   std::clamp(settings.find(settings::window_height).value_or(defaults.height),
                               kMinHeight, kMaxImageDimension)};
 
     const RectI* screen = nullptr;
     std::int64_t best_overlap = -1;
     for (const RectI& area : work_areas) {
         if (area.empty()) continue;
-        const std::int64_t width = std::max<std::int64_t>(0,
-            std::min(std::int64_t(geometry.x) + geometry.width, std::int64_t(area.x) + area.width) -
-            std::max(geometry.x, area.x));
-        const std::int64_t height = std::max<std::int64_t>(0,
-            std::min(std::int64_t(geometry.y) + geometry.height, std::int64_t(area.y) + area.height) -
-            std::max(geometry.y, area.y));
-        const std::int64_t overlap = position_supported ? width * height : std::int64_t(area.width) * area.height;
+        const std::int64_t overlap = position_supported ? geometry.overlap_area(area) : area.overlap_area(area);
         if (overlap > best_overlap) {
             screen = &area;
             best_overlap = overlap;
@@ -46,22 +42,16 @@ RectI restore_window_settings(Store& store, RectI defaults, std::span<const Rect
     }
 
     bool repaired = false;
-    const auto write = [&](std::string_view key, int value) {
-        const std::string text = std::to_string(value);
-        if (store.get(key) == text) return;
-        store.set(key, text);
-        repaired = true;
-    };
-    write(kStoreKeyWindowWidth, geometry.width);
-    write(kStoreKeyWindowHeight, geometry.height);
+    repaired = settings.set(settings::window_width, geometry.width) || repaired;
+    repaired = settings.set(settings::window_height, geometry.height) || repaired;
     if (position_supported && screen) {
-        write(kStoreKeyWindowX, geometry.x);
-        write(kStoreKeyWindowY, geometry.y);
+        repaired = settings.set(settings::window_x, geometry.x) || repaired;
+        repaired = settings.set(settings::window_y, geometry.y) || repaired;
     } else {
-        repaired = store.erase(kStoreKeyWindowX) || repaired;
-        repaired = store.erase(kStoreKeyWindowY) || repaired;
+        repaired = settings.erase(settings::window_x) || repaired;
+        repaired = settings.erase(settings::window_y) || repaired;
     }
-    if (repaired) store.save();
+    if (repaired) settings.commit();
     return geometry;
 }
 

@@ -4,7 +4,7 @@
 
 #include "core/pixel_buffer.hpp"
 #include "core/pixel_source.hpp"
-#include "core/types.hpp"
+#include "util/types.hpp"
 
 // The marks the pointer draws over the paper: the outline of the brush tip it
 // would stamp and a crosshair. Every mark pixel takes the paper colour under it

@@ -3,23 +3,69 @@
 #include <algorithm>
 #include <cmath>
 
-#include "config.hpp"
-#include "history/commands/canvas_resize_command.hpp"
-#include "history/commands/paint_stroke_command.hpp"
-#include "history/commands/selection_edit_command.hpp"
-#include "io/clipboard.hpp"
-#include "selection/selection_ops.hpp"
-#include "tools/stroke_recorder.hpp"
-#include "utils/path_text.hpp"
+#include "app/clipboard_images.hpp"
+#include "core/limits.hpp"
+#include "drawing/history/commands/canvas_resize_command.hpp"
+#include "drawing/history/commands/paint_stroke_command.hpp"
+#include "drawing/history/commands/selection_edit_command.hpp"
+#include "platform/clipboard.hpp"
+#include "drawing/selection/selection_ops.hpp"
+#include "drawing/tools/shape_tool.hpp"
+#include "drawing/tools/stroke_recorder.hpp"
+#include "drawing/tools/text_tool.hpp"
 
 namespace lsp {
 
-AppController::AppController(CanvasBackendKind backend)
-    : m_document(kDefaultCanvasWidth, kDefaultCanvasHeight, backend),
+namespace {
+
+std::unique_ptr<ICanvasEngine> start_engine(const EngineHost& engines, std::optional<EngineNotice>& notice) {
+    EngineCreated created = engines.create_initial("cpu", kDefaultCanvasWidth, kDefaultCanvasHeight, kWhite);
+    notice = std::move(created.notice);
+    return std::move(created.engine);
+}
+
+}  // namespace
+
+AppController::AppController(RuntimeOptions options)
+    : m_options(std::move(options)),
+      m_documents(m_files),
+      m_document(start_engine(m_engines, m_engine_notice)),
       m_history(m_document),
-      m_context{m_document, m_history, m_brush, m_colors, m_selection_shape, m_shape_options,
-                m_text_options, m_tool_ui},
-      m_router(m_registry, m_context, m_document_mutex) {}
+      m_context{m_document, m_history, m_brush, m_colors, m_selection_shape, m_shape_options, m_text_options},
+      m_router(m_registry, m_context, m_document_mutex) {
+    m_document.set_telemetry(m_telemetry);
+}
+
+bool AppController::adopt_shared_gpu(std::string* error) {
+    const std::lock_guard lock(m_document_mutex);
+    std::unique_ptr<ICanvasEngine> backend = m_engines.create_shared_gpu(m_document.width(), m_document.height(), error);
+    if (!backend) return false;
+    m_document.replace_engine(std::move(backend));
+    return true;
+}
+
+TextureHandle AppController::read_display_texture(int level) {
+    const std::lock_guard lock(m_document_mutex);
+    TextureExport* exported = m_document.engine().texture_export();
+    return exported != nullptr ? exported->texture(level) : TextureHandle{};
+}
+
+TextureHandle AppController::read_art_texture() {
+    const std::lock_guard lock(m_document_mutex);
+    TextureExport* exported = m_document.engine().texture_export();
+    return exported != nullptr ? exported->art_texture() : TextureHandle{};
+}
+
+ToolInteraction AppController::tool_interaction(ToolId id) const {
+    const std::lock_guard lock(m_document_mutex);
+    const ITool* found = m_registry.find(id);
+    return found != nullptr ? found->interaction() : ToolInteraction{};
+}
+
+void AppController::set_card_pictures(bool on) {
+    const std::lock_guard lock(m_document_mutex);
+    if (ShapeTool* shape = m_registry.shape_tool()) shape->set_card_pictures(on);
+}
 
 void AppController::commit_text(Point2f origin, std::string_view text, Rgba8 color, std::optional<RectI> box,
                                 std::span<const TextStyle> styles) {
@@ -252,7 +298,7 @@ void AppController::send_to_system_clipboard(PixelBuffer image) {
     // transparent in it.
     m_system_copy = m_transparent_selection ? with_color_cleared(image, m_colors.ink(PointerButton::Secondary))
                                             : std::move(image);
-    Clipboard::set_image_async(m_system_copy);
+    Clipboard::set_image_async(clipboard_image_from(m_system_copy));
 }
 
 void AppController::erase_selected(PixelBuffer block) {
@@ -321,59 +367,23 @@ AppController::LiftSource AppController::lift_source() const {
 
 IoResult AppController::new_document() {
     const std::lock_guard lock(m_document_mutex);
-    m_document.restore(PixelBuffer(kDefaultCanvasWidth, kDefaultCanvasHeight, kWhite));
-    m_document.set_transparent_background(false);
-    m_history.clear();
-    m_current_path.clear();
-    return IoResult::success();
+    return m_documents.new_document(m_document, m_history);
 }
 
 IoResult AppController::open_document(const std::filesystem::path& path) {
     const std::lock_guard lock(m_document_mutex);
-    LoadResult loaded = load(path);
-    if (!loaded.ok) return IoResult::failure(loaded.error);
-    if (loaded.pixels.width() > kMaxCanvasDimension || loaded.pixels.height() > kMaxCanvasDimension)
-        return IoResult::failure("Image is larger than the canvas limit: " + utf8_from_path(path));
-
-    const bool transparent = m_keep_transparency && has_transparency(loaded.pixels);
-    m_document.restore(m_keep_transparency ? std::move(loaded.pixels)
-                                           : flatten_to_opaque(loaded.pixels, m_colors.ink(PointerButton::Secondary)));
-    m_document.set_transparent_background(transparent);
-    m_history.clear();
-    m_current_path = path;
-    return IoResult::success();
+    return m_documents.open_document(m_document, m_history, path, m_keep_transparency,
+                                     m_colors.ink(PointerButton::Secondary));
 }
 
-IoResult AppController::save_document(const std::filesystem::path& path, ImageFormat format) {
+IoResult AppController::save_document(const std::filesystem::path& path, const Codec& codec) {
     const std::lock_guard lock(m_document_mutex);
-    (void)m_document.flush();
-    std::string error;
-    if (!save(m_document, path, format, &error)) return IoResult::failure(error);
-    m_current_path = path;
-    m_history.mark_clean();
-    return IoResult::success();
+    return m_documents.save_document(m_document, m_history, path, codec);
 }
 
 IoResult AppController::save_document() {
     const std::lock_guard lock(m_document_mutex);
-    if (!has_current_path()) return IoResult::failure("No file name yet");
-    const std::optional<ImageFormat> format = format_from_extension(m_current_path);
-    if (!format) return IoResult::failure("Unknown file extension: " + utf8_from_path(m_current_path));
-    return save_document(m_current_path, *format);
-}
-
-std::string AppController::display_name() const {
-    return has_current_path() ? utf8_from_path(m_current_path.filename()) : "untitled";
-}
-
-std::filesystem::path AppController::default_directory() const {
-    if (has_current_path()) {
-        const std::filesystem::path parent = m_current_path.parent_path();
-        if (!parent.empty()) return parent;
-    }
-    std::error_code error;
-    std::filesystem::path current = std::filesystem::current_path(error);
-    return error ? std::filesystem::path{} : current;
+    return m_documents.save_document(m_document, m_history);
 }
 
 RectI AppController::copy_source_rect() const {
@@ -395,11 +405,22 @@ bool AppController::is_own_copy(const PixelBuffer& image) const {
     return !m_clipboard.empty() && (image == m_clipboard.pixels || image == m_system_copy);
 }
 
+std::optional<ClipboardImage> AppController::decode_pasted(std::span<const std::uint8_t> bytes) const {
+    return m_documents.decode_pasted(bytes);
+}
+
+std::optional<PixelBuffer> AppController::read_system_clipboard(std::string* error) const {
+    std::optional<ClipboardImage> image = Clipboard::get_image(
+        [this](std::span<const std::uint8_t> bytes) { return decode_pasted(bytes); }, kMaxImageDimension, error);
+    if (!image) return std::nullopt;
+    return pixels_from_clipboard(*image);
+}
+
 IoResult AppController::paste_from_file(const std::filesystem::path& path) {
     const std::lock_guard lock(m_document_mutex);
-    LoadResult loaded = load(path);
-    if (!loaded.ok) return IoResult::failure(loaded.error);
-    return paste_image(std::move(loaded.pixels));
+    Result<PixelBuffer> loaded = m_documents.load_image_file(path);
+    if (!loaded) return IoResult::failure(loaded.error().detail);
+    return paste_image(std::move(*loaded));
 }
 
 IoResult AppController::paste_image(PixelBuffer image) {

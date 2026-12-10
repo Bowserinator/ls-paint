@@ -7,15 +7,14 @@
 #include <map>
 #include <utility>
 
-#include "ui/debug_stats.hpp"
-#include "utils/trace.hpp"
+#include "util/diag/debug_stats.hpp"
 
 namespace lsp {
 namespace {
 
-slint::Image image_from_grid(const PixelGrid& grid) {
-    const ScopedPhase timing(Phase::Images);
-    trace::bump(trace::TileImage);
+slint::Image image_from_grid(const PixelGrid& grid, const Diagnostics& diagnostics) {
+    const ScopedPhase timing(diagnostics, Phase::Images);
+    diagnostics.bump(Counters::TileImage);
     slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(static_cast<std::uint32_t>(grid.width),
                                                      static_cast<std::uint32_t>(grid.height));
     static_assert(sizeof(Rgba8) == sizeof(slint::Rgba8Pixel));
@@ -31,6 +30,7 @@ struct SlintBridge::State {
         slint::Image image;
     };
 
+    Diagnostics diagnostics;
     PreviewCache cache;
     std::map<PreviewKey, Picture> pictures;
     std::function<void()> wake;
@@ -48,7 +48,7 @@ struct SlintBridge::State {
     }
 
     void publish() {
-        const ScopedPhase timing(Phase::Publish);
+        const ScopedPhase timing(diagnostics, Phase::Publish);
         const double scale = double(zoom) * dpr;
         if (!republish && cache.version() == shown_version && scale == shown_scale) return;
         shown_version = cache.version();
@@ -62,7 +62,7 @@ struct SlintBridge::State {
                 const auto old = pictures.find(key);
                 Picture picture = old != pictures.end() && old->second.revision == patch.tile->revision
                                       ? std::move(old->second)
-                                      : Picture{patch.tile->revision, image_from_grid(patch.tile->pixels)};
+                                      : Picture{patch.tile->revision, image_from_grid(patch.tile->pixels, diagnostics)};
                 it = kept.emplace(key, std::move(picture)).first;
             }
             tiles.push_back({it->second.image, key, patch.tile->revision, patch.area, patch.clip,
@@ -105,7 +105,7 @@ void SlintBridge::upload(const PixelSource& source, RectI region, std::uint64_t 
 }
 
 void SlintBridge::upload(const PixelSource& source, std::span<const RectI> regions, std::uint64_t generation) {
-    const ScopedPhase timing(Phase::Upload);
+    const ScopedPhase timing(m_state->diagnostics, Phase::Upload);
     auto& state = *m_state;
     if (state.cache.generation() != generation || state.cache.bounds() != source.bounds()) {
         state.cache.reset(source.bounds(), generation);
@@ -113,7 +113,7 @@ void SlintBridge::upload(const PixelSource& source, std::span<const RectI> regio
         state.published = {};
         state.republish = true;
     } else {
-        const ScopedPhase invalidating(Phase::Invalidate);
+        const ScopedPhase invalidating(state.diagnostics, Phase::Invalidate);
         state.cache.invalidate(source, regions);
     }
     poll(source);
@@ -138,14 +138,14 @@ void SlintBridge::set_view(const PixelSource& source, RectI view) {
 }
 
 void SlintBridge::poll(const PixelSource& source) {
-    const ScopedPhase timing(Phase::Poll);
+    const ScopedPhase timing(m_state->diagnostics, Phase::Poll);
     auto& state = *m_state;
     if (!state.alive || state.cache.bounds().empty() || state.cache.bounds() != source.bounds()) return;
     const RectI area = (state.area.empty() ? source.bounds() : state.area).intersected(source.bounds());
     state.cache.demand(area, double(state.zoom) * state.dpr);
     const bool moving = state.moving();
     {
-        const ScopedPhase building(Phase::Build);
+        const ScopedPhase building(state.diagnostics, Phase::Build);
         state.busy = state.cache.build(
             source, std::chrono::milliseconds(moving ? kRenderBusyMilliseconds : kRenderIdleMilliseconds));
     }
@@ -161,17 +161,19 @@ void SlintBridge::poll(const PixelSource& source) {
     });
 }
 
+void SlintBridge::set_diagnostics(Diagnostics diagnostics) { m_state->diagnostics = diagnostics; }
+
 bool SlintBridge::idle() const { return !m_state->busy; }
 float SlintBridge::zoom() const { return m_state->zoom; }
 float SlintBridge::device_ratio() const { return m_state->dpr; }
 const CanvasPresentation& SlintBridge::presentation() const { return m_state->published; }
 std::size_t SlintBridge::cache_bytes() const { return m_state->cache.bytes(); }
 
-slint::Image image_from(const PixelBuffer& source, RectI region) {
-    const ScopedPhase timing(Phase::Images);
+slint::Image image_from(const PixelBuffer& source, RectI region, const Diagnostics& diagnostics) {
+    const ScopedPhase timing(diagnostics, Phase::Images);
     region = region.intersected(source.bounds());
-    trace::bump(trace::ImageFrom);
-    trace::bump(trace::TileImage);
+    diagnostics.bump(Counters::ImageFrom);
+    diagnostics.bump(Counters::TileImage);
     slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(static_cast<std::uint32_t>(region.width),
                                                      static_cast<std::uint32_t>(region.height));
     static_assert(sizeof(Rgba8) == sizeof(slint::Rgba8Pixel));
@@ -196,8 +198,8 @@ slint::Image image_from(const PixelBuffer& source, RectI region) {
     return slint::Image(std::move(pixels));
 }
 
-slint::Image image_from(const PixelBuffer& source) {
-    return image_from(source, source.bounds());
+slint::Image image_from(const PixelBuffer& source, const Diagnostics& diagnostics) {
+    return image_from(source, source.bounds(), diagnostics);
 }
 
 }  // namespace lsp

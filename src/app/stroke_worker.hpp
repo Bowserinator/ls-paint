@@ -8,9 +8,9 @@
 #include <mutex>
 #include <thread>
 
-#include "brushes/brush.hpp"
-#include "tools/tool_context.hpp"
-#include "utils/timing.hpp"
+#include "drawing/brushes/brush.hpp"
+#include "drawing/tools/tool_context.hpp"
+#include "util/diag/telemetry.hpp"
 
 namespace lsp {
 
@@ -50,7 +50,7 @@ private:
         PointerButton button = PointerButton::Primary;
         Brush brush;
         ColorPair colors;
-        timing::Clock::time_point posted;
+        Telemetry::Clock::time_point posted;
     };
 
     void post(Event event);

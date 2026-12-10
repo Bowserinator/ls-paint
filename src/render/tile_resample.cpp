@@ -4,8 +4,8 @@
 #include <cmath>
 #include <cstdint>
 
-#include "utils/math.hpp"
-#include "utils/parallel.hpp"
+#include "util/math.hpp"
+#include "util/parallel.hpp"
 
 namespace lsp {
 

@@ -2,7 +2,7 @@
 
 #include <utility>
 
-#include "tools/tool_context.hpp"
+#include "drawing/tools/tool_context.hpp"
 
 namespace lsp {
 
@@ -15,7 +15,8 @@ void InputRouter::pointer_down(ToolId tool, Point2f position, PointerButton butt
         return;
     }
     ITool* instance = m_registry.find(tool);
-    if (instance != nullptr && instance->runs_off_ui_thread()) {
+    const std::optional<ToolDescriptor> descriptor = m_registry.describe(tool);
+    if (instance != nullptr && descriptor && descriptor->runs_off_ui_thread) {
         m_active = instance;
         m_threaded = true;
         m_press_button = button;
@@ -23,9 +24,7 @@ void InputRouter::pointer_down(ToolId tool, Point2f position, PointerButton butt
         return;
     }
     const std::lock_guard document(m_document_mutex);
-    // Any tool other than the selection tool applies a floating selection
-    // first: the stroke about to start belongs to the layer underneath it.
-    if (tool != ToolId::Selection) m_context.commit_selection();
+    if (!descriptor || descriptor->commits_selection_on_down) m_context.commit_selection();
     m_active = instance;
     if (m_active) {
         m_press_button = button;
@@ -40,8 +39,9 @@ void InputRouter::pointer_move(ToolId tool, Point2f position, bool shift) {
         return;
     }
     ITool* instance = m_active != nullptr ? m_active : m_registry.find(tool);
+    const std::optional<ToolDescriptor> descriptor = m_registry.describe(tool);
     // A freehand tool has nothing to follow between gestures.
-    if (instance && !instance->runs_off_ui_thread()) {
+    if (instance && (!descriptor || !descriptor->runs_off_ui_thread)) {
         const std::lock_guard document(m_document_mutex);
         instance->on_pointer_move(m_context, position);
     }

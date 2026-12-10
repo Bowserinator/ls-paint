@@ -5,8 +5,8 @@
 #include <vector>
 
 #include "core/blend_modes.hpp"
-#include "utils/math.hpp"
-#include "utils/scanline.hpp"
+#include "util/math.hpp"
+#include "util/geometry.hpp"
 
 namespace lsp::raster {
 
@@ -216,6 +216,43 @@ Run rounded_rect_run(RectI rect, int radius, int inset, int y) {
 }
 
 }  // namespace
+
+RectI flood_fill(PixelBuffer& pixels, Point2i seed, Rgba8 color, const SelectionMask& clip) {
+    if (!pixels.contains(seed.x, seed.y) || !clip.contains(seed.x, seed.y)) return {};
+
+    const Rgba8 target = pixels.at(seed.x, seed.y);
+    if (target == color) return {};
+
+    const PixelBuffer& readable = pixels;
+    const auto fillable = [&](int x, int y) { return readable.at(x, y) == target && clip.contains(x, y); };
+
+    RectI dirty;
+    std::vector<std::pair<int, int>> seeds{{seed.x, seed.y}};
+    while (!seeds.empty()) {
+        const auto [seed_x, y] = seeds.back();
+        seeds.pop_back();
+        if (!fillable(seed_x, y)) continue;
+
+        int left = seed_x;
+        int right = seed_x;
+        while (left > 0 && fillable(left - 1, y)) --left;
+        while (right + 1 < pixels.width() && fillable(right + 1, y)) ++right;
+
+        for (int x = left; x <= right; ++x) pixels.at(x, y) = color;
+        dirty = dirty.united({left, y, right - left + 1, 1});
+
+        for (const int next_y : {y - 1, y + 1}) {
+            if (next_y < 0 || next_y >= pixels.height()) continue;
+            bool in_span = false;
+            for (int x = left; x <= right; ++x) {
+                const bool match = fillable(x, next_y);
+                if (match && !in_span) seeds.emplace_back(x, next_y);
+                in_span = match;
+            }
+        }
+    }
+    return dirty;
+}
 
 void RectSink::add_row(int y, int first, int last) {
     if (!m_rects.empty()) {

@@ -5,8 +5,8 @@
 #include <vector>
 
 #include "core/pixel_buffer.hpp"
-#include "core/types.hpp"
-#include "selection/selection_mask.hpp"
+#include "util/types.hpp"
+#include "drawing/selection/selection_mask.hpp"
 
 // Hard-edged raster primitives shared by the shape and text tools.
 //
@@ -18,6 +18,10 @@ namespace lsp::raster {
 
 // What painting a target with a sink collects: the painted pixels as
 // rectangles, in the order they were painted.
+// Floods the run of pixels that share the seed's color with `color`, stopping at
+// the edge of `clip`. Returns the area it changed.
+RectI flood_fill(PixelBuffer& pixels, Point2i seed, Rgba8 color, const SelectionMask& clip);
+
 class RectSink {
 public:
     // Adds the pixels from `first` to `last` of row `y`.

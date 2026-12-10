@@ -9,6 +9,7 @@
 #include <slint.h>
 
 #include "render/preview_cache.hpp"
+#include "util/diag/debug_stats.hpp"
 
 namespace lsp {
 
@@ -46,6 +47,8 @@ public:
     void shutdown();
     // `wake` is called when more work is waiting, `present` when the tiles changed.
     void attach(std::function<void()> wake, std::function<void()> present);
+    // Where the bridge reports its work to. Must outlive the bridge's use.
+    void set_diagnostics(Diagnostics diagnostics);
     void upload(const PixelSource& source, RectI region, std::uint64_t generation);
     void upload(const PixelSource& source, std::span<const RectI> regions, std::uint64_t generation);
     bool set_zoom(float zoom, float dpr);
@@ -65,8 +68,8 @@ private:
     std::shared_ptr<State> m_state;
 };
 
-[[nodiscard]] slint::Image image_from(const PixelBuffer& source);
+[[nodiscard]] slint::Image image_from(const PixelBuffer& source, const Diagnostics& diagnostics = {});
 // The part of `source` inside `region`.
-[[nodiscard]] slint::Image image_from(const PixelBuffer& source, RectI region);
+[[nodiscard]] slint::Image image_from(const PixelBuffer& source, RectI region, const Diagnostics& diagnostics = {});
 
 }  // namespace lsp

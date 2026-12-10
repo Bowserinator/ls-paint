@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "utils/math.hpp"
+#include "util/math.hpp"
 
 namespace lsp {
 

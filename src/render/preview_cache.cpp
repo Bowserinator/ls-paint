@@ -4,8 +4,8 @@
 #include <cmath>
 #include <new>
 
-#include "utils/math.hpp"
-#include "utils/tiles.hpp"
+#include "util/math.hpp"
+#include "util/geometry.hpp"
 
 namespace lsp {
 namespace {

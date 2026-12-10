@@ -2,8 +2,8 @@
 
 #include <array>
 
-#include "utils/key_text.hpp"
-#include "utils/text.hpp"
+#include "core/input/keys.hpp"
+#include "util/strings.hpp"
 
 namespace lsp {
 

@@ -4,27 +4,40 @@
 #include <memory>
 #include <optional>
 
-#include "canvas/canvas_backend.hpp"
+#include "core/document/engine_port.hpp"
 #include "core/pixel_buffer.hpp"
 #include "core/pixel_delta.hpp"
-#include "selection/selection_mask.hpp"
-#include "selection/selection_ops.hpp"
+#include "drawing/selection/selection_mask.hpp"
+#include "drawing/selection/selection_ops.hpp"
 
 namespace lsp {
 
 class CanvasDocument {
 public:
-    CanvasDocument(int width, int height, CanvasBackendKind kind = CanvasBackendKind::Cpu);
+    explicit CanvasDocument(std::unique_ptr<ICanvasEngine> engine);
 
-    [[nodiscard]] int width() const noexcept { return m_backend->width(); }
-    [[nodiscard]] int height() const noexcept { return m_backend->height(); }
+    [[nodiscard]] int width() const noexcept { return m_engine->width(); }
+    [[nodiscard]] int height() const noexcept { return m_engine->height(); }
     [[nodiscard]] RectI bounds() const noexcept { return {0, 0, width(), height()}; }
     [[nodiscard]] std::uint64_t generation() const noexcept { return m_generation; }
 
-    [[nodiscard]] ICanvasBackend& backend() noexcept { return *m_backend; }
+    [[nodiscard]] ICanvasEngine& engine() noexcept { return *m_engine; }
+    // The parts of the engine that tools work through.
+    [[nodiscard]] PixelStorePort& pixels() noexcept { return *m_engine; }
+    [[nodiscard]] PaintPort& paint() noexcept { return *m_engine; }
+    [[nodiscard]] RecordingPort& recording() noexcept { return *m_engine; }
+    [[nodiscard]] DisplayPort& display() noexcept { return *m_engine; }
+    [[nodiscard]] EngineInfo engine_info() const { return m_engine->info(); }
+
+    // Where the document and its engine report how long their steps take.
+    [[nodiscard]] Telemetry& telemetry() const noexcept { return *m_telemetry; }
+    void set_telemetry(Telemetry& telemetry) {
+        m_telemetry = &telemetry;
+        m_engine->use_telemetry(telemetry);
+    }
     // Moves the picture to `backend`, which must be as large as the canvas, and
     // keeps painting there. No gesture may be under way.
-    void replace_backend(std::unique_ptr<ICanvasBackend> backend);
+    void replace_engine(std::unique_ptr<ICanvasEngine> backend);
     [[nodiscard]] SelectionMask& selection() noexcept { return m_selection; }
     [[nodiscard]] const SelectionMask& selection() const noexcept { return m_selection; }
     // Selection contents that have not been written to the canvas yet. Empty
@@ -67,7 +80,7 @@ public:
     [[nodiscard]] bool transparent_background() const noexcept { return m_transparent_background; }
     void set_transparent_background(bool on) {
         m_transparent_background = on;
-        m_backend->set_translucent(on);
+        m_engine->set_translucent(on);
     }
     // What space the picture gives up shows: `background`, or nothing at all
     // when the picture is see-through.
@@ -99,7 +112,8 @@ private:
     // Forgets where the floating block was placed and marks everything dirty.
     void rebuild_flattened();
 
-    std::unique_ptr<ICanvasBackend> m_backend;
+    std::unique_ptr<ICanvasEngine> m_engine;
+    Telemetry* m_telemetry = &Telemetry::off();
     // Whether the backend has been handed the floating block, so that it shows
     // the canvas with the block over it.
     bool m_block_placed = false;

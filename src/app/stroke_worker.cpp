@@ -4,7 +4,7 @@
 #include <thread>
 #include <utility>
 
-#include "utils/timing.hpp"
+#include "util/diag/telemetry.hpp"
 
 namespace lsp {
 
@@ -18,7 +18,7 @@ constexpr std::chrono::milliseconds kWindowGrace{5};
 StrokeWorker::StrokeWorker(ToolContext& base, std::recursive_mutex& document_mutex)
     : m_document_mutex(document_mutex),
       m_context{base.document, base.history, m_brush, m_colors, base.shape, base.shape_options,
-                base.text_options, base.ui},
+                base.text_options},
       m_thread([this](std::stop_token stop) { run(stop); }) {}
 
 StrokeWorker::~StrokeWorker() = default;
@@ -65,7 +65,7 @@ void StrokeWorker::set_progress_listener(std::function<void()> listener) {
 void StrokeWorker::post(Event event) {
     {
         const std::lock_guard lock(m_mutex);
-        event.posted = timing::Clock::now();
+        event.posted = Telemetry::Clock::now();
         m_queue.push_back(std::move(event));
         ++m_unfinished;
     }
@@ -87,20 +87,20 @@ void StrokeWorker::run(std::stop_token stop) {
         // The mutex is taken per step, so a reader waits for one step at most.
         for (const Event& event : batch) {
             {
-                const timing::Clock::time_point asked = timing::Clock::now();
-                timing::add(timing::QueueWait, asked - event.posted);
+                const Telemetry::Clock::time_point asked = Telemetry::Clock::now();
+                m_context.document.telemetry().add(Step::QueueWait, asked - event.posted);
                 const std::lock_guard document(m_document_mutex);
-                const timing::Clock::time_point started = timing::Clock::now();
-                timing::add(timing::LockWait, started - asked);
+                const Telemetry::Clock::time_point started = Telemetry::Clock::now();
+                m_context.document.telemetry().add(Step::LockWait, started - asked);
                 try {
                     apply(event);
                 } catch (...) {
                     abandon_gesture();
                 }
-                timing::add(timing::Stroke, timing::Clock::now() - started);
+                m_context.document.telemetry().add(Step::Stroke, Telemetry::Clock::now() - started);
             }
-            const timing::Clock::time_point until = timing::Clock::now() + kWindowGrace;
-            while (m_window_waiting && timing::Clock::now() < until) std::this_thread::yield();
+            const Telemetry::Clock::time_point until = Telemetry::Clock::now() + kWindowGrace;
+            while (m_window_waiting && Telemetry::Clock::now() < until) std::this_thread::yield();
         }
 
         lock.lock();
@@ -127,7 +127,7 @@ void StrokeWorker::abandon_gesture() noexcept {
 void StrokeWorker::apply(const Event& event) {
     switch (event.kind) {
         case Event::Kind::Begin: {
-            const timing::Scoped timed(timing::Begin);
+            const Scoped timed(m_context.document.telemetry(), Step::Begin);
             m_brush = event.brush;
             m_colors = event.colors;
             m_tool = event.tool;
@@ -139,7 +139,7 @@ void StrokeWorker::apply(const Event& event) {
             if (m_tool) m_tool->on_pointer_move(m_context, event.position);
             break;
         case Event::Kind::End: {
-            const timing::Scoped timed(timing::End);
+            const Scoped timed(m_context.document.telemetry(), Step::End);
             if (m_tool) m_tool->on_pointer_up(m_context, event.position);
             m_tool = nullptr;
             break;

@@ -132,103 +132,173 @@ target_include_directories(sqlite3 SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party
 
 find_package(Threads REQUIRED)
 
-# Everything that does not touch Slint, so tests can link it without the GUI.
-add_library(lsp_core STATIC
-    src/app/app_controller.cpp
-    src/app/command_line.cpp
-    src/app/system_info.cpp
-    src/app/input_router.cpp
-    src/app/stroke_worker.cpp
-    src/brushes/brush.cpp
-    src/brushes/brush_engine.cpp
-    src/brushes/brush_planner.cpp
-    src/canvas/canvas_backend.cpp
-    src/canvas/cpu_canvas_backend.cpp
-    src/canvas/gl_canvas_backend.cpp
+# Layered core libraries without Slint dependencies.
+add_library(lsp_util STATIC
+    src/util/diag/log.cpp
+    src/util/parallel.cpp
+)
+target_include_directories(lsp_util PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(lsp_util PUBLIC Threads::Threads)
+
+add_library(lsp_platform STATIC
+    src/platform/clipboard.cpp
+    src/platform/file_open.cpp
+    src/platform/font_catalog.cpp
+    src/platform/language.cpp
+    src/platform/native_file_dialog.cpp
+    src/platform/path_text.cpp
+    src/platform/platform_paths.cpp
+    src/platform/pointer_history.cpp
+    src/platform/process.cpp
+    src/platform/screen_geometry.cpp
+)
+target_include_directories(lsp_platform PUBLIC ${CMAKE_SOURCE_DIR}/src)
+# portable-file-dialogs: the system's own open and save dialogs, header only.
+target_include_directories(lsp_platform SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/portable-file-dialogs)
+target_link_libraries(lsp_platform PUBLIC lsp_util Threads::Threads)
+target_link_libraries(lsp_platform PRIVATE clip)
+if(WIN32)
+    target_sources(lsp_platform PRIVATE src/platform/font_catalog_windows.cpp)
+    target_link_libraries(lsp_platform PRIVATE dwrite shell32 ole32 user32 gdi32)
+else()
+    find_package(Fontconfig REQUIRED)
+    target_sources(lsp_platform PRIVATE src/platform/font_catalog_linux.cpp)
+    target_link_libraries(lsp_platform PRIVATE Fontconfig::Fontconfig)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(ScreenLibraries REQUIRED IMPORTED_TARGET xcb-randr wayland-client)
+    target_link_libraries(lsp_platform PRIVATE PkgConfig::ScreenLibraries)
+endif()
+
+add_library(lsp_domain STATIC
+    src/drawing/brushes/brush.cpp
+    src/drawing/brushes/brush_planner.cpp
+    src/drawing/brushes/stroke_rasterizer.cpp
     src/core/blend_modes.cpp
     src/core/blur.cpp
-    src/core/warp.cpp
     src/core/canvas_document.cpp
     src/core/color.cpp
     src/core/pixel_buffer.cpp
     src/core/pixel_delta.cpp
+    src/core/pixel_ops.cpp
     src/core/raster.cpp
-    src/gl/gl_api.cpp
-    src/gl/gl_context.cpp
-    src/gl/gl_program.cpp
-    src/gl/gl_texture.cpp
-    src/history/history_stack.cpp
-    src/history/commands/paint_stroke_command.cpp
-    src/history/commands/selection_edit_command.cpp
-    src/io/clipboard.cpp
-    src/io/document_io.cpp
-    src/io/jxl_decoder.cpp
-    src/io/stb_impl.cpp
-    src/io/webp_decoder.cpp
-    src/render/preview_cache.cpp
-    src/render/tile_resample.cpp
-    src/selection/selection_mask.cpp
-    src/selection/selection_ops.cpp
+    src/core/warp.cpp
+    src/drawing/history/commands/paint_stroke_command.cpp
+    src/drawing/history/commands/selection_edit_command.cpp
+    src/drawing/history/history_stack.cpp
+    src/drawing/selection/selection_mask.cpp
+    src/drawing/selection/selection_ops.cpp
+    src/drawing/tools/brush_stroke_tool.cpp
+    src/drawing/tools/dropper_tool.cpp
+    src/drawing/tools/fill_tool.cpp
+    src/drawing/tools/selection_tool.cpp
+    src/drawing/tools/shape_tool.cpp
+    src/drawing/tools/stroke_recorder.cpp
+    src/drawing/tools/text_tool.cpp
+    src/drawing/tools/tool_registry.cpp
+)
+target_include_directories(lsp_domain PUBLIC ${CMAKE_SOURCE_DIR}/src)
+# The text tool rasterizes glyphs with stb_truetype and reads the bundled DejaVu faces.
+target_include_directories(lsp_domain SYSTEM PRIVATE ${stb_SOURCE_DIR})
+target_compile_definitions(lsp_domain PRIVATE LSP_FONT_DIR="${CMAKE_SOURCE_DIR}/third_party/fonts")
+target_link_libraries(lsp_domain PUBLIC lsp_platform lsp_util)
+
+add_library(lsp_file STATIC
+    src/file/codec_registry.cpp
+    src/file/codecs/jxl_codec.cpp
+    src/file/codecs/stb_codec.cpp
+    src/file/codecs/stb_impl.cpp
+    src/file/codecs/webp_codec.cpp
+    src/file/image_io.cpp
+    src/file/native_filesystem.cpp
+)
+target_include_directories(lsp_file PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(lsp_file SYSTEM PRIVATE ${stb_SOURCE_DIR})
+target_link_libraries(lsp_file PUBLIC lsp_domain lsp_platform lsp_util)
+target_link_libraries(lsp_file PRIVATE webp webpdemux jxl jxl_cms)
+
+add_library(lsp_store STATIC
     src/store/store_sqlite.cpp
     src/store/window_settings.cpp
-    src/ui/pointer_history.cpp
-    src/ui/screen_geometry.cpp
-    src/text/font_catalog.cpp
-    src/tools/brush_stroke_tool.cpp
-    src/tools/dropper_tool.cpp
-    src/tools/fill_tool.cpp
-    src/tools/selection_tool.cpp
-    src/tools/shape_tool.cpp
-    src/tools/stroke_recorder.cpp
-    src/tools/text_tool.cpp
-    src/tools/tool_registry.cpp
-    src/ui/shortcuts.cpp
-    src/utils/file_open.cpp
-    src/utils/language.cpp
-    src/utils/parallel.cpp
-    src/utils/path_text.cpp
-    src/utils/platform_paths.cpp
 )
-target_include_directories(lsp_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(lsp_core PUBLIC Threads::Threads)
-target_link_libraries(lsp_core PRIVATE clip sqlite3 webp webpdemux jxl jxl_cms)
-# The text tool rasterizes glyphs with stb_truetype and reads the bundled
-# DejaVu faces; the image formats come from the same headers. SYSTEM keeps the
-# third-party code out of our warnings.
-target_include_directories(lsp_core SYSTEM PRIVATE ${stb_SOURCE_DIR})
-target_compile_definitions(lsp_core PRIVATE LSP_FONT_DIR="${CMAKE_SOURCE_DIR}/third_party/fonts")
+target_include_directories(lsp_store PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(lsp_store PUBLIC lsp_domain lsp_platform lsp_util)
+target_link_libraries(lsp_store PRIVATE sqlite3)
 
-# The installed fonts come from the platform: fontconfig on Linux and DirectWrite
-# on Windows.
-if (WIN32)
-    target_sources(lsp_core PRIVATE src/text/font_catalog_windows.cpp src/gl/gl_context_wgl.cpp)
-    target_link_libraries(lsp_core PRIVATE dwrite shell32 ole32 user32 gdi32 opengl32)
+add_library(lsp_engine STATIC
+    src/engine/cpu/brush_engine.cpp
+    src/engine/cpu/cpu_engine.cpp
+    src/engine/gl/gl_api.cpp
+    src/engine/gl/gl_art.cpp
+    src/engine/gl/gl_context.cpp
+    src/engine/gl/gl_display.cpp
+    src/engine/gl/gl_engine.cpp
+    src/engine/gl/gl_fill.cpp
+    src/engine/gl/gl_program.cpp
+    src/engine/gl/gl_strokes.cpp
+    src/engine/gl/gl_texture.cpp
+    src/engine/host.cpp
+    src/engine/registry.cpp
+)
+target_include_directories(lsp_engine PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(lsp_engine PUBLIC lsp_domain lsp_util)
+if(WIN32)
+    target_sources(lsp_engine PRIVATE src/engine/gl/platform/gl_context_wgl.cpp)
+    target_link_libraries(lsp_engine PRIVATE opengl32)
 else()
-    find_package(Fontconfig REQUIRED)
-    target_sources(lsp_core PRIVATE src/text/font_catalog_linux.cpp src/gl/gl_context_egl.cpp)
-    target_link_libraries(lsp_core PRIVATE ${CMAKE_DL_LIBS})
-    target_link_libraries(lsp_core PRIVATE Fontconfig::Fontconfig)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(ScreenLibraries REQUIRED IMPORTED_TARGET xcb-randr wayland-client)
-    target_link_libraries(lsp_core PRIVATE PkgConfig::ScreenLibraries)
+    target_sources(lsp_engine PRIVATE src/engine/gl/platform/gl_context_egl.cpp)
+    target_link_libraries(lsp_engine PRIVATE ${CMAKE_DL_LIBS})
 endif()
+
+add_library(lsp_render_cache STATIC
+    src/render/preview_cache.cpp
+    src/render/tile_resample.cpp
+)
+target_include_directories(lsp_render_cache PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(lsp_render_cache PUBLIC lsp_domain lsp_util Threads::Threads)
+
+add_library(lsp_app STATIC
+    src/app/app_controller.cpp
+    src/app/command_line.cpp
+    src/app/document_service.cpp
+    src/app/input_router.cpp
+    src/app/runtime_options.cpp
+    src/app/stroke_worker.cpp
+    src/app/system_info.cpp
+)
+target_include_directories(lsp_app PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(lsp_app PUBLIC lsp_domain lsp_engine lsp_file lsp_platform lsp_util)
+
+add_library(lsp_core INTERFACE)
+target_link_libraries(lsp_core INTERFACE
+    lsp_app
+    lsp_render_cache
+    lsp_engine
+    lsp_store
+    lsp_file
+    lsp_domain
+    lsp_platform
+    lsp_util
+)
 
 add_executable(ls_paint
     src/main.cpp
+    src/render/canvas_presenter.cpp
     src/render/direct_canvas.cpp
     src/render/slint_bridge.cpp
+    src/ui/color_dialog.cpp
     src/ui/cursor_overlay.cpp
+    src/ui/dialogs.cpp
     src/ui/file_picker.cpp
     src/ui/messages.cpp
+    src/ui/selection_overlay.cpp
+    src/ui/settings_sync.cpp
+    src/ui/shortcuts.cpp
+    src/ui/text_overlay.cpp
     src/ui/ui_state.cpp
 )
 target_include_directories(ls_paint PRIVATE ${CMAKE_SOURCE_DIR}/src)
-# portable-file-dialogs: the system's own open and save dialogs, header only.
-target_include_directories(ls_paint SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/portable-file-dialogs)
-find_package(Threads REQUIRED)
 target_link_libraries(ls_paint PRIVATE lsp_core Slint::Slint Threads::Threads)
-# GCC's overflow analysis misfires on the atomics in Slint's generated item-tree
-# code.
+# GCC's overflow analysis misfires on the atomics in Slint's generated item-tree code.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(ls_paint PRIVATE -Wno-stringop-overflow)
 endif()
@@ -260,7 +330,7 @@ slint_target_sources(ls_paint ui/dialogs/resize-dialog.slint NAMESPACE lsp_resiz
 slint_target_sources(ls_paint ui/dialogs/settings-window.slint NAMESPACE lsp_settings EDITION 1.19)
 
 if(WIN32)
-    target_sources(ls_paint PRIVATE icons/ls_paint.rc)
+    target_sources(ls_paint PRIVATE icons/ls_paint.rc src/platform/entry_win.cpp)
     # The resource names the icon from the project root, which the resource
     # compiler only finds on the include path.
     target_include_directories(ls_paint PRIVATE ${CMAKE_SOURCE_DIR})
@@ -268,20 +338,30 @@ if(WIN32)
     # a console window beside it.
     set_target_properties(ls_paint PROPERTIES WIN32_EXECUTABLE TRUE)
     if(MSVC AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
-        # A Windows subsystem program starts at WinMain; this one has a main.
-        target_link_options(ls_paint PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+        target_link_options(ls_paint PRIVATE /SUBSYSTEM:WINDOWS)
     elseif(NOT MSVC)
         target_link_options(ls_paint PRIVATE -mwindows)
     endif()
 endif()
 
+set(_lsp_compiled_targets
+    lsp_util
+    lsp_platform
+    lsp_domain
+    lsp_file
+    lsp_store
+    lsp_engine
+    lsp_render_cache
+    lsp_app
+    ls_paint
+)
 if(MSVC)
-    foreach(target lsp_core ls_paint)
+    foreach(target ${_lsp_compiled_targets})
         # Source and string literals are UTF-8, which the path conversions assume.
         target_compile_options(${target} PRIVATE /W4 /utf-8)
     endforeach()
 else()
-    foreach(target lsp_core ls_paint)
+    foreach(target ${_lsp_compiled_targets})
         target_compile_options(${target} PRIVATE -Wall -Wextra)
     endforeach()
 endif()

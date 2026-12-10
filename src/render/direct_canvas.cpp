@@ -2,43 +2,37 @@
 
 #include <chrono>
 #include <cstdint>
-#include <cstdio>
-#include <mutex>
 #include <string>
+#include <utility>
 
-#include "canvas/canvas_backend.hpp"
-#include "canvas/gl_canvas_backend.hpp"
-#include "gl/gl_context.hpp"
-#include "utils/timing.hpp"
+#include "util/diag/log.hpp"
 
 namespace lsp {
 
-DirectCanvas::DirectCanvas(AppWindow& window, AppController& controller, std::function<void()> activated,
+DirectCanvas::DirectCanvas(AppWindow& window, DirectCanvasHost& host, std::function<void()> activated,
                            std::function<void(std::string)> failed)
     : m_window(window),
-      m_controller(controller),
+      m_host(host),
       m_activated(std::move(activated)),
       m_failed(std::move(failed)) {
     const auto refused = m_window.window().set_rendering_notifier(
         [this](slint::RenderingState state, slint::GraphicsAPI api) { on_rendering(state, api); });
     if (refused)
-        std::fprintf(stderr, "ls_paint: the window refused the rendering notifier (error %d)\n", static_cast<int>(*refused));
+        LSP_LOG_WARN("the window refused the rendering notifier (error %d)", static_cast<int>(*refused));
     else
-        std::fprintf(stderr, "ls_paint: rendering notifier installed, waiting for the window to set up\n");
+        LSP_LOG_DEBUG("rendering notifier installed, waiting for the window to set up");
     slint::Timer::single_shot(std::chrono::seconds(2), [this] {
         if (!m_window_set_up)
-            std::fprintf(stderr,
-                         "ls_paint: the window has reported no OpenGL renderer after 2 s, so the canvas stays on the "
-                         "CPU: the window is drawing some other way\n");
+            LSP_LOG_INFO("the window has reported no OpenGL renderer after 2 s, so the canvas stays on the "
+                         "CPU: the window is drawing some other way");
     });
-    if (refused && canvas_backend_kind_from_environment() == CanvasBackendKind::OpenGL)
+    if (refused && m_host.wants_card())
         report_failure("The window does not tell about its rendering, so the canvas has no texture to draw with.");
 }
 
 void DirectCanvas::report_failure(std::string reason) {
-    std::fprintf(stderr, "ls_paint: the canvas is shown as tiles: %s\n", reason.c_str());
+    LSP_LOG_WARN("the canvas is shown as tiles: %s", reason.c_str());
     if (!m_failed) return;
-    // The event loop says it, not the middle of drawing.
     slint::invoke_from_event_loop([failed = m_failed, reason = std::move(reason)] {
         failed("The canvas is shown as tiles instead, which is slower.\n\n" + reason);
     });
@@ -66,23 +60,23 @@ void DirectCanvas::on_rendering(slint::RenderingState state, slint::GraphicsAPI 
     switch (state) {
         case slint::RenderingState::RenderingSetup:
             m_window_set_up = true;
-            std::fprintf(stderr, "ls_paint: window rendering api %d (%s OpenGL)\n", static_cast<int>(api),
+            LSP_LOG_INFO("window rendering api %d (%s OpenGL)", static_cast<int>(api),
                          api == slint::GraphicsAPI::OpenGL ? "is" : "is not");
             if (api == slint::GraphicsAPI::OpenGL) {
                 adopt();
-            } else if (canvas_backend_kind_from_environment() == CanvasBackendKind::OpenGL) {
+            } else if (m_host.wants_card()) {
                 report_failure("The window is not drawing with OpenGL, so it cannot use a texture of the canvas.");
             }
             break;
         case slint::RenderingState::BeforeRendering:
             if (static bool first = true; first) {
                 first = false;
-                std::fprintf(stderr, "ls_paint: first frame (canvas on card: %s)\n", m_active ? "yes" : "no");
+                LSP_LOG_DEBUG("first frame (canvas on card: %s)", m_active ? "yes" : "no");
             }
             if (m_active) show();
             break;
         case slint::RenderingState::RenderingTeardown:
-            std::fprintf(stderr, "ls_paint: window rendering torn down\n");
+            LSP_LOG_DEBUG("window rendering torn down");
             m_active = false;
             break;
         default: break;
@@ -90,29 +84,15 @@ void DirectCanvas::on_rendering(slint::RenderingState state, slint::GraphicsAPI 
 }
 
 void DirectCanvas::adopt() {
-    if (canvas_backend_kind_from_environment() != CanvasBackendKind::OpenGL) return;
-    // The window's context is current here, which is what the canvas must share
-    // its textures with.
+    if (!m_host.wants_card()) return;
     std::string error;
-    std::shared_ptr<gl::GlContext> context = gl::GlContext::create_sharing_current(&error);
-    if (!context) {
+    if (!m_host.adopt_shared_gpu(&error)) {
         report_failure("The graphics context could not be shared with the window's: " + error);
         return;
     }
-    const std::lock_guard lock(m_controller.document_mutex());
-    CanvasDocument& document = m_controller.document();
-    std::unique_ptr<GlCanvasBackend> backend =
-        GlCanvasBackend::create(document.width(), document.height(), kTransparent, std::move(context), &error);
-    if (!backend) {
-        report_failure("The canvas could not be made on the shared context: " + error);
-        return;
-    }
-    document.replace_backend(std::move(backend));
-    std::fprintf(stderr, "ls_paint: the canvas is painted on the graphics card\n");
+    LSP_LOG_INFO("the canvas is painted on the graphics card");
     m_active = true;
     m_changed = true;
-    // The window is in the middle of setting up its renderer, which must not be
-    // asked for anything: what the window shows changes once the event loop runs.
     slint::invoke_from_event_loop([this] {
         m_window.set_direct_active(true);
         if (m_activated) m_activated();
@@ -121,8 +101,7 @@ void DirectCanvas::adopt() {
 
 void DirectCanvas::show_art() {
     m_art_changed = false;
-    const std::lock_guard lock(m_controller.document_mutex());
-    const TextureHandle texture = m_controller.document().backend().art_texture();
+    const TextureHandle texture = m_host.read_art_texture();
     auto& overlay = m_window.global<ShapeOverlay>();
     if (!texture.valid()) {
         overlay.set_art(slint::Image());
@@ -136,19 +115,18 @@ void DirectCanvas::show_art() {
 void DirectCanvas::show() {
     if (m_art_changed) show_art();
     if (!m_changed) return;
-    const timing::Clock::time_point asked = timing::Clock::now();
-    m_controller.input().window_waiting() = true;
-    const std::lock_guard lock(m_controller.document_mutex());
-    m_controller.input().window_waiting() = false;
-    const timing::Clock::time_point began = timing::Clock::now();
-    timing::add(timing::WindowWait, began - asked);
-    const TextureHandle texture = m_controller.document().backend().display_texture(m_level);
+    const Telemetry::Clock::time_point asked = Telemetry::Clock::now();
+    m_host.on_window_wait_changed(true);
+    const TextureHandle texture = m_host.read_display_texture(m_level);
+    const Telemetry::Clock::time_point began = Telemetry::Clock::now();
+    m_host.on_window_wait_changed(false);
+    m_host.record_window_wait(began - asked);
     if (!texture.valid()) return;
     m_changed = false;
     m_window.set_direct_canvas(slint::Image::create_from_borrowed_gl_2d_rgba_texture(
         static_cast<std::uint32_t>(texture.id),
         slint::Size<std::uint32_t>{static_cast<std::uint32_t>(texture.width), static_cast<std::uint32_t>(texture.height)}));
-    timing::add(timing::Frame, timing::Clock::now() - began);
+    m_host.record_frame(Telemetry::Clock::now() - began);
 }
 
 }  // namespace lsp

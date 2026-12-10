@@ -3,7 +3,7 @@
 #include <vector>
 
 #include "core/pixel_buffer.hpp"
-#include "core/types.hpp"
+#include "util/types.hpp"
 
 namespace lsp {
 

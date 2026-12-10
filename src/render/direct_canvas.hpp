@@ -3,19 +3,31 @@
 #include <functional>
 #include <string>
 
-#include "app/app_controller.hpp"
 #include "appwindow.h"
+#include "core/document/engine_port.hpp"
+#include "util/diag/telemetry.hpp"
 
 namespace lsp {
 
-// Shows the canvas straight from the graphics card, without reading it back,
-// when the window draws with OpenGL on a platform whose contexts can share
-// textures. Otherwise it stays off and the canvas is shown as tiles.
+// Host interface supplying GPU adoption and exported display textures to DirectCanvas.
+class DirectCanvasHost {
+public:
+    virtual ~DirectCanvasHost() = default;
+
+    [[nodiscard]] virtual bool wants_card() const noexcept = 0;
+    [[nodiscard]] virtual bool adopt_shared_gpu(std::string* error) = 0;
+    [[nodiscard]] virtual TextureHandle read_display_texture(int level) = 0;
+    [[nodiscard]] virtual TextureHandle read_art_texture() = 0;
+    virtual void on_window_wait_changed(bool waiting) = 0;
+    virtual void record_window_wait(Telemetry::Clock::duration duration) = 0;
+    virtual void record_frame(Telemetry::Clock::duration duration) = 0;
+};
+
+// Shows the canvas straight from the graphics card when the window uses a compatible
+// GPU context, falling back to tile rendering otherwise.
 class DirectCanvas {
 public:
-    // `activated` is called once, when the canvas starts being shown directly.
-    // `failed` is given the reason when it cannot be, from the event loop.
-    DirectCanvas(AppWindow& window, AppController& controller, std::function<void()> activated,
+    DirectCanvas(AppWindow& window, DirectCanvasHost& host, std::function<void()> activated,
                  std::function<void(std::string)> failed);
 
     DirectCanvas(const DirectCanvas&) = delete;
@@ -23,24 +35,19 @@ public:
 
     [[nodiscard]] bool active() const noexcept { return m_active; }
 
-    // Shows the canvas averaged down by 2 to the power of `level`, which keeps
-    // a zoomed out canvas from shimmering.
     void set_level(int level);
-    // Shows what the canvas holds now.
     void request_frame();
-    // Shows the picture the canvas holds for the shape being drawn.
     void request_art();
 
 private:
     void on_rendering(slint::RenderingState state, slint::GraphicsAPI api);
     void adopt();
-    // Tells the user why the canvas is shown as tiles.
     void report_failure(std::string reason);
     void show();
     void show_art();
 
     AppWindow& m_window;
-    AppController& m_controller;
+    DirectCanvasHost& m_host;
     std::function<void()> m_activated;
     std::function<void(std::string)> m_failed;
     bool m_active = false;

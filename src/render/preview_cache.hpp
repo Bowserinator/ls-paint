@@ -8,7 +8,7 @@
 #include <span>
 #include <vector>
 
-#include "config.hpp"
+#include "render/tuning.hpp"
 #include "core/pixel_source.hpp"
 #include "render/tile_resample.hpp"
 

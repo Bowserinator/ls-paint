@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include "core/types.hpp"
+#include "util/types.hpp"
 
 namespace lsp {
 
@@ -26,9 +26,6 @@ struct Hsv {
 // Alpha is ignored: every colour the picker shows is opaque.
 [[nodiscard]] Hsv hsv_from_rgb(Rgba8 color) noexcept;
 [[nodiscard]] Rgba8 rgb_from_hsv(const Hsv& color) noexcept;
-
-// Any hue, wrapped or negative, lands in [0, 360).
-[[nodiscard]] float wrap_hue(float hue) noexcept;
 
 // Tidies text that was typed or pasted into a hex box. A leading "#" is dropped,
 // and "#rgb" becomes "rrggbb". Text with no "#" comes back as it was, so a box

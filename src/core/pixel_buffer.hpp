@@ -7,8 +7,8 @@
 #include <span>
 #include <vector>
 
-#include "core/types.hpp"
-#include "utils/math.hpp"
+#include "util/types.hpp"
+#include "util/math.hpp"
 
 namespace lsp {
 

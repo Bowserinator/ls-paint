@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/types.hpp"
+#include "util/types.hpp"
 
 namespace lsp {
 

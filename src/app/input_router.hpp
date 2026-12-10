@@ -5,8 +5,8 @@
 #include <string_view>
 
 #include "app/stroke_worker.hpp"
-#include "tools/tool.hpp"
-#include "tools/tool_registry.hpp"
+#include "drawing/tools/tool.hpp"
+#include "drawing/tools/tool_registry.hpp"
 
 namespace lsp {
 
