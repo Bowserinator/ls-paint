@@ -46,6 +46,8 @@ std::string translation_for_locale(std::string_view locale) {
     const std::string& language = words.front();
     if (language == "es" || language == "fr" || language == "ru" || language == "ko") return language;
     if (language == "ja") return "ja";
+    // "iw" is the code older systems still use for Hebrew.
+    if (language == "he" || language == "iw") return "he";
     if (language == "zh") {
         // Traditional characters are written in Taiwan, Hong Kong and Macao.
         const bool traditional =

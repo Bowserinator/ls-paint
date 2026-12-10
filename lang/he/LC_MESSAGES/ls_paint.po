@@ -6,6 +6,7 @@ msgstr ""
 "Last-Translator: Omer I.S. (@omeritzics)\n"
 "Language-Team: \n"
 "Language: he\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -233,7 +234,7 @@ msgstr "סנן"
 
 #: ui/bar/bar-view.slint:67
 msgid "Zoom"
-msgstr "ג"
+msgstr "זום"
 
 #: ui/bar/bar-view.slint:77
 msgid ""
