@@ -117,8 +117,8 @@ void TextOverlayController::publish_preview(std::string_view text) {
     box.styles.resize(text.size(), typing);
     show_text_style();
     if (!box.sized) {
-        box.width = m_text_auto_width;
-        box.height = m_text_auto_height;
+        box.width = std::max(m_text_auto_width, static_cast<float>(kMinTextBoxSize));
+        box.height = std::max(m_text_auto_height, static_cast<float>(kMinTextBoxSize));
     }
     overlay.set_box_width(box.width);
     overlay.set_box_height(box.height);
@@ -156,8 +156,8 @@ void TextOverlayController::publish_preview(std::string_view text) {
     overlay.set_text_width(m_text_auto_width);
     overlay.set_text_height(m_text_auto_height);
     if (!box.sized) {
-        box.width = m_text_auto_width;
-        box.height = m_text_auto_height;
+        box.width = std::max(m_text_auto_width, static_cast<float>(kMinTextBoxSize));
+        box.height = std::max(m_text_auto_height, static_cast<float>(kMinTextBoxSize));
         overlay.set_box_width(box.width);
         overlay.set_box_height(box.height);
     }

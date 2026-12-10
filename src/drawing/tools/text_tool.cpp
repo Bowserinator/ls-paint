@@ -675,8 +675,8 @@ constexpr float kGrabReach = 2.0f;
 }  // namespace
 
 RectI text_box_bounds(const TextOverlayState& text) {
-    return {round_to_int(text.origin.x), round_to_int(text.origin.y), std::max(1, ceil_to_int(text.width)),
-            std::max(1, ceil_to_int(text.height))};
+    return {round_to_int(text.origin.x), round_to_int(text.origin.y), std::max(kMinTextBoxSize, ceil_to_int(text.width)),
+            std::max(kMinTextBoxSize, ceil_to_int(text.height))};
 }
 
 bool text_box_grabs(const TextOverlayState& text, Point2f position, float zoom) {
@@ -718,6 +718,8 @@ void TextTool::on_pointer_down(ToolContext& context, Point2f position, PointerBu
     // Whole pixels, which is where the glyphs land when they are committed.
     text.origin = {static_cast<float>(round_to_int(position.x)), static_cast<float>(round_to_int(position.y))};
     text.color = context.colors.ink(button);
+    text.width = static_cast<float>(kMinTextBoxSize);
+    text.height = static_cast<float>(kMinTextBoxSize);
     text.visible = true;
 }
 

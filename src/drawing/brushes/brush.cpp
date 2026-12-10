@@ -9,12 +9,12 @@ BrushProfile brush::profile(BrushKind kind) {
     switch (kind) {
         case BrushKind::Brush: break;  // the plain brush follows the tool options
         case BrushKind::Calligraphy1:
-            profile.angle = 45.0f;
+            profile.angle = -45.0f;
             profile.nib_width = 0.3f;
             profile.spacing = 0.08f;
             break;
         case BrushKind::Calligraphy2:
-            profile.angle = -45.0f;
+            profile.angle = 45.0f;
             profile.nib_width = 0.3f;
             profile.spacing = 0.08f;
             break;

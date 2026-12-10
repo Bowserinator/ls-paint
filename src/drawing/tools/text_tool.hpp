@@ -26,6 +26,9 @@ namespace lsp {
                                                          std::span<const TextStyle> styles,
                                                          const TextStyle& inserted, std::size_t caret);
 
+// The smallest width and height, in document pixels, a text box can have.
+inline constexpr int kMinTextBoxSize = 1;
+
 // The text box the overlay is editing: where a press placed it, and the colour
 // it will be committed in.
 struct TextOverlayState {

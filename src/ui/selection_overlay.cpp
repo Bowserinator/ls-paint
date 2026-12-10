@@ -330,8 +330,8 @@ void SelectionOverlayController::publish_cursor_overlay() {
     shape.tip.half_height = (nib ? std::max(2.0F, length * 0.3F) : length) / 2.0F;
     shape.tip.offset_x = (tip_x - shape.pointer.x) * zoom;
     shape.tip.offset_y = (tip_y - shape.pointer.y) * zoom;
-    shape.tip.rotation_degrees = kind == EBrushKind::CALLIGRAPHY1   ? 45.0F
-                                 : kind == EBrushKind::CALLIGRAPHY2 ? -45.0F
+    shape.tip.rotation_degrees = kind == EBrushKind::CALLIGRAPHY1   ? -45.0F
+                                 : kind == EBrushKind::CALLIGRAPHY2 ? 45.0F
                                                                     : 0.0F;
     shape.crosshair = !brush_tool || length < 16.0F;
 

@@ -232,6 +232,10 @@ UiState::UiState(AppWindow& window, AppController& controller)
     });
 
     m_window.global<UserState>().on_key_pressed([this](const slint::SharedString& text, bool ctrl, bool shift, bool alt) {
+        if (std::string_view(text) == kKeyEscape && m_text_overlay.text_open()) {
+            m_text_overlay.cancel_text();
+            return;
+        }
         if (m_controller.input().active()) {
             if (std::string_view(text) != kKeyEscape) return;
             // Escape always ends the gesture; one that had nothing to abandon
