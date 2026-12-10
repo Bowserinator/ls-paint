@@ -4,6 +4,7 @@
 #include <optional>
 #include <utility>
 
+#include "core/document_source.hpp"
 #include "render/tuning.hpp"
 #include "util/math.hpp"
 
@@ -85,25 +86,25 @@ void CanvasPresenter::request_art() {
 }
 
 void CanvasPresenter::update() {
-    std::optional<RectI> dirty;
+    std::vector<RectI> dirty;
     {
         const ScopedPhase flushing(m_diagnostics, Phase::Flush);
-        dirty = m_document.flush();
+        dirty = m_document.flush_regions();
     }
-    if (dirty) ++m_paper_serial;
+    if (!dirty.empty()) ++m_paper_serial;
     if (direct()) {
-        if (dirty) m_direct->request_frame();
+        if (!dirty.empty()) m_direct->request_frame();
         return;
     }
     const bool live = m_is_live_stroke && m_is_live_stroke();
-    if (dirty && live) {
-        show_stroke_edit(DocumentSource(m_document), *dirty);
-        dirty.reset();
+    if (!dirty.empty() && live) {
+        for (const RectI& region : dirty) show_stroke_edit(DocumentSource(m_document), region);
+        dirty.clear();
     }
     const bool full = m_stroke_patches->row_count() >= kStrokeOverlayMaxPictures ||
                       m_stroke_pixels >= kStrokeOverlayMaxPixels;
     if (live && !full) return;
-    if (dirty) m_stroke_edits.push_back(*dirty);
+    if (!dirty.empty()) m_stroke_edits.insert(m_stroke_edits.end(), dirty.begin(), dirty.end());
     if (!m_stroke_edits.empty()) {
         settle_stroke(full);
         return;

@@ -126,10 +126,18 @@ bool is_safe_type(const std::string& type) {
 
 bool is_image_type(const std::string& type) { return type.starts_with("image/"); }
 
+int image_type_rank(const std::string& type) {
+    if (type == "image/png") return 0;
+    if (type == "image/bmp" || type == "image/x-bmp") return 1;
+    if (type == "image/webp") return 2;
+    if (type == "image/jpeg" || type == "image/jpg") return 3;
+    if (type == "image/jxl") return 4;
+    return 5;
+}
+
 // What the Wayland clipboard advertises. Empty without a Wayland session. It is
 // read before the X11 bridge, which truncates large images.
-std::vector<std::string> wayland_types() {
-    if (!env_value("WAYLAND_DISPLAY")) return {};
+std::vector<std::string> query_wayland_types() {
     const std::optional<std::string> listed = run_capture({"wl-paste", "--list-types"}, kListTimeout);
     if (!listed) return {};
 
@@ -147,6 +155,12 @@ std::vector<std::string> wayland_types() {
             type.push_back(letter);
     }
     take();
+    std::stable_sort(types.begin(), types.end(), [](const std::string& a, const std::string& b) {
+        const bool ia = is_image_type(a);
+        const bool ib = is_image_type(b);
+        if (ia != ib) return ia;
+        return ia && image_type_rank(a) < image_type_rank(b);
+    });
     return types;
 }
 
@@ -161,6 +175,7 @@ struct TypesAnswer {
     std::chrono::steady_clock::time_point asked{};
     bool answered = false;
     bool has_image = false;
+    std::vector<std::string> types;
 };
 
 TypesAnswer& types_answer() {
@@ -172,28 +187,63 @@ void forget_types_answer() {
     TypesAnswer& answer = types_answer();
     const std::lock_guard lock(answer.mutex);
     answer.answered = false;
+    answer.types.clear();
+}
+
+std::vector<std::string> cached_wayland_types(bool* from_cache = nullptr) {
+    if (!env_value("WAYLAND_DISPLAY")) return {};
+    TypesAnswer& answer = types_answer();
+    const std::lock_guard lock(answer.mutex);
+    const auto now = std::chrono::steady_clock::now();
+    if (answer.answered && now - answer.asked < kTypesFreshFor) {
+        if (from_cache != nullptr) *from_cache = true;
+        return answer.types;
+    }
+    if (from_cache != nullptr) *from_cache = false;
+    answer.types = query_wayland_types();
+    answer.has_image = std::any_of(answer.types.begin(), answer.types.end(), is_image_type);
+    answer.asked = std::chrono::steady_clock::now();
+    answer.answered = true;
+    return answer.types;
 }
 
 bool wayland_has_image() {
+    if (!env_value("WAYLAND_DISPLAY")) return false;
     TypesAnswer& answer = types_answer();
     const std::lock_guard lock(answer.mutex);
     const auto now = std::chrono::steady_clock::now();
     if (answer.answered && now - answer.asked < kTypesFreshFor) return answer.has_image;
-    const std::vector<std::string> types = wayland_types();
-    answer.has_image = std::any_of(types.begin(), types.end(), is_image_type);
+    answer.types = query_wayland_types();
+    answer.has_image = std::any_of(answer.types.begin(), answer.types.end(), is_image_type);
     answer.asked = std::chrono::steady_clock::now();
     answer.answered = true;
     return answer.has_image;
 }
 
-std::optional<ClipboardImage> wayland_image(const ImageBytesDecoder& decode, std::string* error) {
-    bool too_large = false;
-    for (const std::string& type : wayland_types()) {
+std::optional<ClipboardImage> wayland_image_for_types(const std::vector<std::string>& types,
+                                                      const ImageBytesDecoder& decode, bool* too_large) {
+    for (const std::string& type : types) {
         if (!is_image_type(type)) continue;
-        const std::optional<std::string> bytes = wayland_bytes(type, &too_large);
+        const std::optional<std::string> bytes = wayland_bytes(type, too_large);
         if (!bytes) continue;
         if (std::optional<ClipboardImage> decoded = decode(
                 std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size())))
+            return decoded;
+    }
+    return std::nullopt;
+}
+
+std::optional<ClipboardImage> wayland_image(const ImageBytesDecoder& decode, std::string* error) {
+    if (!env_value("WAYLAND_DISPLAY")) return std::nullopt;
+    bool too_large = false;
+    bool from_cache = false;
+    const std::vector<std::string> types = cached_wayland_types(&from_cache);
+    if (std::optional<ClipboardImage> decoded = wayland_image_for_types(types, decode, &too_large))
+        return decoded;
+    if (from_cache && !too_large) {
+        forget_types_answer();
+        if (std::optional<ClipboardImage> decoded =
+                wayland_image_for_types(cached_wayland_types(), decode, &too_large))
             return decoded;
     }
     if (too_large && error != nullptr)
@@ -326,5 +376,7 @@ bool Clipboard::has_image() {
     if (wayland_has_image()) return true;
     return clip::has(clip::image_format());
 }
+
+void Clipboard::invalidate_cache() { forget_types_answer(); }
 
 }  // namespace lsp

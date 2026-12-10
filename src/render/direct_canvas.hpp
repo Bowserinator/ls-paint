@@ -18,6 +18,9 @@ public:
     [[nodiscard]] virtual bool adopt_shared_gpu(std::string* error) = 0;
     [[nodiscard]] virtual TextureHandle read_display_texture(int level) = 0;
     [[nodiscard]] virtual TextureHandle read_art_texture() = 0;
+    [[nodiscard]] virtual TextureHandle read_display_texture_async(int level) { return read_display_texture(level); }
+    [[nodiscard]] virtual TextureHandle read_art_texture_async() { return read_art_texture(); }
+    virtual void wait_texture_sync(const TextureHandle& /*handle*/) {}
     virtual void on_window_wait_changed(bool waiting) = 0;
     virtual void record_window_wait(Telemetry::Clock::duration duration) = 0;
     virtual void record_frame(Telemetry::Clock::duration duration) = 0;

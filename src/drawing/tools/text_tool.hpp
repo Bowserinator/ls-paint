@@ -104,6 +104,8 @@ struct TextCaret {
 // the look `options` and `color` give. Characters inside `selection` are drawn
 // light on a blue band, as an editor shows selected text. Returns the touched
 // rect, empty when nothing was drawn.
+[[nodiscard]] RectI text_draw_bounds(Point2f origin, std::string_view text, const TextOptions& options,
+                                     std::span<const TextStyle> styles = {}, ByteRange selection = {});
 [[nodiscard]] RectI draw_text(raster::Target target, Point2f origin, std::string_view text,
                               const TextOptions& options, Rgba8 color,
                               std::span<const TextStyle> styles = {}, ByteRange selection = {});

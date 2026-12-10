@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "drawing/brushes/brush_planner.hpp"
+#include "core/dirty_regions.hpp"
 #include "core/document/engine_port.hpp"
 #include "engine/gl/gl_context.hpp"
 #include "engine/gl/gl_program.hpp"
@@ -76,9 +77,17 @@ public:
     [[nodiscard]] TextureExport* texture_export() override { return this; }
     [[nodiscard]] TextureHandle texture(int level) override;
     [[nodiscard]] TextureHandle art_texture() override;
+    [[nodiscard]] TextureHandle texture_async(int level) override;
+    [[nodiscard]] TextureHandle art_texture_async() override;
+    void wait_texture_sync(const TextureHandle& handle) override;
     void set_translucent(bool translucent) override;
 
+    [[nodiscard]] bool crop_to(RectI region) override;
+    [[nodiscard]] bool scale_to(int width, int height) override;
+    [[nodiscard]] bool transform_canvas(CanvasTransform transform) override;
+
     [[nodiscard]] std::optional<RectI> take_dirty_region() override;
+    [[nodiscard]] std::vector<RectI> take_dirty_regions() override;
 
 private:
     class SourceView;
@@ -89,6 +98,7 @@ private:
 
     [[nodiscard]] RectI bounds() const noexcept { return {0, 0, width(), height()}; }
     void mark_dirty(RectI region);
+    void reset_after_geometry();
     // Starts keeping the squares of `area` that recording has not kept yet. To
     // be called before the area changes.
     void record(RectI area);
@@ -104,7 +114,8 @@ private:
     void capture(RectI area);
     // Gives the stamp program what holds for the whole stroke.
     void describe_stroke(Pass& pass);
-    void bind_stamp_textures(Pass& pass, int stage);
+    void bind_stamp_textures(Pass& pass, int stage, const gl::GlTexture* blurred = nullptr,
+                             const gl::GlTexture* laid = nullptr, Point2i laid_origin = {});
     // Writes the stamp, and returns the area it covers.
     RectI paint_stamp(const StampPlan& plan);
     // Writes stamps of a hard tip, many at a time.
@@ -115,13 +126,26 @@ private:
     void ensure_blurred(RectI area);
     [[nodiscard]] Rgba8 source_pixel(int x, int y);
     [[nodiscard]] bool ensure_scratch(gl::GlTexture& source, RectI area);
+    [[nodiscard]] gl::GlTexture* ensure_laid_tile(int column, int row, RectI* chunk = nullptr);
 
     // Lays the floating contents over `region` of the canvas into the display.
     void compose(RectI region) const;
-    // Brings the alpha weighted copy of the display up to date over `region`.
-    void update_weighted(RectI region);
-    // Brings the averaged copies of the display up to date.
-    void update_levels(int levels);
+    [[nodiscard]] std::unique_ptr<gl::GlTexture> acquire_texture(
+        int width, int height, bool exact = true,
+        gl::GlTexture::Format format = gl::GlTexture::Format::Rgba8) const;
+    [[nodiscard]] std::unique_ptr<gl::GlTexture> acquire_cleared_texture(
+        int width, int height, Rgba8 fill, bool exact = true,
+        gl::GlTexture::Format format = gl::GlTexture::Format::Rgba8) const;
+    void release_texture(std::unique_ptr<gl::GlTexture>& texture) const;
+    void clear_texture_pool() const;
+    void mark_levels_stale(RectI region);
+    // Brings the alpha weighted copy of the display up to date over stale regions.
+    void update_weighted();
+    // Brings the requested mip level (and any prerequisite lower levels) up to date.
+    void update_levels(int level);
+    [[nodiscard]] TextureHandle export_texture(const gl::GlTexture* shown, bool async);
+    [[nodiscard]] TextureHandle prepare_display_texture(int level, bool async);
+    [[nodiscard]] bool apply_gpu_transform(int width, int height, int mode);
     // The area the floating contents reach on the canvas.
     [[nodiscard]] RectI floating_footprint() const;
     [[nodiscard]] bool upload_mask(std::unique_ptr<gl::GlTexture>& texture, int width, int height,
@@ -147,7 +171,7 @@ private:
     // A picture for samplers that are not used to read.
     std::unique_ptr<gl::GlTexture> m_dummy;
     std::unique_ptr<Programs> m_programs;
-    RectI m_dirty;
+    DirtyRegions m_dirty;
 
     // The batches of squares kept since recording began, each read before it is changed.
     bool m_recording = false;
@@ -166,18 +190,23 @@ private:
     std::unique_ptr<gl::GlTexture> m_clip_texture;
     // The selection the clip texture holds.
     std::uint64_t m_clip_revision = 0;
+    RectI m_clip_area;
     // The canvas as the stroke found it, filled in tile by tile as the stroke
     // reaches them.
-    std::unique_ptr<gl::GlTexture> m_source;
+    std::unordered_map<std::uint64_t, std::unique_ptr<gl::GlTexture>> m_source_tiles;
     TileSet m_captured;
     // The pixels under the stamp being laid.
     std::unique_ptr<gl::GlTexture> m_scratch;
     // How much ink a flat stroke has laid on each pixel.
-    std::unique_ptr<gl::GlTexture> m_laid;
-    std::unique_ptr<gl::GlTexture> m_blurred;
+    std::unordered_map<std::uint64_t, std::unique_ptr<gl::GlTexture>> m_laid_tiles;
+    TileSet m_laid_done;
+    std::unordered_map<std::uint64_t, std::unique_ptr<gl::GlTexture>> m_blurred_tiles;
     TileSet m_blurred_done;
     std::unique_ptr<gl::GlTexture> m_blur_a;
     std::unique_ptr<gl::GlTexture> m_blur_b;
+    mutable std::vector<std::unique_ptr<gl::GlTexture>> m_texture_pool;
+    mutable std::size_t m_pool_bytes = 0;
+    mutable std::vector<gl::Int> m_scratch_ints;
     // The art shown, and the picture it is drawn in before its gaps are closed.
     Telemetry* m_telemetry = &Telemetry::off();
     std::unique_ptr<gl::GlTexture> m_art;
@@ -194,19 +223,20 @@ private:
     // The canvas with the floating contents over it, and the part of it that
     // is out of date.
     mutable std::unique_ptr<gl::GlTexture> m_display;
-    mutable RectI m_display_stale;
+    mutable DirtyRegions m_display_stale;
     mutable std::unique_ptr<gl::GlTexture> m_reduced;
-    // The display averaged down by 2 once, twice and so on, and the part of
-    // the canvas that has changed since they were last made.
+    // The display averaged down by 2 once, twice and so on, and the parts of
+    // the canvas that have changed since each level was built.
     std::vector<std::unique_ptr<gl::GlTexture>> m_levels;
-    std::vector<bool> m_level_whole;
-    RectI m_levels_stale;
+    std::vector<DirtyRegions> m_level_stale;
     // For a translucent picture, the display and its averaged copies again with
     // each color weighted by its alpha, which is what the texture handed over
     // holds.
     bool m_translucent = false;
     std::unique_ptr<gl::GlTexture> m_weighted;
+    DirtyRegions m_weighted_stale;
     std::vector<std::unique_ptr<gl::GlTexture>> m_weighted_levels;
+    std::vector<DirtyRegions> m_weighted_levels_stale;
 };
 
 }  // namespace lsp

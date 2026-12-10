@@ -1,10 +1,13 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
 
 #include "engine/gl/platform/gl_platform.hpp"
+
+struct __GLsync;
 
 namespace lsp::gl {
 
@@ -17,6 +20,8 @@ using Bitfield = unsigned int;
 using Boolean = unsigned char;
 using UByte = unsigned char;
 using Char = char;
+using UInt64 = std::uint64_t;
+using Sync = __GLsync*;
 
 inline constexpr Enum kNoError = 0;
 inline constexpr Enum kVersion = 0x1F02;
@@ -35,6 +40,8 @@ inline constexpr Enum kTextureWrapS = 0x2802;
 inline constexpr Enum kTextureWrapT = 0x2803;
 inline constexpr Enum kNearest = 0x2600;
 inline constexpr Enum kClampToEdge = 0x812F;
+inline constexpr Enum kRed = 0x1903;
+inline constexpr Enum kR8 = 0x8229;
 inline constexpr Enum kRgba = 0x1908;
 inline constexpr Enum kRgba8 = 0x8058;
 inline constexpr Enum kUnsignedByte = 0x1401;
@@ -58,6 +65,9 @@ inline constexpr Enum kQueryResult = 0x8866;
 inline constexpr Enum kPixelPackBuffer = 0x88EB;
 inline constexpr Enum kStreamRead = 0x88E1;
 inline constexpr Bitfield kMapReadBit = 0x0001;
+inline constexpr Enum kSyncGpuCommandsComplete = 0x9117;
+inline constexpr Bitfield kSyncFlushCommandsBit = 0x00000001;
+inline constexpr UInt64 kTimeoutIgnored = 0xFFFFFFFFFFFFFFFFull;
 
 // Every function the canvas needs, as name, result and parameters.
 #define LSP_GL_FUNCTIONS(X)                                                                       \
@@ -72,7 +82,12 @@ inline constexpr Bitfield kMapReadBit = 0x0001;
     X(ClearColor, void, (Float red, Float green, Float blue, Float alpha))                        \
     X(Clear, void, (Bitfield mask))                                                               \
     X(PixelStorei, void, (Enum name, Int value))                                                  \
+    X(Flush, void, ())                                                                            \
     X(Finish, void, ())                                                                           \
+    X(FenceSync, Sync, (Enum condition, Bitfield flags))                                          \
+    X(WaitSync, void, (Sync sync, Bitfield flags, UInt64 timeout))                                \
+    X(ClientWaitSync, Enum, (Sync sync, Bitfield flags, UInt64 timeout))                          \
+    X(DeleteSync, void, (Sync sync))                                                              \
     X(GenTextures, void, (SizeI count, UInt * textures))                                          \
     X(DeleteTextures, void, (SizeI count, const UInt* textures))                                  \
     X(ActiveTexture, void, (Enum unit))                                                           \

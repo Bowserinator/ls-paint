@@ -36,18 +36,21 @@ void fill_attached(const Api& api, RectI region, Rgba8 color) {
 
 }  // namespace
 
-unsigned int GlTexture::allocate(GlContext& context, int width, int height, std::optional<Rgba8> fill) {
+unsigned int GlTexture::allocate(GlContext& context, int width, int height, std::optional<Rgba8> fill,
+                                   Format format) {
     const Api& api = context.api();
     unsigned int id = 0;
     api.GenTextures(1, &id);
     if (id == 0) return 0;
 
+    const Int internal_format = format == Format::R8 ? static_cast<Int>(kR8) : static_cast<Int>(kRgba8);
+    const Enum pixel_format = format == Format::R8 ? kRed : kRgba;
     api.BindTexture(kTexture2D, id);
     api.TexParameteri(kTexture2D, kTextureMinFilter, kNearest);
     api.TexParameteri(kTexture2D, kTextureMagFilter, kNearest);
     api.TexParameteri(kTexture2D, kTextureWrapS, kClampToEdge);
     api.TexParameteri(kTexture2D, kTextureWrapT, kClampToEdge);
-    api.TexImage2D(kTexture2D, 0, kRgba8, width, height, 0, kRgba, kUnsignedByte, nullptr);
+    api.TexImage2D(kTexture2D, 0, internal_format, width, height, 0, pixel_format, kUnsignedByte, nullptr);
     api.BindTexture(kTexture2D, 0);
 
     if (fill) {
@@ -64,7 +67,7 @@ unsigned int GlTexture::allocate(GlContext& context, int width, int height, std:
 }
 
 std::unique_ptr<GlTexture> GlTexture::create_internal(GlContext& context, int width, int height,
-                                                      std::optional<Rgba8> fill, std::string* error) {
+                                                      std::optional<Rgba8> fill, std::string* error, Format format) {
     const auto fail = [error](const char* message) -> std::unique_ptr<GlTexture> {
         if (error != nullptr) *error = message;
         return nullptr;
@@ -74,9 +77,9 @@ std::unique_ptr<GlTexture> GlTexture::create_internal(GlContext& context, int wi
         return fail("the picture is larger than the graphics card allows");
     const GlContext::Scope scope(context);
     if (!scope.ok()) return fail("the OpenGL context could not be made current");
-    const unsigned int id = allocate(context, width, height, fill);
+    const unsigned int id = allocate(context, width, height, fill, format);
     if (id == 0) return fail("the graphics card could not allocate the picture");
-    std::unique_ptr<GlTexture> texture(new GlTexture(context));
+    std::unique_ptr<GlTexture> texture(new GlTexture(context, format));
     texture->m_id = id;
     texture->m_width = width;
     texture->m_height = height;
@@ -84,13 +87,13 @@ std::unique_ptr<GlTexture> GlTexture::create_internal(GlContext& context, int wi
 }
 
 std::unique_ptr<GlTexture> GlTexture::create(GlContext& context, int width, int height, Rgba8 fill,
-                                             std::string* error) {
-    return create_internal(context, width, height, fill, error);
+                                             std::string* error, Format format) {
+    return create_internal(context, width, height, fill, error, format);
 }
 
 std::unique_ptr<GlTexture> GlTexture::create_uninitialized(GlContext& context, int width, int height,
-                                                           std::string* error) {
-    return create_internal(context, width, height, std::nullopt, error);
+                                                           std::string* error, Format format) {
+    return create_internal(context, width, height, std::nullopt, error, format);
 }
 
 GlTexture::~GlTexture() {
@@ -116,6 +119,7 @@ bool GlTexture::upload(RectI region, const PixelBuffer& pixels) {
 }
 
 bool GlTexture::upload_regions(std::span<const RectI> regions, std::span<const PixelBuffer> sources) {
+    if (m_format != Format::Rgba8) return false;
     const std::size_t count = std::min(regions.size(), sources.size());
     if (count == 0) return true;
     const GlContext::Scope scope(m_context);
@@ -155,6 +159,40 @@ bool GlTexture::upload_regions(std::span<const RectI> regions, std::span<const P
     return !m_context.take_error();
 }
 
+bool GlTexture::upload_r8(RectI region, std::span<const std::uint8_t> cells, int row_stride) {
+    if (m_format != Format::R8) return false;
+    if (row_stride <= 0) row_stride = region.width;
+    const RectI placed = region.intersected(bounds());
+    if (placed.empty()) return true;
+    const std::size_t required =
+        static_cast<std::size_t>(placed.y - region.y + placed.height - 1) * static_cast<std::size_t>(row_stride) +
+        static_cast<std::size_t>(placed.x - region.x + placed.width);
+    if (cells.size() < required) return false;
+    const GlContext::Scope scope(m_context);
+    if (!scope.ok()) return false;
+    const Api& api = m_context.api();
+    api.BindTexture(kTexture2D, m_id);
+    const int src_x = placed.x - region.x;
+    const int src_y = placed.y - region.y;
+    if (placed.width == row_stride && src_x == 0) {
+        api.TexSubImage2D(kTexture2D, 0, placed.x, placed.y, placed.width, placed.height, kRed, kUnsignedByte,
+                          cells.data() + static_cast<std::size_t>(src_y) * static_cast<std::size_t>(row_stride));
+    } else {
+        std::vector<std::uint8_t> packed(static_cast<std::size_t>(placed.width) *
+                                         static_cast<std::size_t>(placed.height));
+        for (int r = 0; r < placed.height; ++r) {
+            std::memcpy(packed.data() + static_cast<std::size_t>(r) * static_cast<std::size_t>(placed.width),
+                        cells.data() + static_cast<std::size_t>(src_y + r) * static_cast<std::size_t>(row_stride) +
+                            static_cast<std::size_t>(src_x),
+                        static_cast<std::size_t>(placed.width));
+        }
+        api.TexSubImage2D(kTexture2D, 0, placed.x, placed.y, placed.width, placed.height, kRed, kUnsignedByte,
+                          packed.data());
+    }
+    api.BindTexture(kTexture2D, 0);
+    return !m_context.take_error();
+}
+
 bool GlTexture::copy_from(const GlTexture& source, RectI region, Point2i destination) {
     if (&source == this) return false;
     // Clip against both pictures, keeping the two rectangles in step.
@@ -181,8 +219,8 @@ bool GlTexture::resize(int width, int height, Rgba8 fill) {
     if (width > m_context.max_texture_size() || height > m_context.max_texture_size()) return false;
     const GlContext::Scope scope(m_context);
     if (!scope.ok()) return false;
-    GlTexture grown(m_context);
-    grown.m_id = allocate(m_context, width, height, fill);
+    GlTexture grown(m_context, m_format);
+    grown.m_id = allocate(m_context, width, height, fill, m_format);
     if (grown.m_id == 0) return false;
     grown.m_width = width;
     grown.m_height = height;
@@ -210,7 +248,7 @@ void GlTexture::release_target() {
 
 PixelBuffer GlTexture::read(RectI region) const {
     region = region.intersected(bounds());
-    if (region.empty()) return {};
+    if (region.empty() || m_format != Format::Rgba8) return {};
     const GlContext::Scope scope(m_context);
     if (!scope.ok()) return {};
     const Api& api = m_context.api();
@@ -228,7 +266,7 @@ PixelBuffer GlTexture::read(RectI region) const {
 }
 
 std::vector<PixelBuffer> GlTexture::read_regions(std::span<const RectI> regions) const {
-    if (regions.empty()) return {};
+    if (regions.empty() || m_format != Format::Rgba8) return {};
     const GlContext::Scope scope(m_context);
     if (!scope.ok()) return {};
     RectI union_rect;
@@ -263,25 +301,27 @@ std::vector<PixelBuffer> GlTexture::read_regions(std::span<const RectI> regions)
 
 std::unique_ptr<PendingRead> GlTexture::read_async(RectI region) const {
     region = region.intersected(bounds());
-    if (region.empty()) return nullptr;
+    if (region.empty() || m_format != Format::Rgba8) return nullptr;
     const GlContext::Scope scope(m_context);
     if (!scope.ok()) return nullptr;
     const Api& api = m_context.api();
     std::unique_ptr<PendingRead> read(new PendingRead(m_context, region));
-    api.GenBuffers(1, &read->m_buffer);
-    api.BindBuffer(kPixelPackBuffer, read->m_buffer);
-    api.BufferData(kPixelPackBuffer,
-                   static_cast<std::ptrdiff_t>(region.width) * region.height * static_cast<std::ptrdiff_t>(sizeof(Rgba8)),
-                   nullptr, kStreamRead);
+    const std::ptrdiff_t bytes =
+        static_cast<std::ptrdiff_t>(region.width) * region.height * static_cast<std::ptrdiff_t>(sizeof(Rgba8));
+    read->m_buffer = m_context.acquire_pack_buffer(bytes, &read->m_capacity);
+    if (read->m_buffer == 0) return nullptr;
     attach(api, kReadFramebuffer, m_context.read_framebuffer(), m_id);
     api.ReadPixels(region.x, region.y, region.width, region.height, kRgba, kUnsignedByte, nullptr);
     detach(api, kReadFramebuffer);
     api.BindBuffer(kPixelPackBuffer, 0);
+    read->m_sync = api.FenceSync(kSyncGpuCommandsComplete, 0);
+    api.Flush();
     if (m_context.take_error()) return nullptr;
     return read;
 }
 
 std::unique_ptr<PendingRegionRead> GlTexture::read_regions_async(std::span<const RectI> regions) const {
+    if (m_format != Format::Rgba8) return nullptr;
     const GlContext::Scope scope(m_context);
     if (!scope.ok()) return nullptr;
     std::unique_ptr<PendingRegionRead> read(new PendingRegionRead(m_context));
@@ -313,16 +353,16 @@ std::unique_ptr<PendingRegionRead> GlTexture::read_regions_async(std::span<const
             const int h = std::min(strip_rows, union_rect.bottom() - y);
             const std::ptrdiff_t bytes =
                 static_cast<std::ptrdiff_t>(union_rect.width) * h * static_cast<std::ptrdiff_t>(sizeof(Rgba8));
-            read->m_strips.push_back({{union_rect.x, y, union_rect.width, h}, 0, bytes});
+            read->m_strips.push_back({{union_rect.x, y, union_rect.width, h}, 0, 0, bytes});
         }
-        std::vector<unsigned int> pbos(read->m_strips.size(), 0);
-        api.GenBuffers(static_cast<SizeI>(pbos.size()), pbos.data());
         attach(api, kReadFramebuffer, m_context.read_framebuffer(), m_id);
-        for (std::size_t i = 0; i < read->m_strips.size(); ++i) {
-            PendingRegionRead::Strip& strip = read->m_strips[i];
-            strip.buffer = pbos[i];
-            api.BindBuffer(kPixelPackBuffer, strip.buffer);
-            api.BufferData(kPixelPackBuffer, strip.bytes, nullptr, kStreamRead);
+        for (PendingRegionRead::Strip& strip : read->m_strips) {
+            strip.buffer = m_context.acquire_pack_buffer(strip.bytes, &strip.capacity);
+            if (strip.buffer == 0) {
+                detach(api, kReadFramebuffer);
+                api.BindBuffer(kPixelPackBuffer, 0);
+                return nullptr;
+            }
             api.ReadPixels(strip.area.x, strip.area.y, strip.area.width, strip.area.height, kRgba, kUnsignedByte,
                            nullptr);
         }
@@ -345,14 +385,14 @@ std::unique_ptr<PendingRegionRead> GlTexture::read_regions_async(std::span<const
         }
         if (!current.items.empty()) read->m_chunks.push_back(std::move(current));
 
-        std::vector<unsigned int> pbos(read->m_chunks.size(), 0);
-        api.GenBuffers(static_cast<SizeI>(pbos.size()), pbos.data());
         attach(api, kReadFramebuffer, m_context.read_framebuffer(), m_id);
-        for (std::size_t c = 0; c < read->m_chunks.size(); ++c) {
-            PendingRegionRead::PackedChunk& chunk = read->m_chunks[c];
-            chunk.buffer = pbos[c];
-            api.BindBuffer(kPixelPackBuffer, chunk.buffer);
-            api.BufferData(kPixelPackBuffer, chunk.bytes, nullptr, kStreamRead);
+        for (PendingRegionRead::PackedChunk& chunk : read->m_chunks) {
+            chunk.buffer = m_context.acquire_pack_buffer(chunk.bytes, &chunk.capacity);
+            if (chunk.buffer == 0) {
+                detach(api, kReadFramebuffer);
+                api.BindBuffer(kPixelPackBuffer, 0);
+                return nullptr;
+            }
             for (const PendingRegionRead::PackedItem& item : chunk.items) {
                 api.ReadPixels(item.area.x, item.area.y, item.area.width, item.area.height, kRgba, kUnsignedByte,
                                reinterpret_cast<void*>(static_cast<std::uintptr_t>(item.offset)));
@@ -362,14 +402,25 @@ std::unique_ptr<PendingRegionRead> GlTexture::read_regions_async(std::span<const
         api.BindBuffer(kPixelPackBuffer, 0);
     }
 
+    read->m_sync = api.FenceSync(kSyncGpuCommandsComplete, 0);
+    api.Flush();
     if (m_context.take_error()) return nullptr;
     return read;
 }
 
 PendingRead::~PendingRead() {
-    if (m_buffer == 0) return;
+    if (m_buffer == 0 && m_sync == nullptr) return;
     const GlContext::Scope scope(m_context);
-    if (scope.ok()) m_context.api().DeleteBuffers(1, &m_buffer);
+    if (!scope.ok()) return;
+    if (m_sync != nullptr) {
+        m_context.api().DeleteSync(m_sync);
+        m_sync = nullptr;
+    }
+    if (m_buffer != 0) {
+        m_context.release_pack_buffer(m_buffer, m_capacity);
+        m_buffer = 0;
+        m_capacity = 0;
+    }
 }
 
 PixelBuffer PendingRead::take() {
@@ -377,6 +428,11 @@ PixelBuffer PendingRead::take() {
     const GlContext::Scope scope(m_context);
     if (!scope.ok()) return {};
     const Api& api = m_context.api();
+    if (m_sync != nullptr) {
+        (void)api.ClientWaitSync(m_sync, kSyncFlushCommandsBit, kTimeoutIgnored);
+        api.DeleteSync(m_sync);
+        m_sync = nullptr;
+    }
     PixelBuffer result = PixelBuffer::allocated(m_area.width, m_area.height);
     api.BindBuffer(kPixelPackBuffer, m_buffer);
     const std::ptrdiff_t bytes =
@@ -395,22 +451,25 @@ PixelBuffer PendingRead::take() {
         mapped_ok = true;
     }
     api.BindBuffer(kPixelPackBuffer, 0);
-    api.DeleteBuffers(1, &m_buffer);
+    m_context.release_pack_buffer(m_buffer, m_capacity);
     m_buffer = 0;
+    m_capacity = 0;
     if (m_context.take_error() || !mapped_ok) return {};
     return result;
 }
 
 PendingRegionRead::~PendingRegionRead() {
-    if (m_strips.empty() && m_chunks.empty()) return;
+    if (m_strips.empty() && m_chunks.empty() && m_sync == nullptr) return;
     const GlContext::Scope scope(m_context);
     if (!scope.ok()) return;
-    std::vector<unsigned int> buffers;
-    for (const Strip& strip : m_strips)
-        if (strip.buffer != 0) buffers.push_back(strip.buffer);
-    for (const PackedChunk& chunk : m_chunks)
-        if (chunk.buffer != 0) buffers.push_back(chunk.buffer);
-    if (!buffers.empty()) m_context.api().DeleteBuffers(static_cast<SizeI>(buffers.size()), buffers.data());
+    if (m_sync != nullptr) {
+        m_context.api().DeleteSync(m_sync);
+        m_sync = nullptr;
+    }
+    for (const Strip& strip : m_strips) m_context.release_pack_buffer(strip.buffer, strip.capacity);
+    for (const PackedChunk& chunk : m_chunks) m_context.release_pack_buffer(chunk.buffer, chunk.capacity);
+    m_strips.clear();
+    m_chunks.clear();
 }
 
 std::vector<PixelBuffer> PendingRegionRead::take() {
@@ -419,6 +478,11 @@ std::vector<PixelBuffer> PendingRegionRead::take() {
     const GlContext::Scope scope(m_context);
     if (!scope.ok()) return {};
     const Api& api = m_context.api();
+    if (m_sync != nullptr) {
+        (void)api.ClientWaitSync(m_sync, kSyncFlushCommandsBit, kTimeoutIgnored);
+        api.DeleteSync(m_sync);
+        m_sync = nullptr;
+    }
     bool mapped_ok = true;
 
     if (m_dense) {
@@ -473,12 +537,8 @@ std::vector<PixelBuffer> PendingRegionRead::take() {
     }
 
     api.BindBuffer(kPixelPackBuffer, 0);
-    std::vector<unsigned int> buffers;
-    for (const Strip& strip : m_strips)
-        if (strip.buffer != 0) buffers.push_back(strip.buffer);
-    for (const PackedChunk& chunk : m_chunks)
-        if (chunk.buffer != 0) buffers.push_back(chunk.buffer);
-    if (!buffers.empty()) api.DeleteBuffers(static_cast<SizeI>(buffers.size()), buffers.data());
+    for (const Strip& strip : m_strips) m_context.release_pack_buffer(strip.buffer, strip.capacity);
+    for (const PackedChunk& chunk : m_chunks) m_context.release_pack_buffer(chunk.buffer, chunk.capacity);
     m_strips.clear();
     m_chunks.clear();
     if (m_context.take_error() || !mapped_ok) return {};

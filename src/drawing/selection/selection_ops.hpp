@@ -32,7 +32,7 @@ enum class ContentTransform { RotateCw90, RotateCcw90, Rotate180, FlipHorizontal
 
 // Inverts the color of the pixels of `region` that the selection holds, or all
 // of them when nothing is selected. Transparency is left alone.
-void invert_colors(PixelBuffer& pixels, const SelectionMask& mask, RectI region);
+void invert_colors(PixelBuffer& pixels, const SelectionMask& mask, RectI region, Point2i origin = {});
 
 // A copy of `pixels` in which every pixel of `color` is fully transparent.
 [[nodiscard]] PixelBuffer with_color_cleared(const PixelBuffer& pixels, Rgba8 color);

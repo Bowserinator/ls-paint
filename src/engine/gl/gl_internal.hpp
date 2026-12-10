@@ -24,6 +24,11 @@ namespace lsp {
     return static_cast<gl::Float>(channel) / kChannelMaxFloat;
 }
 
+[[nodiscard]] inline std::uint64_t tile_key(int column, int row) noexcept {
+    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(row)) << 32) |
+           static_cast<std::uint32_t>(column);
+}
+
 }  // namespace lsp
 
 namespace lsp {
@@ -41,6 +46,7 @@ struct GlEngine::Programs {
     std::unique_ptr<gl::GlProgram> fill_paint;
     std::unique_ptr<gl::GlProgram> compose;
     std::unique_ptr<gl::GlProgram> reduce;
+    std::unique_ptr<gl::GlProgram> transform;
     // These only serve art, which the processor can paint too, so a card that
     // refuses them still paints everything else.
     std::unique_ptr<gl::GlProgram> art_rect;

@@ -32,7 +32,7 @@ CanvasDocument::CanvasDocument(std::unique_ptr<ICanvasEngine> engine)
 }
 
 void CanvasDocument::mark_dirty(RectI region) {
-    m_dirty = m_dirty.united(region.intersected(bounds()));
+    m_dirty.add(region.intersected(bounds()));
 }
 
 void CanvasDocument::set_transparent_color(std::optional<Rgba8> color) {
@@ -126,22 +126,29 @@ void CanvasDocument::redo_delta(const PixelDelta& delta) {
 }
 
 std::optional<RectI> CanvasDocument::flush() {
+    const std::vector<RectI> regions = flush_regions();
+    if (regions.empty()) return std::nullopt;
+    RectI combined;
+    for (const RectI& region : regions) combined = combined.united(region);
+    return combined;
+}
+
+std::vector<RectI> CanvasDocument::flush_regions() {
     m_engine->present();
-    if (const std::optional<RectI> written = m_engine->take_dirty_region()) mark_dirty(*written);
-    if (m_dirty.empty()) return std::nullopt;
-    const RectI region = m_dirty;
-    m_dirty = {};
+    for (const RectI& written : m_engine->take_dirty_regions()) mark_dirty(written);
+    if (m_dirty.empty()) return {};
+    std::vector<RectI> regions = m_dirty.take();
     // The backend lays the block over the canvas, and only gives the picture
     // back when it is asked for.
     m_block_placed = m_floating.has_value();
     m_engine->set_floating(m_floating ? &*m_floating : nullptr, m_transparent_color);
-    return region;
+    return regions;
 }
 
 void CanvasDocument::rebuild_flattened() {
     m_generation = next_generation.fetch_add(1);
     m_block_placed = false;
-    m_dirty = {};
+    m_dirty.clear();
     mark_dirty(bounds());
 }
 
@@ -187,11 +194,23 @@ void CanvasDocument::resize(int width, int height, Rgba8 fill) {
 void CanvasDocument::crop_to(RectI region) {
     region = region.intersected(bounds());
     if (region.empty()) return;
+    if (m_engine->crop_to(region)) {
+        rebuild_flattened();
+        m_selection = SelectionMask(width(), height());
+        m_floating.reset();
+        return;
+    }
     restore(snapshot().copy_region(region));
 }
 
 void CanvasDocument::scale(int width, int height) {
     if (!fits_canvas(width, height)) return;
+    if (m_engine->scale_to(width, height)) {
+        rebuild_flattened();
+        m_selection = SelectionMask(this->width(), this->height());
+        m_floating.reset();
+        return;
+    }
     restore(snapshot().scaled(width, height));
 }
 
@@ -202,6 +221,20 @@ void CanvasDocument::skew(float horizontal_degrees, float vertical_degrees, Rgba
 }
 
 void CanvasDocument::rotate(Rotation rotation) {
+    const CanvasTransform transform = [&] {
+        switch (rotation) {
+            case Rotation::Ccw90: return CanvasTransform::RotateCcw90;
+            case Rotation::R180: return CanvasTransform::Rotate180;
+            case Rotation::Cw90: return CanvasTransform::RotateCw90;
+        }
+        return CanvasTransform::RotateCw90;
+    }();
+    if (m_engine->transform_canvas(transform)) {
+        rebuild_flattened();
+        m_selection = SelectionMask(width(), height());
+        m_floating.reset();
+        return;
+    }
     const PixelBuffer pixels = snapshot();
     switch (rotation) {
         case Rotation::Ccw90: restore(pixels.rotated_90_ccw()); return;
@@ -212,10 +245,22 @@ void CanvasDocument::rotate(Rotation rotation) {
 }
 
 void CanvasDocument::flip_horizontal() {
+    if (m_engine->transform_canvas(CanvasTransform::FlipHorizontal)) {
+        rebuild_flattened();
+        m_selection = SelectionMask(width(), height());
+        m_floating.reset();
+        return;
+    }
     restore(snapshot().flipped_horizontal());
 }
 
 void CanvasDocument::flip_vertical() {
+    if (m_engine->transform_canvas(CanvasTransform::FlipVertical)) {
+        rebuild_flattened();
+        m_selection = SelectionMask(width(), height());
+        m_floating.reset();
+        return;
+    }
     restore(snapshot().flipped_vertical());
 }
 

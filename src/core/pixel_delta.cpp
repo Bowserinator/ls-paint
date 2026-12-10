@@ -13,12 +13,11 @@ namespace lsp {
 
 namespace {
 
-bool differs(const PixelBuffer& before, const PixelBuffer& after, RectI area) {
+bool differs_unshared(const PixelBuffer& before, const PixelBuffer& after, RectI area) {
+    const auto x = static_cast<std::size_t>(area.x);
+    const auto bytes = static_cast<std::size_t>(area.width) * sizeof(Rgba8);
     for (int y = area.y; y < area.bottom(); ++y) {
-        if (before.row_shared_with(after, y)) continue;
-        const auto x = static_cast<std::size_t>(area.x);
-        const auto count = static_cast<std::size_t>(area.width);
-        if (std::memcmp(before.row(y).data() + x, after.row(y).data() + x, count * sizeof(Rgba8)) != 0) return true;
+        if (std::memcmp(before.row(y).data() + x, after.row(y).data() + x, bytes) != 0) return true;
     }
     return false;
 }
@@ -46,7 +45,7 @@ PixelDelta PixelDelta::between(const PixelBuffer& before, const PixelBuffer& aft
             for (int x = region.x; x < region.right(); x += kUndoTileSize) {
                 const RectI area{x, y, std::min(kUndoTileSize, region.right() - x),
                                  std::min(kUndoTileSize, bottom - y)};
-                if (!differs(before, after, area)) continue;
+                if (!differs_unshared(before, after, area)) continue;
                 changed.push_back(area);
                 changed_pixels += static_cast<long long>(area.width) * area.height;
             }
@@ -88,7 +87,7 @@ PixelDelta PixelDelta::between_region(const PixelBuffer& before, const PixelBuff
             for (int x = 0; x < before.width(); x += kUndoTileSize) {
                 const RectI local{x, y, std::min(kUndoTileSize, before.width() - x),
                                   std::min(kUndoTileSize, rows.bottom() - y)};
-                if (!differs(before, after, local)) continue;
+                if (!differs_unshared(before, after, local)) continue;
                 const RectI area{origin.x + local.x, origin.y + local.y, local.width, local.height};
                 found[band_index].push_back({area, before.copy_region(local), after.copy_region(local)});
             }

@@ -3,7 +3,9 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
+#include "core/dirty_regions.hpp"
 #include "core/document/engine_port.hpp"
 #include "core/pixel_buffer.hpp"
 #include "core/pixel_delta.hpp"
@@ -68,6 +70,7 @@ public:
 
     void mark_dirty(RectI region);
     std::optional<RectI> flush();
+    std::vector<RectI> flush_regions();
 
     // A color the floating contents leave out when they are drawn, so what is
     // under them shows through wherever they have it.
@@ -117,7 +120,7 @@ private:
     // Whether the backend has been handed the floating block, so that it shows
     // the canvas with the block over it.
     bool m_block_placed = false;
-    RectI m_dirty;
+    DirtyRegions m_dirty;
     SelectionMask m_selection;
     std::optional<FloatingContents> m_floating;
     std::optional<Rgba8> m_transparent_color;

@@ -39,6 +39,7 @@ public:
                                                                  std::string* error = nullptr);
     // True when the clipboard advertises an image, whether or not it can be read.
     [[nodiscard]] static bool has_image();
+    static void invalidate_cache();
 };
 
 }  // namespace lsp

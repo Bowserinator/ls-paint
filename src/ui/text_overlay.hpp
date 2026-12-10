@@ -38,6 +38,7 @@ public:
 
 private:
     void report_cancelled();
+    void ensure_preview_scale(std::string_view family);
     [[nodiscard]] std::pair<std::size_t, std::size_t> text_selection() const;
     void show_text_style();
 
@@ -46,6 +47,8 @@ private:
     Diagnostics m_diagnostics;
     std::function<void()> m_on_refresh;
     std::vector<std::string> m_font_families;
+    bool m_families_loaded = false;
+    std::string m_preview_scale_family;
     bool m_text_was_visible = false;
     std::string m_text_preview_key;
     std::string m_text_last;

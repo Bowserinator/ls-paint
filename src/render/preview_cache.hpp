@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -21,6 +22,23 @@ struct PreviewKey {
     auto operator<=>(const PreviewKey&) const = default;
 };
 
+// Backing storage for a preview tile's pixel grid.
+class TilePixelStorage {
+public:
+    virtual ~TilePixelStorage() = default;
+    [[nodiscard]] virtual int width() const noexcept = 0;
+    [[nodiscard]] virtual int height() const noexcept = 0;
+    [[nodiscard]] virtual Rgba8* data() noexcept = 0;
+    [[nodiscard]] virtual const Rgba8* data() const noexcept = 0;
+    [[nodiscard]] virtual std::size_t byte_size() const noexcept = 0;
+};
+
+class TileStorageFactory {
+public:
+    virtual ~TileStorageFactory() = default;
+    [[nodiscard]] virtual std::shared_ptr<TilePixelStorage> create(int width, int height) const = 0;
+};
+
 // A square of the document halved `key.level` times, with a margin of the
 // neighbouring pixels so that its edges filter without seams.
 struct PreviewTile {
@@ -29,7 +47,10 @@ struct PreviewTile {
     std::uint64_t revision = 0;
     // The document pixels the tile shows.
     RectI area;
-    PixelGrid pixels;
+    int width = 0;
+    int height = 0;
+    std::shared_ptr<TilePixelStorage> storage;
+    [[nodiscard]] const Rgba8* data() const noexcept { return storage ? storage->data() : nullptr; }
 };
 
 // `clip` is the part of `tile` that shows the document area `area`. The
@@ -47,7 +68,17 @@ struct PreviewPatch {
 // pictures at once, so what is shown never trails the document.
 class PreviewCache {
 public:
-    explicit PreviewCache(std::size_t budget = kPreviewCacheBytes) : m_budget(budget) {}
+    explicit PreviewCache(std::size_t budget = kPreviewCacheBytes,
+                          std::shared_ptr<const TileStorageFactory> storage_factory = nullptr);
+
+    // How many bytes of tiles a view of `view_pixels` screen pixels calls for,
+    // held to what `available_memory` allows when that is known.
+    [[nodiscard]] static std::size_t budget_for_view(std::int64_t view_pixels,
+                                                     std::optional<std::size_t> available_memory = std::nullopt);
+    // Changes the byte budget, giving up the least recently used tiles if the
+    // cache now holds more than it.
+    void set_budget(std::size_t budget);
+    [[nodiscard]] std::size_t budget() const noexcept { return m_budget; }
 
     void reset(RectI bounds, std::uint64_t generation);
     // Brings the tiles up to date with `source` where it changed.
@@ -77,6 +108,7 @@ private:
         RectI stale;
         // Whether the tile has been generated in full once.
         bool complete = false;
+        bool published = false;
         std::uint64_t used = 0;
     };
 
@@ -85,6 +117,7 @@ private:
     [[nodiscard]] RectI extent(PreviewKey key) const;
     Entry* ensure(PreviewKey key);
     bool make_room(std::size_t extra, PreviewKey keep, bool new_entry);
+    void ensure_writable_tile(Entry& entry);
     void refresh(PreviewKey key, Entry& entry, RectI region, const PixelSource& source);
     bool advance(PreviewKey key, Entry& entry, const PixelSource& source);
     void add_patch(std::vector<PreviewPatch>& patches, RectI area, const std::shared_ptr<PreviewTile>& tile) const;
@@ -101,6 +134,7 @@ private:
     std::uint64_t m_clock = 0;
     // Entries used after this were asked for by the latest view.
     std::uint64_t m_pinned = 0;
+    std::shared_ptr<const TileStorageFactory> m_storage_factory;
     std::size_t m_budget;
     std::vector<PreviewKey> m_wanted;
     std::map<PreviewKey, Entry> m_entries;

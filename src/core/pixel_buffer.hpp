@@ -3,6 +3,7 @@
 #include <bit>
 #include <cassert>
 #include <cstddef>
+#include <initializer_list>
 #include <memory>
 #include <span>
 #include <vector>
@@ -75,6 +76,8 @@ public:
     [[nodiscard]] std::vector<Rgba8> contiguous_copy(RectI region) const;
     // Bytes of pixel storage the buffer references.
     [[nodiscard]] std::size_t storage_bytes() const noexcept;
+    // Bytes of pixel storage the buffer references that none of `others` does.
+    [[nodiscard]] std::size_t storage_bytes_excluding(std::initializer_list<const PixelBuffer*> others) const noexcept;
 
     // The bands of rows the pixels are stored in, top to bottom. Buffers of the
     // same size always split their rows the same way.

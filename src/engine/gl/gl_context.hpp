@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "engine/gl/gl_api.hpp"
 #include "engine/gl/platform/gl_platform.hpp"
@@ -58,10 +60,19 @@ public:
     // The vertex array that is bound while drawing without vertex data.
     [[nodiscard]] UInt vertex_array() const noexcept { return m_vertex_array; }
 
+    // Acquires and releases pixel-pack buffers inside a held context scope.
+    [[nodiscard]] UInt acquire_pack_buffer(std::ptrdiff_t bytes, std::ptrdiff_t* capacity = nullptr);
+    void release_pack_buffer(UInt buffer, std::ptrdiff_t capacity);
+
     // Whether any OpenGL call since the last check failed.
     [[nodiscard]] bool take_error();
 
 private:
+    struct PackBuffer {
+        UInt id = 0;
+        std::ptrdiff_t capacity = 0;
+    };
+
     GlContext() = default;
     [[nodiscard]] static std::unique_ptr<GlContext> make(std::string* error, bool share_with_current);
 
@@ -74,6 +85,8 @@ private:
     UInt m_read_framebuffer = 0;
     UInt m_draw_framebuffer = 0;
     UInt m_vertex_array = 0;
+    std::vector<PackBuffer> m_pack_pool;
+    std::size_t m_pack_pool_bytes = 0;
 };
 
 }  // namespace lsp::gl

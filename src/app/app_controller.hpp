@@ -41,6 +41,9 @@ public:
     [[nodiscard]] bool adopt_shared_gpu(std::string* error = nullptr);
     [[nodiscard]] TextureHandle read_display_texture(int level);
     [[nodiscard]] TextureHandle read_art_texture();
+    [[nodiscard]] TextureHandle read_display_texture_async(int level);
+    [[nodiscard]] TextureHandle read_art_texture_async();
+    void wait_texture_sync(const TextureHandle& handle);
 
     [[nodiscard]] CanvasDocument& document() noexcept { return m_document; }
     [[nodiscard]] HistoryStack& history() noexcept { return m_history; }

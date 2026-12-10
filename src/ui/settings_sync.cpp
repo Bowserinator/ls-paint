@@ -3,14 +3,17 @@
 #include <algorithm>
 #include <chrono>
 #include <optional>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
+#include "app/identity.hpp"
 #include "app/runtime_options.hpp"
 #include "platform/path_text.hpp"
+#include "platform/known_paths.hpp"
 #include "platform/platform_paths.hpp"
 #include "platform/screen_geometry.hpp"
-#include "store/settings.hpp"
+#include "store/settings/schema.hpp"
 #include "store/store_sqlite.hpp"
 #include "store/window_settings.hpp"
 #include "drawing/tools/text_tool.hpp"
@@ -21,19 +24,27 @@
 namespace lsp {
 
 SettingsSync::SettingsSync(AppWindow& window, ColorDialogController& colors, DialogsController& dialogs,
-                           TextOverlayController& text, std::function<void()> on_tick)
+                           TextOverlayController& text)
     : m_window(window),
       m_colors(colors),
       m_dialogs(dialogs),
-      m_text(text),
-      m_on_tick(std::move(on_tick)) {
+      m_text(text) {
     m_settings = std::make_unique<SettingsRepository>(
         std::make_unique<SQLiteStore>(config_dir(kAppId) / kStoreFilename));
 }
 
 void SettingsSync::start() {
     load();
-    m_settings_timer.start(slint::TimerMode::Repeated, std::chrono::seconds(1), [this] { watch(); });
+    m_settings_timer.start(slint::TimerMode::Repeated, std::chrono::seconds(5), [this] { watch(); });
+}
+
+const ScreenGeometry& SettingsSync::screens_for_scale(float scale) const {
+    const float normalized = scale > 0.0f ? scale : 1.0f;
+    if (!m_cached_screens || m_cached_screen_scale != normalized) {
+        m_cached_screens = screen_geometry(normalized);
+        m_cached_screen_scale = normalized;
+    }
+    return *m_cached_screens;
 }
 
 SettingsSync::SettingsSnapshot SettingsSync::current_settings() const {
@@ -64,11 +75,47 @@ SettingsSync::SettingsSnapshot SettingsSync::current_settings() const {
     return snapshot;
 }
 
+bool SettingsSync::settings_match_stored() const {
+    const slint::Window& window = m_window.window();
+    const bool maximized = window.is_maximized();
+    if (maximized != m_stored_settings.maximized) return false;
+    if (!maximized || m_stored_settings.width <= 0) {
+        const float scale = window.scale_factor() > 0.0f ? window.scale_factor() : 1.0f;
+        const auto to_logical = [scale](int value) { return round_to_int(static_cast<float>(value) / scale); };
+        const slint::PhysicalPosition position = window.position();
+        const slint::PhysicalSize size = window.size();
+        if (to_logical(position.x) != m_stored_settings.x || to_logical(position.y) != m_stored_settings.y ||
+            to_logical(size.width) != m_stored_settings.width || to_logical(size.height) != m_stored_settings.height)
+            return false;
+    }
+    const UserState& user = m_window.global<UserState>();
+    if (user.get_show_rulers() != m_stored_settings.rulers ||
+        user.get_show_gridlines() != m_stored_settings.gridlines ||
+        user.get_show_status_bar() != m_stored_settings.status_bar ||
+        user.get_show_ribbon() != m_stored_settings.ribbon)
+        return false;
+    if (std::string_view(m_window.global<FontStyle>().get_family()) != m_stored_settings.family) return false;
+    if (brush_from_slint(m_window.global<ToolOptions>().get_brush_kind()) != m_stored_settings.brush_kind)
+        return false;
+    return true;
+}
+
+bool SettingsSync::has_stored_geometry() const {
+    if (!m_settings) return false;
+    return m_settings->find(settings::window_x).has_value() ||
+           m_settings->find(settings::window_y).has_value() ||
+           m_settings->find(settings::window_width).has_value() ||
+           m_settings->find(settings::window_height).has_value() ||
+           m_settings->find(settings::window_maximized).has_value();
+}
+
 void SettingsSync::restore_window_geometry() {
-    if (!m_settings) return;
+    if (!m_settings || !has_stored_geometry()) return;
     slint::Window& window = m_window.window();
+    const float scale = window.scale_factor() > 0.0f ? window.scale_factor() : 1.0f;
+    if (m_geometry_restored && m_restored_scale == scale) return;
     const SettingsSnapshot defaults = current_settings();
-    const ScreenGeometry screens = screen_geometry(window.scale_factor());
+    const ScreenGeometry& screens = screens_for_scale(scale);
     const RectI geometry = restore_window_settings(
         *m_settings, {defaults.x, defaults.y, defaults.width, defaults.height}, screens.work_areas,
         screens.position_supported);
@@ -77,10 +124,12 @@ void SettingsSync::restore_window_geometry() {
     window.set_size(slint::LogicalSize({static_cast<float>(geometry.width), static_cast<float>(geometry.height)}));
     if (screens.position_supported && !screens.work_areas.empty())
         window.set_position(slint::LogicalPosition({static_cast<float>(geometry.x), static_cast<float>(geometry.y)}));
-    if (m_settings->get(settings::window_maximized)) {
+    if (!m_geometry_restored && m_settings->get(settings::window_maximized)) {
         slint::Timer::single_shot(std::chrono::milliseconds(kRestoreMaximizeDelayMs),
                                   [this] { m_window.window().set_maximized(true); });
     }
+    m_geometry_restored = true;
+    m_restored_scale = scale;
 }
 
 void SettingsSync::load() {
@@ -89,7 +138,6 @@ void SettingsSync::load() {
     if (const std::optional<std::string> family = m_settings->find(settings::font_family);
         family && !family->empty()) {
         m_window.global<FontStyle>().set_family(slint::SharedString(*family));
-        m_window.global<FontStyle>().set_preview_scale(text_preview_scale(std::string_view(*family)));
     }
     if (const std::optional<bool> stored = m_settings->find(settings::show_rulers))
         m_window.global<UserState>().set_show_rulers(*stored);
@@ -122,7 +170,7 @@ void SettingsSync::load() {
             user.set_wheel_size(static_cast<float>(*size));
     }
 
-    restore_window_geometry();
+    if (has_stored_geometry()) restore_window_geometry();
 
     if (const std::optional<std::vector<std::string>> stored = m_settings->find(settings::recent_files)) {
         for (const std::string& entry : *stored) {
@@ -148,6 +196,10 @@ void SettingsSync::load() {
 void SettingsSync::save() {
     if (!m_settings) return;
     const SettingsSnapshot snapshot = current_settings();
+    const bool geometry_changed =
+        !m_geometry_saved || snapshot.x != m_stored_settings.x || snapshot.y != m_stored_settings.y ||
+        snapshot.width != m_stored_settings.width || snapshot.height != m_stored_settings.height ||
+        snapshot.maximized != m_stored_settings.maximized;
     m_settings->set(settings::window_x, snapshot.x);
     m_settings->set(settings::window_y, snapshot.y);
     m_settings->set(settings::window_width, snapshot.width);
@@ -166,8 +218,11 @@ void SettingsSync::save() {
     m_settings->set(settings::palette_customs, m_colors.palette_custom_strings());
     m_settings->set(settings::dialog_customs, m_colors.dialog_custom_strings());
     m_settings->set(settings::last_directory, utf8_from_path(m_last_directory));
-    const ScreenGeometry screens = screen_geometry(m_window.window().scale_factor());
-    (void)restore_window_settings(*m_settings, {0, 0, 900, 600}, screens.work_areas, screens.position_supported);
+    if (geometry_changed) {
+        const ScreenGeometry& screens = screens_for_scale(m_window.window().scale_factor());
+        (void)restore_window_settings(*m_settings, {0, 0, 900, 600}, screens.work_areas, screens.position_supported);
+        m_geometry_saved = true;
+    }
     m_settings->commit();
     m_stored_settings = snapshot;
     m_colors.clear_dirty();
@@ -192,9 +247,9 @@ void SettingsSync::save_floating_wheel() {
 }
 
 void SettingsSync::watch() {
-    if (m_on_tick) m_on_tick();
+    if (!m_window.window().is_visible()) return;
     if (!m_settings) return;
-    if (current_settings() != m_stored_settings || m_colors.dirty()) save();
+    if (!settings_match_stored() || m_colors.dirty()) save();
 }
 
 void SettingsSync::note_recent_file(const std::filesystem::path& path) {

@@ -5,20 +5,56 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <utility>
 
+#include "platform/memory_info.hpp"
 #include "util/diag/debug_stats.hpp"
 
 namespace lsp {
 namespace {
 
-slint::Image image_from_grid(const PixelGrid& grid, const Diagnostics& diagnostics) {
+// How often the memory still available is asked for again.
+constexpr int kMemoryCheckSeconds = 5;
+
+class SlintTileStorage final : public TilePixelStorage {
+public:
+    SlintTileStorage(int width, int height)
+        : m_buffer(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height)) {
+        static_assert(sizeof(Rgba8) == sizeof(slint::Rgba8Pixel));
+    }
+
+    [[nodiscard]] int width() const noexcept override { return static_cast<int>(m_buffer.width()); }
+    [[nodiscard]] int height() const noexcept override { return static_cast<int>(m_buffer.height()); }
+    [[nodiscard]] Rgba8* data() noexcept override { return reinterpret_cast<Rgba8*>(m_buffer.begin()); }
+    [[nodiscard]] const Rgba8* data() const noexcept override { return reinterpret_cast<const Rgba8*>(m_buffer.begin()); }
+    [[nodiscard]] std::size_t byte_size() const noexcept override {
+        return static_cast<std::size_t>(m_buffer.width()) * static_cast<std::size_t>(m_buffer.height()) *
+               sizeof(Rgba8);
+    }
+    [[nodiscard]] slint::Image image() const { return slint::Image(m_buffer); }
+
+private:
+    slint::SharedPixelBuffer<slint::Rgba8Pixel> m_buffer;
+};
+
+class SlintTileStorageFactory final : public TileStorageFactory {
+public:
+    [[nodiscard]] std::shared_ptr<TilePixelStorage> create(int width, int height) const override {
+        return std::make_shared<SlintTileStorage>(width, height);
+    }
+};
+
+slint::Image image_from_tile(const PreviewTile& tile, const Diagnostics& diagnostics) {
     const ScopedPhase timing(diagnostics, Phase::Images);
     diagnostics.bump(Counters::TileImage);
-    slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(static_cast<std::uint32_t>(grid.width),
-                                                     static_cast<std::uint32_t>(grid.height));
-    static_assert(sizeof(Rgba8) == sizeof(slint::Rgba8Pixel));
-    if (!grid.pixels.empty()) std::memcpy(pixels.begin(), grid.pixels.data(), grid.pixels.size() * sizeof(Rgba8));
+    if (const auto* slint_storage = dynamic_cast<const SlintTileStorage*>(tile.storage.get()))
+        return slint_storage->image();
+    slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(static_cast<std::uint32_t>(tile.width),
+                                                     static_cast<std::uint32_t>(tile.height));
+    if (tile.data() != nullptr && tile.width > 0 && tile.height > 0)
+        std::memcpy(pixels.begin(), tile.data(),
+                    static_cast<std::size_t>(tile.width) * static_cast<std::size_t>(tile.height) * sizeof(Rgba8));
     return slint::Image(std::move(pixels));
 }
 
@@ -31,7 +67,7 @@ struct SlintBridge::State {
     };
 
     Diagnostics diagnostics;
-    PreviewCache cache;
+    PreviewCache cache{kPreviewCacheBytes, std::make_shared<SlintTileStorageFactory>()};
     std::map<PreviewKey, Picture> pictures;
     std::function<void()> wake;
     std::function<void()> present;
@@ -42,6 +78,27 @@ struct SlintBridge::State {
     std::uint64_t shown_version = 0;
     double shown_scale = 0;
     bool busy = false, scheduled = false, alive = true, republish = true;
+    std::optional<std::size_t> available_memory;
+    std::chrono::steady_clock::time_point memory_checked;
+
+    // Sizes the cache to the view, so that a small window does not hold a
+    // large cache and a low-memory machine is not asked for more than it has.
+    // The size only changes when it has moved by a quarter, so a view that
+    // drifts does not make the cache give up tiles over and over.
+    void fit_budget(RectI view, double scale) {
+        const auto now = std::chrono::steady_clock::now();
+        if (memory_checked == std::chrono::steady_clock::time_point{} ||
+            now - memory_checked >= std::chrono::seconds(kMemoryCheckSeconds)) {
+            available_memory = available_memory_bytes();
+            memory_checked = now;
+        }
+        const double pixels = double(view.width) * scale * double(view.height) * scale;
+        const std::size_t wanted =
+            PreviewCache::budget_for_view(static_cast<std::int64_t>(std::min(pixels, 1e12)), available_memory);
+        const std::size_t held = cache.budget();
+        const std::size_t change = wanted > held ? wanted - held : held - wanted;
+        if (change > held / 4) cache.set_budget(wanted);
+    }
 
     [[nodiscard]] bool moving() const {
         return std::chrono::steady_clock::now() - moved < std::chrono::milliseconds(kRenderStillMilliseconds);
@@ -62,7 +119,7 @@ struct SlintBridge::State {
                 const auto old = pictures.find(key);
                 Picture picture = old != pictures.end() && old->second.revision == patch.tile->revision
                                       ? std::move(old->second)
-                                      : Picture{patch.tile->revision, image_from_grid(patch.tile->pixels, diagnostics)};
+                                      : Picture{patch.tile->revision, image_from_tile(*patch.tile, diagnostics)};
                 it = kept.emplace(key, std::move(picture)).first;
             }
             tiles.push_back({it->second.image, key, patch.tile->revision, patch.area, patch.clip,
@@ -143,6 +200,7 @@ void SlintBridge::poll(const PixelSource& source) {
     if (!state.alive || state.cache.bounds().empty() || state.cache.bounds() != source.bounds()) return;
     const RectI area = (state.area.empty() ? source.bounds() : state.area).intersected(source.bounds());
     state.cache.demand(area, double(state.zoom) * state.dpr);
+    state.fit_budget(area, double(state.zoom) * state.dpr);
     const bool moving = state.moving();
     {
         const ScopedPhase building(state.diagnostics, Phase::Build);

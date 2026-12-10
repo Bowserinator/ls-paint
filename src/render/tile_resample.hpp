@@ -29,6 +29,8 @@ struct DeviceBox {
 
 // The area averaged down by `factor`, each pixel weighing its colour by its
 // alpha so transparent pixels do not darken the result.
+void box_reduced_into(const PixelBuffer& source, RectI area, int factor, Rgba8* destination, int destination_stride);
+
 [[nodiscard]] PixelGrid box_reduced(const PixelBuffer& source, RectI area, int factor);
 
 // How many times the canvas is halved for the quick view at `scale` screen

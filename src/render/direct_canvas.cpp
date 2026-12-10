@@ -101,7 +101,8 @@ void DirectCanvas::adopt() {
 
 void DirectCanvas::show_art() {
     m_art_changed = false;
-    const TextureHandle texture = m_host.read_art_texture();
+    const TextureHandle texture = m_host.read_art_texture_async();
+    m_host.wait_texture_sync(texture);
     auto& overlay = m_window.global<ShapeOverlay>();
     if (!texture.valid()) {
         overlay.set_art(slint::Image());
@@ -117,10 +118,11 @@ void DirectCanvas::show() {
     if (!m_changed) return;
     const Telemetry::Clock::time_point asked = Telemetry::Clock::now();
     m_host.on_window_wait_changed(true);
-    const TextureHandle texture = m_host.read_display_texture(m_level);
+    const TextureHandle texture = m_host.read_display_texture_async(m_level);
     const Telemetry::Clock::time_point began = Telemetry::Clock::now();
     m_host.on_window_wait_changed(false);
     m_host.record_window_wait(began - asked);
+    m_host.wait_texture_sync(texture);
     if (!texture.valid()) return;
     m_changed = false;
     m_window.set_direct_canvas(slint::Image::create_from_borrowed_gl_2d_rgba_texture(

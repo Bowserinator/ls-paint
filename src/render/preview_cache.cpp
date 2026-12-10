@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <new>
 
 #include "util/math.hpp"
@@ -10,16 +11,65 @@
 namespace lsp {
 namespace {
 
+class VectorTileStorage final : public TilePixelStorage {
+public:
+    VectorTileStorage(int width, int height)
+        : m_width(width),
+          m_height(height),
+          m_pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) {}
+
+    [[nodiscard]] int width() const noexcept override { return m_width; }
+    [[nodiscard]] int height() const noexcept override { return m_height; }
+    [[nodiscard]] Rgba8* data() noexcept override { return m_pixels.data(); }
+    [[nodiscard]] const Rgba8* data() const noexcept override { return m_pixels.data(); }
+    [[nodiscard]] std::size_t byte_size() const noexcept override { return m_pixels.size() * sizeof(Rgba8); }
+
+private:
+    int m_width = 0;
+    int m_height = 0;
+    std::vector<Rgba8> m_pixels;
+};
+
+class DefaultTileStorageFactory final : public TileStorageFactory {
+public:
+    [[nodiscard]] std::shared_ptr<TilePixelStorage> create(int width, int height) const override {
+        return std::make_shared<VectorTileStorage>(width, height);
+    }
+};
+
+std::shared_ptr<const TileStorageFactory> default_storage_factory() {
+    static const auto instance = std::make_shared<DefaultTileStorageFactory>();
+    return instance;
+}
+
 RectI clip_of(const PreviewTile& tile, RectI area) {
     const int factor = 1 << tile.key.level;
     const int left = (area.x - tile.area.x) / factor;
     const int top = (area.y - tile.area.y) / factor;
-    const int right = std::min(tile.pixels.width, ceil_div(area.right() - tile.area.x, factor));
-    const int bottom = std::min(tile.pixels.height, ceil_div(area.bottom() - tile.area.y, factor));
+    const int right = std::min(tile.width, ceil_div(area.right() - tile.area.x, factor));
+    const int bottom = std::min(tile.height, ceil_div(area.bottom() - tile.area.y, factor));
     return {left, top, right - left, bottom - top};
 }
 
 }  // namespace
+
+PreviewCache::PreviewCache(std::size_t budget, std::shared_ptr<const TileStorageFactory> storage_factory)
+    : m_storage_factory(storage_factory ? std::move(storage_factory) : default_storage_factory()),
+      m_budget(budget) {}
+
+std::size_t PreviewCache::budget_for_view(std::int64_t view_pixels, std::optional<std::size_t> available_memory) {
+    const auto screenful = static_cast<std::size_t>(std::max<std::int64_t>(view_pixels, 0)) * sizeof(Rgba8);
+    std::size_t budget = std::clamp(screenful * kPreviewCacheScreenfuls, kPreviewCacheMinBytes, kPreviewCacheBytes);
+    if (available_memory)
+        budget = std::min(budget, std::max(kPreviewCacheMinBytes, *available_memory / kPreviewMemoryShareDivisor));
+    return budget;
+}
+
+void PreviewCache::set_budget(std::size_t budget) {
+    if (budget == m_budget) return;
+    m_budget = budget;
+    make_room(0, m_overview, false);
+}
 
 void PreviewCache::reset(RectI bounds, std::uint64_t generation) {
     m_entries.clear();
@@ -57,8 +107,19 @@ RectI PreviewCache::extent(PreviewKey key) const {
 std::size_t PreviewCache::bytes() const {
     std::size_t result = 0;
     for (const auto& [key, entry] : m_entries)
-        if (entry.tile) result += entry.tile->pixels.pixels.size() * sizeof(Rgba8);
+        if (entry.tile && entry.tile->storage) result += entry.tile->storage->byte_size();
     return result;
+}
+
+void PreviewCache::ensure_writable_tile(Entry& entry) {
+    if (!entry.published || !entry.tile || !entry.tile->storage) return;
+    auto fresh = std::make_shared<PreviewTile>(*entry.tile);
+    fresh->storage = m_storage_factory->create(fresh->width, fresh->height);
+    if (fresh->storage && entry.tile->storage->data() != nullptr) {
+        std::memcpy(fresh->storage->data(), entry.tile->storage->data(), entry.tile->storage->byte_size());
+    }
+    entry.tile = std::move(fresh);
+    entry.published = false;
 }
 
 bool PreviewCache::make_room(std::size_t extra, PreviewKey keep, bool new_entry) {
@@ -89,29 +150,26 @@ void PreviewCache::refresh(PreviewKey key, Entry& entry, RectI region, const Pix
     const RectI input = RectI{area.x + region.x * factor, area.y + region.y * factor, region.width * factor,
                               region.height * factor}.intersected(area);
     if (input.empty()) return;
+    ensure_writable_tile(entry);
+    if (!entry.tile || !entry.tile->storage || entry.tile->storage->data() == nullptr) return;
+    Rgba8* dst = entry.tile->storage->data() +
+                 static_cast<std::ptrdiff_t>(grid_index(region.x, region.y, entry.tile->width));
     // A source that can average the pixels itself hands over only the result.
-    PixelGrid reduced;
     if (const PixelBuffer ready = factor > 1 ? source.read_reduced(input, factor) : PixelBuffer{};
         ready.width() == ceil_div(input.width, factor) && ready.height() == ceil_div(input.height, factor) &&
         ready.width() > 0) {
-        reduced.width = ready.width();
-        reduced.height = ready.height();
-        reduced.pixels.reserve(static_cast<std::size_t>(ready.width()) * static_cast<std::size_t>(ready.height()));
-        for (int y = 0; y < ready.height(); ++y)
-            reduced.pixels.insert(reduced.pixels.end(), ready.row(y).begin(), ready.row(y).end());
+        for (int row = 0; row < ready.height(); ++row) {
+            const auto src_row = ready.row(row);
+            std::copy_n(src_row.data(), ready.width(), dst + static_cast<std::ptrdiff_t>(row) * entry.tile->width);
+        }
     } else {
         // Only the pixels this part of the tile is made from are read.
         const PixelBuffer window = source.read(input);
         if (window.width() != input.width || window.height() != input.height) return;
-        reduced = box_reduced(window, window.bounds(), factor);
-    }
-    PixelGrid& grid = entry.tile->pixels;
-    for (int row = 0; row < reduced.height; ++row) {
-        const auto from = reduced.pixels.begin() + static_cast<std::ptrdiff_t>(grid_index(0, row, reduced.width));
-        std::copy_n(from, reduced.width,
-                    grid.pixels.begin() + static_cast<std::ptrdiff_t>(grid_index(region.x, region.y + row, grid.width)));
+        box_reduced_into(window, window.bounds(), factor, dst, entry.tile->width);
     }
     entry.tile->revision = ++m_serial;
+    if (entry.complete) entry.published = true;
     ++m_changes;
 }
 
@@ -124,7 +182,9 @@ bool PreviewCache::advance(PreviewKey key, Entry& entry, const PixelSource& sour
             auto tile = std::make_shared<PreviewTile>();
             tile->key = key;
             tile->area = samples(key);
-            tile->pixels = {size.width, size.height, std::vector<Rgba8>(count)};
+            tile->width = size.width;
+            tile->height = size.height;
+            tile->storage = m_storage_factory->create(size.width, size.height);
             entry.tile = std::move(tile);
         }
         const RectI stale = entry.stale.intersected(size);
@@ -139,6 +199,7 @@ bool PreviewCache::advance(PreviewKey key, Entry& entry, const PixelSource& sour
         if (entry.stale.intersected(size).empty()) {
             entry.stale = {};
             entry.complete = true;
+            entry.published = true;
             if (entry.tile->revision == 0) entry.tile->revision = ++m_serial;
             ++m_changes;
         }
@@ -237,8 +298,8 @@ bool PreviewCache::build(const PixelSource& source, std::chrono::steady_clock::d
 void PreviewCache::add_patch(std::vector<PreviewPatch>& patches, RectI area,
                              const std::shared_ptr<PreviewTile>& tile) const {
     const RectI clip = clip_of(*tile, area);
-    patches.push_back({area, clip, area.right() < m_bounds.right() && clip.right() < tile->pixels.width ? 1 : 0,
-                       area.bottom() < m_bounds.bottom() && clip.bottom() < tile->pixels.height ? 1 : 0, tile});
+    patches.push_back({area, clip, area.right() < m_bounds.right() && clip.right() < tile->width ? 1 : 0,
+                       area.bottom() < m_bounds.bottom() && clip.bottom() < tile->height ? 1 : 0, tile});
 }
 
 std::vector<PreviewPatch> PreviewCache::plan() const {

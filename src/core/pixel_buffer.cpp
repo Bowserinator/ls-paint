@@ -90,6 +90,17 @@ std::size_t PixelBuffer::storage_bytes() const noexcept {
     return total;
 }
 
+std::size_t PixelBuffer::storage_bytes_excluding(std::initializer_list<const PixelBuffer*> others) const noexcept {
+    std::unordered_set<const void*> seen;
+    for (const PixelBuffer* other : others)
+        if (other)
+            for (const Band& band : other->m_bands) seen.insert(band.get());
+    std::size_t total = 0;
+    for (const Band& band : m_bands)
+        if (seen.insert(band.get()).second) total += band->size() * sizeof(Rgba8);
+    return total;
+}
+
 std::vector<Rgba8> PixelBuffer::contiguous_copy(RectI region) const {
     region = region.intersected(bounds());
     std::vector<Rgba8> result;

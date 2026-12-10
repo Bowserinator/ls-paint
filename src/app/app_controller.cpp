@@ -56,6 +56,24 @@ TextureHandle AppController::read_art_texture() {
     return exported != nullptr ? exported->art_texture() : TextureHandle{};
 }
 
+TextureHandle AppController::read_display_texture_async(int level) {
+    const std::lock_guard lock(m_document_mutex);
+    TextureExport* exported = m_document.engine().texture_export();
+    return exported != nullptr ? exported->texture_async(level) : TextureHandle{};
+}
+
+TextureHandle AppController::read_art_texture_async() {
+    const std::lock_guard lock(m_document_mutex);
+    TextureExport* exported = m_document.engine().texture_export();
+    return exported != nullptr ? exported->art_texture_async() : TextureHandle{};
+}
+
+void AppController::wait_texture_sync(const TextureHandle& handle) {
+    const std::lock_guard lock(m_document_mutex);
+    TextureExport* exported = m_document.engine().texture_export();
+    if (exported != nullptr) exported->wait_texture_sync(handle);
+}
+
 ToolInteraction AppController::tool_interaction(ToolId id) const {
     const std::lock_guard lock(m_document_mutex);
     const ITool* found = m_registry.find(id);
@@ -71,22 +89,26 @@ void AppController::commit_text(Point2f origin, std::string_view text, Rgba8 col
                                 std::span<const TextStyle> styles) {
     const std::lock_guard lock(m_document_mutex);
     if (text.empty()) return;
-    PixelBuffer pixels = m_document.snapshot();
-    raster::Target target{pixels, &m_document.selection()};
+    RectI area = text_draw_bounds(origin, text, m_text_options, styles).intersected(m_document.bounds());
+    if (box) area = area.intersected(*box);
+    const SelectionMask& selection = m_document.selection();
+    if (selection.active() && !selection.empty()) area = area.intersected(selection.bounds());
+    if (area.empty()) return;
+
+    PixelBuffer block = m_document.read_block(area);
+    if (block.width() != area.width || block.height() != area.height) return;
+    raster::Target target{block, &selection, {area.x, area.y}};
     SelectionMask cut;
     if (box) {
-        // A box wholly off the paper holds nothing, and an empty mask would
-        // hold nothing back.
-        if (box->intersected(m_document.bounds()).empty()) return;
         cut = SelectionMask(m_document.width(), m_document.height());
         cut.fill_rect(*box);
-        cut.intersect(m_document.selection());
+        cut.intersect(selection);
         target.clip = &cut;
     }
     StrokeRecorder recorder(m_document);
     const RectI touched = draw_text(target, origin, text, m_text_options, color, styles);
     if (touched.empty()) return;
-    m_document.write_pixels(pixels, touched);
+    m_document.write_block({area.x, area.y}, block);
     recorder.commit(m_history);
 }
 
@@ -191,7 +213,7 @@ bool AppController::discard_floating() {
 void AppController::install_floating(FloatingContents contents) {
     const std::lock_guard lock(m_document_mutex);
     const RectI position = contents.position;
-    const std::vector<std::uint8_t> mask = contents.mask;
+    const RegionMask mask = contents.mask;
     m_document.floating() = std::move(contents);
     m_document.selection().clear();
     m_document.selection().replace_region(position, mask);
@@ -317,11 +339,12 @@ void AppController::invert_colors() {
     const RectI region = copy_source_rect();
     if (region.empty()) return;
 
-    const PixelBuffer before = m_document.snapshot();
+    const PixelBuffer before = m_document.read_block(region);
+    if (before.width() != region.width || before.height() != region.height) return;
     PixelBuffer pixels = before;
-    lsp::invert_colors(pixels, m_document.selection(), region);
-    m_document.write_pixels(pixels, region);
-    PixelDelta delta = PixelDelta::between(before, pixels, region);
+    lsp::invert_colors(pixels, m_document.selection(), region, {region.x, region.y});
+    m_document.write_block({region.x, region.y}, pixels);
+    PixelDelta delta = PixelDelta::between_region(before, pixels, {region.x, region.y});
     if (delta.empty()) return;
     m_history.push(std::make_unique<PaintStrokeCommand>(std::move(delta)));
 }

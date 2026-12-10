@@ -40,6 +40,8 @@ private:
     GlContext& m_context;
     RectI m_area;
     unsigned int m_buffer = 0;
+    std::ptrdiff_t m_capacity = 0;
+    Sync m_sync = nullptr;
 };
 
 // A batched read of multiple regions from a picture that has been started and
@@ -59,6 +61,7 @@ private:
     struct Strip {
         RectI area;
         unsigned int buffer = 0;
+        std::ptrdiff_t capacity = 0;
         std::ptrdiff_t bytes = 0;
     };
 
@@ -70,6 +73,7 @@ private:
 
     struct PackedChunk {
         unsigned int buffer = 0;
+        std::ptrdiff_t capacity = 0;
         std::ptrdiff_t bytes = 0;
         std::vector<PackedItem> items;
     };
@@ -82,21 +86,28 @@ private:
     bool m_dense = false;
     std::vector<Strip> m_strips;
     std::vector<PackedChunk> m_chunks;
+    Sync m_sync = nullptr;
 };
 
 class GlTexture {
 public:
+    enum class Format { Rgba8, R8 };
+
     // Returns null and sets `error` when the picture cannot be allocated.
     [[nodiscard]] static std::unique_ptr<GlTexture> create(GlContext& context, int width, int height,
-                                                           Rgba8 fill, std::string* error = nullptr);
+                                                           Rgba8 fill, std::string* error = nullptr,
+                                                           Format format = Format::Rgba8);
     [[nodiscard]] static std::unique_ptr<GlTexture> create_uninitialized(GlContext& context, int width, int height,
-                                                                         std::string* error = nullptr);
+                                                                         std::string* error = nullptr,
+                                                                         Format format = Format::Rgba8);
     ~GlTexture();
     GlTexture(const GlTexture&) = delete;
     GlTexture& operator=(const GlTexture&) = delete;
 
     [[nodiscard]] int width() const noexcept { return m_width; }
     [[nodiscard]] int height() const noexcept { return m_height; }
+    [[nodiscard]] Format format() const noexcept { return m_format; }
+    [[nodiscard]] std::size_t bytes_per_pixel() const noexcept { return m_format == Format::R8 ? 1u : 4u; }
     [[nodiscard]] RectI bounds() const noexcept { return {0, 0, m_width, m_height}; }
     [[nodiscard]] unsigned int id() const noexcept { return m_id; }
 
@@ -105,6 +116,7 @@ public:
     // Puts `pixels` on the picture with its top left corner at the region's.
     bool upload(RectI region, const PixelBuffer& pixels);
     bool upload_regions(std::span<const RectI> regions, std::span<const PixelBuffer> sources);
+    bool upload_r8(RectI region, std::span<const std::uint8_t> cells, int row_stride = 0);
     // Copies `region` of `source` to `destination`. The two must be different
     // pictures.
     bool copy_from(const GlTexture& source, RectI region, Point2i destination);
@@ -127,15 +139,18 @@ public:
     void release_target();
 
 private:
-    explicit GlTexture(GlContext& context) : m_context(context) {}
+    explicit GlTexture(GlContext& context, Format format = Format::Rgba8) : m_context(context), m_format(format) {}
 
     [[nodiscard]] static std::unique_ptr<GlTexture> create_internal(GlContext& context, int width, int height,
-                                                                    std::optional<Rgba8> fill, std::string* error);
+                                                                    std::optional<Rgba8> fill, std::string* error,
+                                                                    Format format);
     // Allocates storage of the given size and optionally fills it. Returns the
     // new texture's name, or 0 on failure.
-    [[nodiscard]] static unsigned int allocate(GlContext& context, int width, int height, std::optional<Rgba8> fill);
+    [[nodiscard]] static unsigned int allocate(GlContext& context, int width, int height,
+                                               std::optional<Rgba8> fill, Format format);
 
     GlContext& m_context;
+    Format m_format = Format::Rgba8;
     unsigned int m_id = 0;
     int m_width = 0;
     int m_height = 0;

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #include "engine/gl/gl_context.hpp"
@@ -23,15 +25,23 @@ public:
     // Makes the program the one that drawing uses. The caller holds the context.
     void use() const;
     // Where a uniform of the program lives, or -1 when it has none by that name.
-    // Looked up once per name.
-    [[nodiscard]] Int uniform(const char* name) const;
+    // The caller holds the context.
+    [[nodiscard]] Int uniform(std::string_view name) const;
 
 private:
+    struct StringHash {
+        using is_transparent = void;
+
+        [[nodiscard]] std::size_t operator()(std::string_view value) const noexcept {
+            return std::hash<std::string_view>{}(value);
+        }
+    };
+
     explicit GlProgram(GlContext& context) : m_context(context) {}
 
     GlContext& m_context;
     UInt m_id = 0;
-    mutable std::unordered_map<std::string, Int> m_uniforms;
+    mutable std::unordered_map<std::string, Int, StringHash, std::equal_to<>> m_uniforms;
 };
 
 }  // namespace lsp::gl

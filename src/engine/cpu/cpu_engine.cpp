@@ -20,7 +20,7 @@ CpuEngine::CpuEngine(int width, int height, Rgba8 fill) : m_pixels(width, height
 
 void CpuEngine::mark_dirty(RectI region) {
     region = region.intersected(m_pixels.bounds());
-    m_dirty = m_dirty.united(region);
+    m_dirty.add(region);
     if (!m_recording) return;
     for_each_tile(region, kUndoTileSize, [&](int column, int row) { m_changed_tiles.set(column, row); });
 }
@@ -53,9 +53,13 @@ std::vector<PixelBuffer> CpuEngine::read_regions(std::span<const RectI> regions)
 
 std::optional<RectI> CpuEngine::take_dirty_region() {
     if (m_dirty.empty()) return std::nullopt;
-    const RectI region = m_dirty;
-    m_dirty = {};
+    const RectI region = m_dirty.bounding_box();
+    m_dirty.clear();
     return region;
+}
+
+std::vector<RectI> CpuEngine::take_dirty_regions() {
+    return m_dirty.take();
 }
 
 void CpuEngine::begin_stroke(const BrushParams& params) {
@@ -158,7 +162,7 @@ void CpuEngine::resize(int width, int height, Rgba8 fill) {
     PixelBuffer resized(width, height, fill);
     resized.blit(0, 0, m_pixels);
     m_pixels = std::move(resized);
-    m_dirty = {};
+    m_dirty.clear();
     mark_dirty(m_pixels.bounds());
 }
 

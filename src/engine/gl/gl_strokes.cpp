@@ -11,33 +11,45 @@ constexpr int kMaxHardTipSize = 2048;
 // colour reads at a time.
 constexpr int kPickupTileSize = 64;
 
-std::uint64_t tile_key(int column, int row) {
-    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(row)) << 32) |
-           static_cast<std::uint32_t>(column);
-}
-
 }  // namespace
 
 void GlEngine::reset_stroke_resources() {
     m_stroking = false;
     m_planner.reset();
-    m_blurred.reset();
+    for (auto& [key, tile] : m_source_tiles) release_texture(tile);
+    m_source_tiles.clear();
+    m_captured = {};
+    for (auto& [key, tile] : m_laid_tiles) release_texture(tile);
+    m_laid_tiles.clear();
+    m_laid_done = {};
+    release_texture(m_scratch);
+    release_texture(m_blur_a);
+    release_texture(m_blur_b);
+    for (auto& [key, tile] : m_blurred_tiles) release_texture(tile);
+    m_blurred_tiles.clear();
     m_blurred_done = {};
     m_pickup_tiles.clear();
 }
 
 void GlEngine::capture(RectI area) {
     area = area.intersected(bounds());
-    if (area.empty() || m_captured.empty() || !m_source) return;
+    if (area.empty() || m_captured.empty()) return;
     const Scoped timed(*m_telemetry, Step::Capture);
     for_each_tile(area, kUndoTileSize, [&](int column, int row) {
         if (!m_captured.set(column, row)) return;
         const RectI tile = m_captured.area(column, row);
-        (void)m_source->copy_from(*m_canvas, tile, {tile.x, tile.y});
+        std::unique_ptr<gl::GlTexture> tex = acquire_texture(tile.width, tile.height, true);
+        if (!tex || !tex->copy_from(*m_canvas, tile, {0, 0})) {
+            release_texture(tex);
+            m_captured.unset(column, row);
+            return;
+        }
+        m_source_tiles.emplace(tile_key(column, row), std::move(tex));
     });
 }
 
 Rgba8 GlEngine::source_pixel(int x, int y) {
+    if (!bounds().contains(x, y)) return kTransparent;
     const int column = x / kPickupTileSize;
     const int row = y / kPickupTileSize;
     const RectI area = RectI{column * kPickupTileSize, row * kPickupTileSize, kPickupTileSize, kPickupTileSize}
@@ -45,7 +57,13 @@ Rgba8 GlEngine::source_pixel(int x, int y) {
     auto found = m_pickup_tiles.find(tile_key(column, row));
     if (found == m_pickup_tiles.end()) {
         capture(area);
-        found = m_pickup_tiles.emplace(tile_key(column, row), m_source->read(area)).first;
+        const int src_col = x / kUndoTileSize;
+        const int src_row = y / kUndoTileSize;
+        const auto src_it = m_source_tiles.find(tile_key(src_col, src_row));
+        if (src_it == m_source_tiles.end() || !src_it->second) return kTransparent;
+        const RectI src_area = m_captured.area(src_col, src_row);
+        const RectI local{area.x - src_area.x, area.y - src_area.y, area.width, area.height};
+        found = m_pickup_tiles.emplace(tile_key(column, row), src_it->second->read(local)).first;
     }
     const PixelBuffer& tile = found->second;
     if (!tile.contains(x - area.x, y - area.y)) return kTransparent;
@@ -56,13 +74,30 @@ bool GlEngine::ensure_scratch(gl::GlTexture& source, RectI area) {
     if (!m_scratch || m_scratch->width() < area.width || m_scratch->height() < area.height) {
         const int wide = std::max(area.width, m_scratch ? m_scratch->width() : 0);
         const int high = std::max(area.height, m_scratch ? m_scratch->height() : 0);
-        m_scratch = gl::GlTexture::create_uninitialized(*m_context, wide, high);
+        release_texture(m_scratch);
+        m_scratch = acquire_texture(wide, high, false);
         if (!m_scratch) return false;
     }
     return m_scratch->copy_from(source, area, {0, 0});
 }
 
+gl::GlTexture* GlEngine::ensure_laid_tile(int column, int row, RectI* chunk) {
+    if (m_laid_done.empty()) m_laid_done = TileSet(width(), height(), kCoverageChunkSize);
+    const RectI area = m_laid_done.area(column, row);
+    if (chunk != nullptr) *chunk = area;
+    if (area.empty()) return nullptr;
+    const std::uint64_t key = tile_key(column, row);
+    if (const auto found = m_laid_tiles.find(key); found != m_laid_tiles.end()) return found->second.get();
+    std::unique_ptr<gl::GlTexture> tile =
+        acquire_cleared_texture(area.width, area.height, kTransparent, true, gl::GlTexture::Format::R8);
+    if (!tile) return nullptr;
+    gl::GlTexture* raw = tile.get();
+    m_laid_tiles.emplace(key, std::move(tile));
+    return raw;
+}
+
 void GlEngine::begin_stroke(const BrushParams& params) {
+    const gl::GlContext::Scope scope(*m_context);
     cancel_stroke();
     m_params = params;
     m_stroke_area = {};
@@ -71,19 +106,7 @@ void GlEngine::begin_stroke(const BrushParams& params) {
     m_stroke_described = false;
     const BrushProfile& profile = m_planner->profile();
     const bool needs_source = !m_recording || params.brush.kind == BrushKind::Blur || profile.pickup > 0.0f;
-    if (needs_source) {
-        if (!ensure_layer(m_source)) {
-            m_planner.reset();
-            return;
-        }
-        m_captured = TileSet(width(), height(), kUndoTileSize);
-    } else {
-        m_captured = {};
-    }
-    if (profile.flat && !ensure_layer(m_laid, kTransparent)) {
-        m_planner.reset();
-        return;
-    }
+    m_captured = needs_source ? TileSet(width(), height(), kUndoTileSize) : TileSet{};
     // A tip whose stamps put the colour on whole needs nothing of what is under it.
     m_reads = params.erase || !(params.brush.kind == BrushKind::Brush && profile.alpha >= 1.0f && !profile.flat &&
                                 std::max(1, params.brush.size) <= kMaxHardTipSize);
@@ -114,14 +137,19 @@ void GlEngine::describe_stroke(Pass& pass) {
     pass.i1("u_size", std::max(1, brush.size));
 }
 
-void GlEngine::bind_stamp_textures(Pass& pass, int stage) {
+void GlEngine::bind_stamp_textures(Pass& pass, int stage, const gl::GlTexture* blurred, const gl::GlTexture* laid,
+                                   Point2i laid_origin) {
     // Every sampler reads something, and none reads the picture the pass writes.
     const gl::GlTexture& none = *m_dummy;
     const BrushProfile& profile = m_planner->profile();
-    pass.texture("u_clip", 0, m_clipped ? *m_clip_texture : none);
+    const bool use_clip = m_clipped && m_clip_texture != nullptr;
+    pass.texture("u_clip", 0, use_clip ? *m_clip_texture : none);
+    pass.i2("u_clip_origin", use_clip ? m_clip_area.x : 0, use_clip ? m_clip_area.y : 0);
+    pass.i2("u_clip_size", use_clip ? m_clip_area.width : 0, use_clip ? m_clip_area.height : 0);
     pass.texture("u_before", 1, m_reads ? *m_scratch : none);
-    pass.texture("u_blurred", 2, m_params.brush.kind == BrushKind::Blur && m_blurred ? *m_blurred : none);
-    pass.texture("u_laid", 3, stage == 0 && profile.flat && m_laid ? *m_laid : none);
+    pass.texture("u_blurred", 2, m_params.brush.kind == BrushKind::Blur && blurred != nullptr ? *blurred : none);
+    pass.texture("u_laid", 3, stage == 0 && profile.flat && laid != nullptr ? *laid : none);
+    pass.i2("u_laid_origin", laid_origin.x, laid_origin.y);
 }
 
 RectI GlEngine::paint_stamp(const StampPlan& plan) {
@@ -144,10 +172,12 @@ RectI GlEngine::paint_stamp(const StampPlan& plan) {
     if (m_reads && !ensure_scratch(*m_canvas, under)) return {};
 
     const gl::Api& api = m_context->api();
-    const auto describe = [&](Pass& pass, int stage) {
+    const auto describe = [&](Pass& pass, int stage, Point2i target_origin, const gl::GlTexture* blurred,
+                              Point2i blurred_origin, const gl::GlTexture* laid, Point2i laid_origin) {
         if (!m_stroke_described) describe_stroke(pass);
         pass.i1("u_pass", stage);
         pass.i1("u_instanced", 0);
+        pass.i2("u_target_origin", target_origin.x, target_origin.y);
         pass.f2("u_center", plan.cx, plan.cy);
         pass.f1("u_radius", plan.tip.radius);
         pass.f1("u_cos", plan.tip.cos_a);
@@ -162,30 +192,63 @@ RectI GlEngine::paint_stamp(const StampPlan& plan) {
         pass.f2("u_push", plan.push.x, plan.push.y);
         pass.i2("u_before_origin", under.x, under.y);
         pass.i2("u_before_size", under.width, under.height);
-        bind_stamp_textures(pass, stage);
+        pass.i2("u_blurred_origin", blurred_origin.x, blurred_origin.y);
+        bind_stamp_textures(pass, stage, blurred, laid, laid_origin);
     };
 
     record(area);
-    {
+    const auto draw_blur_sub = [&](RectI target_rect, const gl::GlTexture* laid, Point2i laid_origin) {
+        for_each_tile(target_rect, kBlurChunkSize, [&](int bcol, int brow) {
+            const auto found = m_blurred_tiles.find(tile_key(bcol, brow));
+            if (found == m_blurred_tiles.end() || !found->second) return;
+            const RectI bchunk = m_blurred_done.area(bcol, brow);
+            const RectI sub = target_rect.intersected(bchunk);
+            if (sub.empty()) return;
+            Pass pass(*m_context, *m_programs->stamp, *m_canvas);
+            if (!pass.ok()) return;
+            describe(pass, 0, {0, 0}, found->second.get(), {bchunk.x, bchunk.y}, laid, laid_origin);
+            m_stroke_described = true;
+            pass.draw(sub);
+        });
+    };
+
+    if (profile.flat) {
+        for_each_tile(area, kCoverageChunkSize, [&](int column, int row) {
+            RectI chunk;
+            gl::GlTexture* laid_tile = ensure_laid_tile(column, row, &chunk);
+            if (laid_tile == nullptr) return;
+            const RectI sub = area.intersected(chunk);
+            if (sub.empty()) return;
+            if (blur) {
+                draw_blur_sub(sub, laid_tile, {chunk.x, chunk.y});
+            } else {
+                Pass pass(*m_context, *m_programs->stamp, *m_canvas);
+                if (!pass.ok()) return;
+                describe(pass, 0, {0, 0}, nullptr, {0, 0}, laid_tile, {chunk.x, chunk.y});
+                m_stroke_described = true;
+                pass.draw(sub);
+            }
+            // Records the ink now on the tile so the next stamp adds only what goes beyond it.
+            Pass pass(*m_context, *m_programs->stamp, *laid_tile);
+            if (pass.ok()) {
+                api.Enable(gl::kBlend);
+                api.BlendEquation(gl::kMax);
+                describe(pass, 1, {chunk.x, chunk.y}, nullptr, {0, 0}, nullptr, {0, 0});
+                pass.draw(sub);
+                api.BlendEquation(gl::kFuncAdd);
+                api.Disable(gl::kBlend);
+            }
+        });
+    } else if (blur) {
+        draw_blur_sub(area, nullptr, {0, 0});
+    } else {
         Pass pass(*m_context, *m_programs->stamp, *m_canvas);
         if (!pass.ok()) return {};
-        describe(pass, 0);
+        describe(pass, 0, {0, 0}, nullptr, {0, 0}, nullptr, {0, 0});
         m_stroke_described = true;
         pass.draw(area);
     }
-    if (profile.flat) {
-        // Records the ink now on the pixels, so the next stamp adds only what
-        // goes beyond it.
-        Pass pass(*m_context, *m_programs->stamp, *m_laid);
-        if (pass.ok()) {
-            api.Enable(gl::kBlend);
-            api.BlendEquation(gl::kMax);
-            describe(pass, 1);
-            pass.draw(area);
-            api.BlendEquation(gl::kFuncAdd);
-            api.Disable(gl::kBlend);
-        }
-    }
+
     m_stroke_area = m_stroke_area.united(area);
     mark_dirty(area);
     return area;
@@ -206,18 +269,25 @@ void GlEngine::paint_hard(std::span<const StampPlan> plans) {
     // stamps does not matter and many are drawn at once.
     for (std::size_t first = 0; first < plans.size(); first += gl_shaders::kStampBatch) {
         const std::size_t count = std::min<std::size_t>(gl_shaders::kStampBatch, plans.size() - first);
-        std::vector<gl::Int> areas;
-        std::vector<gl::Int> centers;
-        areas.reserve(count * 4);
-        centers.reserve(count * 4);
+        const std::size_t stride = count * 4;
+        m_scratch_ints.resize(stride * 2);
+        std::size_t written = 0;
         for (const StampPlan& plan : plans.subspan(first, count)) {
             if (plan.area.empty()) continue;
-            areas.insert(areas.end(), {plan.area.x, plan.area.y, plan.area.width, plan.area.height});
-            centers.insert(centers.end(), {round_to_int(plan.cx * 2.0f), round_to_int(plan.cy * 2.0f), 0, 0});
+            const std::size_t offset = written * 4;
+            m_scratch_ints[offset + 0] = plan.area.x;
+            m_scratch_ints[offset + 1] = plan.area.y;
+            m_scratch_ints[offset + 2] = plan.area.width;
+            m_scratch_ints[offset + 3] = plan.area.height;
+            m_scratch_ints[stride + offset + 0] = round_to_int(plan.cx * 2.0f);
+            m_scratch_ints[stride + offset + 1] = round_to_int(plan.cy * 2.0f);
+            m_scratch_ints[stride + offset + 2] = 0;
+            m_scratch_ints[stride + offset + 3] = 0;
+            ++written;
             m_stroke_area = m_stroke_area.united(plan.area);
             mark_dirty(plan.area);
         }
-        if (areas.empty()) continue;
+        if (written == 0) continue;
 
         Pass pass(*m_context, *m_programs->stamp, *m_canvas);
         if (!pass.ok()) return;
@@ -226,16 +296,18 @@ void GlEngine::paint_hard(std::span<const StampPlan> plans) {
         const StampPlan& any = plans[first];
         pass.i1("u_pass", 0);
         pass.i1("u_instanced", 1);
+        pass.i2("u_target_origin", 0, 0);
         pass.f4("u_paint", static_cast<float>(any.paint.r), static_cast<float>(any.paint.g),
                 static_cast<float>(any.paint.b), static_cast<float>(any.paint.a));
         pass.i2("u_before_origin", 0, 0);
         pass.i2("u_before_size", 1, 1);
-        m_context->api().Uniform4iv(m_programs->stamp->uniform("u_areas"), static_cast<gl::SizeI>(areas.size() / 4),
-                                    areas.data());
-        m_context->api().Uniform4iv(m_programs->stamp->uniform("u_centers"),
-                                    static_cast<gl::SizeI>(centers.size() / 4), centers.data());
+        pass.i2("u_blurred_origin", 0, 0);
+        m_context->api().Uniform4iv(m_programs->stamp->uniform("u_areas"), static_cast<gl::SizeI>(written),
+                                    m_scratch_ints.data());
+        m_context->api().Uniform4iv(m_programs->stamp->uniform("u_centers"), static_cast<gl::SizeI>(written),
+                                    m_scratch_ints.data() + stride);
         bind_stamp_textures(pass, 0);
-        pass.draw_instances(static_cast<int>(areas.size() / 4));
+        pass.draw_instances(static_cast<int>(written));
     }
 }
 
@@ -253,11 +325,7 @@ RectI GlEngine::plan_and_paint(const std::function<RectI(const BrushPlanner::Pai
 void GlEngine::ensure_blurred(RectI area) {
     area = area.intersected(bounds());
     if (area.empty()) return;
-    if (!m_blurred) {
-        m_blurred = gl::GlTexture::create_uninitialized(*m_context, width(), height());
-        if (!m_blurred) return;
-        m_blurred_done = TileSet(width(), height(), kBlurChunkSize);
-    }
+    if (m_blurred_done.empty()) m_blurred_done = TileSet(width(), height(), kBlurChunkSize);
     // A quarter of the size: the blur reaches as far as half the brush, which
     // keeps its effect inside the tip the user can see.
     const int radius = std::max(1, m_params.brush.size / 4);
@@ -267,6 +335,7 @@ void GlEngine::ensure_blurred(RectI area) {
         if (!m_blurred_done.set(column, row)) return;
 
         const RectI chunk = m_blurred_done.area(column, row);
+        if (chunk.empty()) return;
         // Each of the four passes lets edge effects creep radius pixels
         // inwards, so a margin of twice the radius keeps them out of the chunk.
         const int margin = 2 * radius;
@@ -276,11 +345,39 @@ void GlEngine::ensure_blurred(RectI area) {
         capture(window);
         const auto room = [&](std::unique_ptr<gl::GlTexture>& texture) {
             if (texture && texture->width() >= window.width && texture->height() >= window.height) return true;
-            texture = gl::GlTexture::create_uninitialized(*m_context, std::max(window.width, texture ? texture->width() : 0),
-                                                          std::max(window.height, texture ? texture->height() : 0));
+            const int wide = std::max(window.width, texture ? texture->width() : 0);
+            const int high = std::max(window.height, texture ? texture->height() : 0);
+            release_texture(texture);
+            texture = acquire_texture(wide, high, false);
             return texture != nullptr;
         };
-        if (!room(m_blur_a) || !room(m_blur_b)) return;
+        std::unique_ptr<gl::GlTexture> tile = acquire_texture(chunk.width, chunk.height, true);
+        if (!tile || !room(m_blur_a) || !room(m_blur_b)) {
+            release_texture(tile);
+            m_blurred_done.unset(column, row);
+            return;
+        }
+
+        bool copied_all = true;
+        for_each_tile(window, kUndoTileSize, [&](int src_col, int src_row) {
+            if (!copied_all) return;
+            const auto src_it = m_source_tiles.find(tile_key(src_col, src_row));
+            if (src_it == m_source_tiles.end() || !src_it->second) {
+                copied_all = false;
+                return;
+            }
+            const RectI src_area = m_captured.area(src_col, src_row);
+            const RectI hit = window.intersected(src_area);
+            if (hit.empty()) return;
+            const RectI local_from{hit.x - src_area.x, hit.y - src_area.y, hit.width, hit.height};
+            if (!m_blur_b->copy_from(*src_it->second, local_from, {hit.x - window.x, hit.y - window.y}))
+                copied_all = false;
+        });
+        if (!copied_all) {
+            release_texture(tile);
+            m_blurred_done.unset(column, row);
+            return;
+        }
 
         const auto run = [&](gl::GlTexture& target, RectI rect, const gl::GlTexture& source, Point2i source_origin,
                              Point2i output_origin, Point2i direction, bool first, bool last) {
@@ -297,10 +394,12 @@ void GlEngine::ensure_blurred(RectI area) {
             pass.draw(rect);
         };
         const RectI whole{0, 0, window.width, window.height};
-        run(*m_blur_a, whole, *m_source, {window.x, window.y}, {0, 0}, {1, 0}, true, false);
+        run(*m_blur_a, whole, *m_blur_b, {0, 0}, {0, 0}, {1, 0}, true, false);
         run(*m_blur_b, whole, *m_blur_a, {0, 0}, {0, 0}, {0, 1}, false, false);
         run(*m_blur_a, whole, *m_blur_b, {0, 0}, {0, 0}, {1, 0}, false, false);
-        run(*m_blurred, chunk, *m_blur_a, {0, 0}, {window.x, window.y}, {0, 1}, false, true);
+        run(*tile, {0, 0, chunk.width, chunk.height}, *m_blur_a, {0, 0}, {window.x - chunk.x, window.y - chunk.y},
+            {0, 1}, false, true);
+        m_blurred_tiles.emplace(tile_key(column, row), std::move(tile));
     });
 }
 
@@ -347,7 +446,6 @@ RectI GlEngine::end_stroke() {
     const SourceView view(*this);
     const RectI area =
         plan_and_paint([&](const BrushPlanner::Painter& paint) { return m_planner->finish(bounds(), view, paint); });
-    if (m_laid) (void)m_laid->clear(m_stroke_area, kTransparent);
     reset_stroke_resources();
     m_stroke_area = {};
     return area;
@@ -356,13 +454,14 @@ RectI GlEngine::end_stroke() {
 void GlEngine::cancel_stroke() {
     if (!m_stroking) return;
     const gl::GlContext::Scope scope(*m_context);
-    if (!m_captured.empty() && m_source) {
-        // Puts back the squares the stroke reached, and only those: elsewhere the
-        // source holds nothing.
+    if (!m_captured.empty() && !m_source_tiles.empty()) {
+        // Puts back the squares the stroke reached, and only those.
         for_each_tile(m_stroke_area.intersected(bounds()), kUndoTileSize, [&](int column, int row) {
             if (!m_captured.test(column, row)) return;
+            const auto found = m_source_tiles.find(tile_key(column, row));
+            if (found == m_source_tiles.end() || !found->second) return;
             const RectI tile = m_captured.area(column, row);
-            (void)m_canvas->copy_from(*m_source, tile, {tile.x, tile.y});
+            (void)m_canvas->copy_from(*found->second, {0, 0, tile.width, tile.height}, {tile.x, tile.y});
         });
     } else if (m_recording) {
         const std::vector<TileImage> tiles = end_recording();
@@ -376,13 +475,13 @@ void GlEngine::cancel_stroke() {
         }
         (void)m_canvas->upload_regions(areas, pixels);
     }
-    if (m_laid) (void)m_laid->clear(m_stroke_area, kTransparent);
     mark_dirty(m_stroke_area);
     reset_stroke_resources();
     m_stroke_area = {};
 }
 
 RectI GlEngine::stamp(const Dab& dab) {
+    const gl::GlContext::Scope scope(*m_context);
     begin_stroke(dab.params);
     const RectI area = stroke_to(dab.center).united(end_stroke());
     mark_dirty(area);

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,6 +47,16 @@ std::string utf8_from_wide(std::wstring_view text) {
     if (size <= 0) return {};
     std::string result(static_cast<std::size_t>(size), '\0');
     ::WideCharToMultiByte(CP_UTF8, 0, text.data(), length, result.data(), size, nullptr, nullptr);
+    return result;
+}
+
+std::wstring wide_from_utf8(std::string_view text) {
+    if (text.empty()) return {};
+    const int length = static_cast<int>(text.size());
+    const int size = ::MultiByteToWideChar(CP_UTF8, 0, text.data(), length, nullptr, 0);
+    if (size <= 0) return {};
+    std::wstring result(static_cast<std::size_t>(size), L'\0');
+    ::MultiByteToWideChar(CP_UTF8, 0, text.data(), length, result.data(), size);
     return result;
 }
 
@@ -139,30 +150,35 @@ std::vector<FontFace> load_faces(IDWriteFontCollection* collection) {
 
 class DirectWriteCatalog final : public FontCatalog {
 public:
-    DirectWriteCatalog() {
-        ComRef<IDWriteFactory> factory;
-        if (DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
-                                reinterpret_cast<IUnknown**>(factory.put())) != S_OK) {
-            return;
-        }
-        if (factory->GetSystemFontCollection(m_collection.put()) != S_OK) return;
-        m_faces = load_faces(m_collection.get());
+    DirectWriteCatalog() = default;
+
+    [[nodiscard]] std::vector<FontFace> faces() const override {
+        std::call_once(m_faces_once, [this] { m_faces = load_faces(collection()); });
+        return m_faces;
     }
 
-    [[nodiscard]] std::vector<FontFace> faces() const override { return m_faces; }
-
     [[nodiscard]] std::string face_path(std::string_view family) const override {
-        const auto match = std::ranges::find_if(
-            m_faces, [family](const FontFace& face) { return same_font_family(face.family, family); });
-        return match == m_faces.end() ? std::string{} : match->path;
+        IDWriteFontCollection* fonts = collection();
+        if (fonts == nullptr) return {};
+        const std::wstring wide = wide_from_utf8(family);
+        if (wide.empty()) return {};
+        UINT32 index = 0;
+        BOOL exists = FALSE;
+        if (fonts->FindFamilyName(wide.c_str(), &index, &exists) != S_OK || exists == FALSE) return {};
+        ComRef<IDWriteFontFamily> font_family;
+        if (fonts->GetFontFamily(index, font_family.put()) != S_OK) return {};
+        ComRef<IDWriteFont> font;
+        if (!regular_font(font_family.get(), font)) return {};
+        return font_file(font.get());
     }
 
     [[nodiscard]] std::string face_path_covering(char32_t codepoint) const override {
-        if (m_collection.get() == nullptr) return {};
-        const UINT32 family_count = m_collection->GetFontFamilyCount();
+        IDWriteFontCollection* fonts = collection();
+        if (fonts == nullptr) return {};
+        const UINT32 family_count = fonts->GetFontFamilyCount();
         for (UINT32 index = 0; index < family_count; ++index) {
             ComRef<IDWriteFontFamily> family;
-            if (m_collection->GetFontFamily(index, family.put()) != S_OK) continue;
+            if (fonts->GetFontFamily(index, family.put()) != S_OK) continue;
             ComRef<IDWriteFont> font;
             if (!regular_font(family.get(), font)) continue;
             BOOL has_glyph = FALSE;
@@ -177,8 +193,22 @@ public:
     }
 
 private:
-    ComRef<IDWriteFontCollection> m_collection;
-    std::vector<FontFace> m_faces;
+    [[nodiscard]] IDWriteFontCollection* collection() const {
+        std::call_once(m_collection_once, [this] {
+            ComRef<IDWriteFactory> factory;
+            if (DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                    reinterpret_cast<IUnknown**>(factory.put())) != S_OK) {
+                return;
+            }
+            (void)factory->GetSystemFontCollection(m_collection.put());
+        });
+        return m_collection.get();
+    }
+
+    mutable std::once_flag m_collection_once;
+    mutable ComRef<IDWriteFontCollection> m_collection;
+    mutable std::once_flag m_faces_once;
+    mutable std::vector<FontFace> m_faces;
 };
 
 }  // namespace

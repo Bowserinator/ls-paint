@@ -38,6 +38,7 @@ struct TextureHandle {
     std::uint64_t id = 0;
     int width = 0;
     int height = 0;
+    std::uintptr_t sync = 0;
 
     [[nodiscard]] bool valid() const noexcept { return id != 0; }
 };
@@ -173,6 +174,11 @@ public:
     virtual void present() = 0;
     // The area that changed since the last call.
     [[nodiscard]] virtual std::optional<RectI> take_dirty_region() = 0;
+    [[nodiscard]] virtual std::vector<RectI> take_dirty_regions() {
+        if (const std::optional<RectI> region = take_dirty_region(); region && !region->empty())
+            return {*region};
+        return {};
+    }
 };
 
 // Pictures an engine can hand to the display directly. Only engines that keep
@@ -187,7 +193,14 @@ public:
     [[nodiscard]] virtual TextureHandle texture(int level) = 0;
     // The art last shown. Not valid when there is none.
     [[nodiscard]] virtual TextureHandle art_texture() = 0;
+
+    // Asynchronous texture export for a shared OpenGL context.
+    [[nodiscard]] virtual TextureHandle texture_async(int level) { return texture(level); }
+    [[nodiscard]] virtual TextureHandle art_texture_async() { return art_texture(); }
+    virtual void wait_texture_sync(const TextureHandle& /*handle*/) {}
 };
+
+enum class CanvasTransform { RotateCw90, RotateCcw90, Rotate180, FlipHorizontal, FlipVertical };
 
 // What an engine is and how the rest of the program should treat it.
 struct EngineInfo {
@@ -206,6 +219,10 @@ public:
     virtual void use_telemetry(Telemetry&) {}
     // Null when the engine has no textures to hand over.
     [[nodiscard]] virtual TextureExport* texture_export() { return nullptr; }
+
+    [[nodiscard]] virtual bool crop_to(RectI /*region*/) { return false; }
+    [[nodiscard]] virtual bool scale_to(int /*width*/, int /*height*/) { return false; }
+    [[nodiscard]] virtual bool transform_canvas(CanvasTransform /*transform*/) { return false; }
 };
 
 }  // namespace lsp

@@ -1,6 +1,7 @@
 #include "platform/font_catalog.hpp"
 
 #include <algorithm>
+#include <mutex>
 #include <string>
 
 #include <fontconfig/fontconfig.h>
@@ -48,9 +49,12 @@ std::vector<FontFace> load_faces() {
 
 class FontconfigCatalog final : public FontCatalog {
 public:
-    FontconfigCatalog() : m_faces(load_faces()) {}
+    FontconfigCatalog() = default;
 
-    [[nodiscard]] std::vector<FontFace> faces() const override { return m_faces; }
+    [[nodiscard]] std::vector<FontFace> faces() const override {
+        std::call_once(m_faces_once, [this] { m_faces = load_faces(); });
+        return m_faces;
+    }
 
     [[nodiscard]] std::string face_path(std::string_view family) const override {
         const std::string name(family);
@@ -101,7 +105,8 @@ public:
     }
 
 private:
-    std::vector<FontFace> m_faces;
+    mutable std::once_flag m_faces_once;
+    mutable std::vector<FontFace> m_faces;
 };
 
 }  // namespace

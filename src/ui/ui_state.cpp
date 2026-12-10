@@ -12,6 +12,7 @@
 #include "platform/clipboard.hpp"
 #include "platform/path_text.hpp"
 #include "drawing/tools/selection_handles.hpp"
+#include "drawing/tools/selection_tool.hpp"
 #include "drawing/tools/shape_tool.hpp"
 #include "ui/defaults.hpp"
 #include "ui/file_picker.hpp"
@@ -46,6 +47,14 @@ public:
 
     [[nodiscard]] TextureHandle read_art_texture() override { return m_controller.read_art_texture(); }
 
+    [[nodiscard]] TextureHandle read_display_texture_async(int level) override {
+        return m_controller.read_display_texture_async(level);
+    }
+
+    [[nodiscard]] TextureHandle read_art_texture_async() override { return m_controller.read_art_texture_async(); }
+
+    void wait_texture_sync(const TextureHandle& handle) override { m_controller.wait_texture_sync(handle); }
+
     void on_window_wait_changed(bool waiting) override { m_controller.input().window_waiting() = waiting; }
 
     void record_window_wait(Telemetry::Clock::duration duration) override {
@@ -67,7 +76,7 @@ UiState::UiState(AppWindow& window, AppController& controller)
       m_messages(window),
       m_controller(controller),
       m_counters(controller.options().trace, controller.options().debug),
-      m_diagnostics{&m_counters, controller.options().debug ? &m_debug_stats : nullptr},
+      m_diagnostics{controller.options().debug ? &m_debug_stats : nullptr, &m_counters},
       m_direct_host(std::make_unique<DirectCanvasAdapter>(controller)),
       m_canvas(std::make_unique<CanvasPresenter>(
           window, *m_direct_host, controller.document(), m_diagnostics,
@@ -91,8 +100,10 @@ UiState::UiState(AppWindow& window, AppController& controller)
               refresh();
           }),
       m_selection_overlay(window, controller, *m_canvas, m_diagnostics, [this] { return live_stroke(); }),
-      m_text_overlay(window, controller, m_diagnostics, [this] { refresh(); }),
-      m_settings(window, m_colors, m_dialogs, m_text_overlay, [this] { report_trace(); }) {
+      m_text_overlay(window, controller, m_diagnostics, [this] {
+          refresh(ViewDirty::TextOverlay | ViewDirty::Ants | ViewDirty::Hover | ViewDirty::Title);
+      }),
+      m_settings(window, m_colors, m_dialogs, m_text_overlay) {
     m_colors.init_palette();
     m_window.global<ShapeStyle>().on_restyle([this] { do_restyle_shape(); });
 
@@ -176,7 +187,28 @@ UiState::UiState(AppWindow& window, AppController& controller)
         }
         m_controller.input().pointer_move(moved_tool, {x, y}, shift);
         if (m_debug) m_debug_stats.pointer_event(handler_began, DebugStats::Clock::now(), {x, y});
-        refresh_throttled(stroke_tool && !m_controller.input().active() && moved_tool == m_last_tool);
+        ViewDirty dirty = ViewDirty::All;
+        if (moved_tool == m_last_tool) {
+            if (stroke_tool) {
+                dirty = m_controller.input().active()
+                            ? (ViewDirty::Canvas | ViewDirty::Hover | ViewDirty::Title)
+                            : ViewDirty::Hover;
+            } else if (!m_controller.input().active()) {
+                if (moved_tool == ToolId::Fill || moved_tool == ToolId::Dropper ||
+                    moved_tool == ToolId::Magnify) {
+                    dirty = ViewDirty::Hover;
+                } else {
+                    const SelectionTool* sel = m_controller.selection_tool();
+                    const ShapeTool* shp = m_controller.shape_tool();
+                    const bool lasso_open = sel != nullptr && !sel->preview_points().empty();
+                    const bool shape_open = shp != nullptr && shp->preview().visible;
+                    if (!lasso_open && !shape_open) dirty = ViewDirty::Hover | ViewDirty::Ants;
+                }
+            } else {
+                dirty = ViewDirty::All & ~ViewDirty::Zoom;
+            }
+        }
+        refresh_throttled(dirty);
     });
 
     m_window.global<UserState>().on_pointer_up([this](float x, float y, bool secondary) {
@@ -325,11 +357,20 @@ UiState::UiState(AppWindow& window, AppController& controller)
         return slint::CloseRequestResponse::KeepWindowShown;
     });
 
-    check_clipboard();
     refresh();
     m_settings.start();
     apply_zoom(m_window.global<UserState>().get_zoom());
+    const std::weak_ptr<int> alive = m_lifetime;
+    slint::invoke_from_event_loop([this, alive] {
+        if (alive.expired()) return;
+        const bool before = m_system_clipboard;
+        check_clipboard();
+        if (m_system_clipboard != before) refresh(ViewDirty::Document);
+    });
     start_debug();
+    if (m_controller.options().trace) {
+        m_trace_timer.start(slint::TimerMode::Repeated, std::chrono::seconds(1), [this] { report_trace(); });
+    }
 }
 
 UiState::~UiState() {
@@ -355,8 +396,12 @@ bool UiState::live_stroke() const {
 }
 
 void UiState::apply_zoom(float zoom) {
+    const float prev_zoom = m_canvas->zoom();
+    const float prev_ratio = m_canvas->device_ratio();
     m_canvas->apply_zoom(zoom);
-    m_selection_overlay.update_ants();
+    if (m_canvas->zoom() != prev_zoom || m_canvas->device_ratio() != prev_ratio) {
+        m_selection_overlay.update_ants();
+    }
 }
 
 void UiState::start_debug() {
@@ -438,7 +483,7 @@ void UiState::do_restyle_shape() {
     sync_colors();
     sync_shape_style();
     m_controller.input().options_changed(ToolId::Shape);
-    refresh();
+    refresh(ViewDirty::ToolFrame | ViewDirty::ShapeOverlay | ViewDirty::Ants | ViewDirty::Hover);
 }
 
 void UiState::refresh_hover() {
@@ -451,16 +496,18 @@ void UiState::refresh_hover() {
 }
 
 void UiState::refresh_move() {
-    if (m_move_hover_only)
+    const ViewDirty pending = m_view_sync.take_all();
+    if (pending == ViewDirty::Hover) {
         refresh_hover();
-    else
-        refresh();
+        return;
+    }
+    refresh(pending);
 }
 
-void UiState::refresh_throttled(bool hover_only) {
+void UiState::refresh_throttled(ViewDirty dirty) {
+    m_view_sync.mark(dirty);
     const auto interval = std::chrono::milliseconds(m_controller.document().engine().info().input_coalesce_ms);
     const auto now = std::chrono::steady_clock::now();
-    m_move_hover_only = m_move_pending ? m_move_hover_only && hover_only : hover_only;
     if (m_move_pending) return;
     if (now - m_last_refresh >= interval) {
         refresh_move();
@@ -473,38 +520,24 @@ void UiState::refresh_throttled(bool hover_only) {
     });
 }
 
-void UiState::refresh() {
+void UiState::refresh(ViewDirty dirty) {
+    dirty |= m_view_sync.take_all();
+    if (dirty == ViewDirty::None) return;
     const ScopedRefreshTimer timing(m_debug ? &m_debug_stats : nullptr);
     m_diagnostics.bump(Counters::Refresh);
     m_move_pending = false;
     m_move_timer.stop();
     m_last_refresh = std::chrono::steady_clock::now();
-    {
+
+    if (has_dirty(dirty, ViewDirty::Zoom)) {
         const ScopedPhase zooming(m_diagnostics, Phase::Zoom);
-        apply_zoom(m_window.global<UserState>().get_zoom());
+        const float prev_zoom = m_canvas->zoom();
+        const float prev_ratio = m_canvas->device_ratio();
+        m_canvas->apply_zoom(m_window.global<UserState>().get_zoom());
+        if (m_canvas->zoom() != prev_zoom || m_canvas->device_ratio() != prev_ratio) {
+            dirty |= ViewDirty::Ants | ViewDirty::Hover;
+        }
     }
-    CanvasDocument& document = m_controller.document();
-    if (m_controller.transparent_selection()) {
-        sync_colors();
-        m_controller.refresh_transparent_color();
-    }
-    m_canvas->update();
-
-    auto& state = m_window.global<DocumentState>();
-    state.set_canvas_width(document.width());
-    state.set_canvas_height(document.height());
-    state.set_transparent_background(document.transparent_background());
-
-    const SelectionMask& selection = document.selection();
-    const RectI bounds = selection.bounds();
-    state.set_has_selection(selection.active() && !bounds.empty());
-    state.set_has_clipboard(!m_controller.clipboard().empty() || m_system_clipboard);
-    state.set_selection_x(bounds.x);
-    state.set_selection_y(bounds.y);
-    state.set_selection_width(bounds.width);
-    state.set_selection_height(bounds.height);
-
-    m_selection_overlay.update_hover();
 
     const ToolId tool = tool_from_slint(m_window.global<UserState>().get_selected_tool());
     if (tool != m_last_tool) {
@@ -512,22 +545,86 @@ void UiState::refresh() {
             m_text_overlay.commit_text(std::string(m_window.global<TextOverlay>().get_content()));
         m_controller.input().deactivate(m_last_tool);
         m_last_tool = tool;
+        dirty |= ViewDirty::ToolFrame | ViewDirty::ShapeOverlay | ViewDirty::TextOverlay | ViewDirty::Ants |
+                 ViewDirty::Hover;
     }
 
-    {
+    CanvasDocument& document = m_controller.document();
+    if (has_dirty(dirty, ViewDirty::Canvas)) {
+        if (m_controller.transparent_selection()) {
+            sync_colors();
+            m_controller.refresh_transparent_color();
+        }
+        m_canvas->update();
+    }
+
+    if (has_dirty(dirty, ViewDirty::Document)) {
+        auto& state = m_window.global<DocumentState>();
+        const int width = document.width();
+        const int height = document.height();
+        const bool transparent = document.transparent_background();
+        const SelectionMask& selection = document.selection();
+        const RectI bounds = selection.bounds();
+        const bool has_selection = selection.active() && !bounds.empty();
+        const bool has_clipboard = !m_controller.clipboard().empty() || m_system_clipboard;
+
+        if (!m_cached_doc.valid || m_cached_doc.canvas_width != width) {
+            m_cached_doc.canvas_width = width;
+            state.set_canvas_width(width);
+        }
+        if (!m_cached_doc.valid || m_cached_doc.canvas_height != height) {
+            m_cached_doc.canvas_height = height;
+            state.set_canvas_height(height);
+        }
+        if (!m_cached_doc.valid || m_cached_doc.transparent_background != transparent) {
+            m_cached_doc.transparent_background = transparent;
+            state.set_transparent_background(transparent);
+        }
+        if (!m_cached_doc.valid || m_cached_doc.has_selection != has_selection) {
+            m_cached_doc.has_selection = has_selection;
+            state.set_has_selection(has_selection);
+        }
+        if (!m_cached_doc.valid || m_cached_doc.has_clipboard != has_clipboard) {
+            m_cached_doc.has_clipboard = has_clipboard;
+            state.set_has_clipboard(has_clipboard);
+        }
+        if (!m_cached_doc.valid || m_cached_doc.selection_x != bounds.x) {
+            m_cached_doc.selection_x = bounds.x;
+            state.set_selection_x(bounds.x);
+        }
+        if (!m_cached_doc.valid || m_cached_doc.selection_y != bounds.y) {
+            m_cached_doc.selection_y = bounds.y;
+            state.set_selection_y(bounds.y);
+        }
+        if (!m_cached_doc.valid || m_cached_doc.selection_width != bounds.width) {
+            m_cached_doc.selection_width = bounds.width;
+            state.set_selection_width(bounds.width);
+        }
+        if (!m_cached_doc.valid || m_cached_doc.selection_height != bounds.height) {
+            m_cached_doc.selection_height = bounds.height;
+            state.set_selection_height(bounds.height);
+        }
+        m_cached_doc.valid = true;
+    }
+
+    if (has_dirty(dirty, ViewDirty::Hover)) m_selection_overlay.update_hover();
+
+    if (has_dirty(dirty, ViewDirty::ToolFrame | ViewDirty::ShapeOverlay | ViewDirty::TextOverlay)) {
         const ScopedPhase previewing(m_diagnostics, Phase::Preview);
-        m_controller.set_card_pictures(m_canvas->direct());
-        sync_zoom();
-        m_controller.input().frame(m_last_tool);
-        m_selection_overlay.update_shape_overlay();
-        m_text_overlay.update_overlay();
+        if (has_dirty(dirty, ViewDirty::ToolFrame)) {
+            m_controller.set_card_pictures(m_canvas->direct());
+            sync_zoom();
+            m_controller.input().frame(m_last_tool);
+        }
+        if (has_dirty(dirty, ViewDirty::ShapeOverlay)) m_selection_overlay.update_shape_overlay();
+        if (has_dirty(dirty, ViewDirty::TextOverlay)) m_text_overlay.update_overlay();
     }
 
-    {
+    if (has_dirty(dirty, ViewDirty::Title)) {
         const ScopedPhase titling(m_diagnostics, Phase::Title);
         set_title();
     }
-    m_selection_overlay.update_ants();
+    if (has_dirty(dirty, ViewDirty::Ants)) m_selection_overlay.update_ants();
 }
 
 std::string UiState::document_name() const {
@@ -540,8 +637,17 @@ PickerWords UiState::picker_words() const {
 
 void UiState::set_title() {
     auto& state = m_window.global<DocumentState>();
-    state.set_title(slint::SharedString(document_name()));
-    state.set_modified(m_controller.history().is_modified());
+    const std::string name = document_name();
+    const bool modified = m_controller.history().is_modified();
+    if (!m_cached_doc.title_valid || m_cached_doc.title != name) {
+        m_cached_doc.title = name;
+        state.set_title(slint::SharedString(name));
+    }
+    if (!m_cached_doc.title_valid || m_cached_doc.modified != modified) {
+        m_cached_doc.modified = modified;
+        state.set_modified(modified);
+    }
+    m_cached_doc.title_valid = true;
 }
 
 void UiState::after_document_change() {

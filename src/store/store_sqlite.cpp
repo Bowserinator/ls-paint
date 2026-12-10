@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <sqlite3.h>
 #include <system_error>
 
@@ -48,7 +49,23 @@ SQLiteStore::SQLiteStore(std::filesystem::path path) : m_path(std::move(path)) {
 }
 
 SQLiteStore::~SQLiteStore() {
-    if (m_db) sqlite3_close(m_db);
+    if (m_db) close_db();
+    clear_active();
+}
+
+std::filesystem::path SQLiteStore::marker_path() const {
+    auto path = m_path;
+    path += ".active";
+    return path;
+}
+
+void SQLiteStore::mark_active() const {
+    std::ofstream marker(marker_path(), std::ios::trunc);
+}
+
+void SQLiteStore::clear_active() const {
+    std::error_code error;
+    std::filesystem::remove(marker_path(), error);
 }
 
 void SQLiteStore::close_db() {
@@ -74,11 +91,13 @@ bool SQLiteStore::connect() {
 
 bool SQLiteStore::create_table() {
     char* error = nullptr;
-    if (sqlite3_exec(m_db, kCreateTableSql, nullptr, nullptr, &error) == SQLITE_OK) return true;
+    const int rc = sqlite3_exec(m_db, kCreateTableSql, nullptr, nullptr, &error);
+    if (rc == SQLITE_OK) return true;
     LSP_LOG_ERROR("SQLiteStore: failed to create table: %s", error ? error : "unknown error");
     sqlite3_free(error);
     close_db();
-    return false;
+    if (means_corruption(rc) && !m_recovered) recover_from_corruption();
+    return m_db != nullptr;
 }
 
 void SQLiteStore::open_db() {
@@ -86,16 +105,18 @@ void SQLiteStore::open_db() {
     const auto parent = m_path.parent_path();
     if (!parent.empty()) std::filesystem::create_directories(parent, error);
 
+    const bool had_db = std::filesystem::exists(m_path, error);
+    const bool crashed_last_run = had_db && std::filesystem::exists(marker_path(), error);
     if (!connect()) return;
 
-    // A damaged file can still open, so it is checked before it is used.
-    if (database_is_corrupt()) {
+    if (crashed_last_run && database_is_corrupt()) {
         LSP_LOG_ERROR("SQLiteStore: '%s' failed integrity check", utf8_from_path(m_path).c_str());
         close_db();
         recover_from_corruption();
+        if (m_db) mark_active();
         return;
     }
-    (void)create_table();
+    if (create_table() && m_db) mark_active();
 }
 
 void SQLiteStore::recover_from_corruption() {
@@ -121,6 +142,8 @@ void SQLiteStore::recover_from_corruption() {
 
     if (!connect() || !create_table()) return;
 
+    m_data.clear();
+    m_persisted.clear();
     m_recovered = true;
     m_backup_path = std::move(backup_path);
 }
@@ -158,8 +181,15 @@ void SQLiteStore::load() {
     if (!m_db) return;
 
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT key, value FROM kv;", -1, &stmt, nullptr) != SQLITE_OK) {
+    const int prepared = sqlite3_prepare_v2(m_db, "SELECT key, value FROM kv;", -1, &stmt, nullptr);
+    if (prepared != SQLITE_OK) {
+        const int code = sqlite3_errcode(m_db);
         LSP_LOG_ERROR("SQLiteStore: failed to prepare select: %s", sqlite3_errmsg(m_db));
+        if (means_corruption(code) && !m_recovered) {
+            close_db();
+            recover_from_corruption();
+            if (m_db) load();
+        }
         return;
     }
 
@@ -174,22 +204,24 @@ void SQLiteStore::load() {
         loaded[std::string(key_text)] = value_text ? std::string(value_text) : std::string();
     }
 
+    sqlite3_finalize(stmt);
     if (step_result != SQLITE_DONE) {
         LSP_LOG_ERROR("SQLiteStore: failed to read every row: %s", sqlite3_errmsg(m_db));
-    } else {
-        m_data = std::move(loaded);
-        m_loaded = true;
+        if (means_corruption(step_result) && !m_recovered) {
+            close_db();
+            recover_from_corruption();
+            if (m_db) load();
+        }
+        return;
     }
-
-    sqlite3_finalize(stmt);
+    m_data = loaded;
+    m_persisted = std::move(loaded);
+    m_loaded = true;
 }
 
 void SQLiteStore::save() const {
-    if (!m_db) return;
-
-    // The cache is written over the whole table, so it has to hold what the
-    // table held: after a failed read it would wipe every other setting.
-    if (!m_loaded) return;
+    if (!m_db || !m_loaded) return;
+    if (m_data == m_persisted) return;
 
     char* err = nullptr;
     if (sqlite3_exec(m_db, "BEGIN IMMEDIATE TRANSACTION;", nullptr, nullptr, &err) != SQLITE_OK) {
@@ -200,42 +232,61 @@ void SQLiteStore::save() const {
     }
 
     bool ok = true;
-
-    if (sqlite3_exec(m_db, "DELETE FROM kv;", nullptr, nullptr, &err) != SQLITE_OK) {
-        LSP_LOG_ERROR("SQLiteStore: failed to clear table: %s", err ? err : "unknown error");
-        sqlite3_free(err);
-        ok = false;
-    }
-
-    sqlite3_stmt* stmt = nullptr;
-    if (ok && sqlite3_prepare_v2(m_db, "INSERT INTO kv (key, value) VALUES (?, ?);", -1, &stmt,
-                                 nullptr) != SQLITE_OK) {
-        LSP_LOG_ERROR("SQLiteStore: failed to prepare insert: %s", sqlite3_errmsg(m_db));
-        ok = false;
-    }
-
-    if (ok) {
-        for (const auto& [key, value] : m_data) {
-            sqlite3_reset(stmt);
-            sqlite3_bind_text(stmt, 1, key.data(), static_cast<int>(key.size()), SQLITE_TRANSIENT);
-            sqlite3_bind_text(stmt, 2, value.data(), static_cast<int>(value.size()), SQLITE_TRANSIENT);
-            if (sqlite3_step(stmt) != SQLITE_DONE) {
-                LSP_LOG_ERROR("SQLiteStore: failed to write key '%s': %s", key.c_str(),
-                             sqlite3_errmsg(m_db));
-                ok = false;
-                break;
-            }
+    sqlite3_stmt* delete_stmt = nullptr;
+    for (const auto& [key, value] : m_persisted) {
+        (void)value;
+        if (m_data.contains(key)) continue;
+        if (!delete_stmt &&
+            sqlite3_prepare_v2(m_db, "DELETE FROM kv WHERE key = ?;", -1, &delete_stmt, nullptr) != SQLITE_OK) {
+            LSP_LOG_ERROR("SQLiteStore: failed to prepare delete: %s", sqlite3_errmsg(m_db));
+            ok = false;
+            break;
+        }
+        sqlite3_reset(delete_stmt);
+        sqlite3_bind_text(delete_stmt, 1, key.data(), static_cast<int>(key.size()), SQLITE_TRANSIENT);
+        if (sqlite3_step(delete_stmt) != SQLITE_DONE) {
+            LSP_LOG_ERROR("SQLiteStore: failed to delete key '%s': %s", key.c_str(), sqlite3_errmsg(m_db));
+            ok = false;
+            break;
         }
     }
-    if (stmt) sqlite3_finalize(stmt);
+    if (delete_stmt) sqlite3_finalize(delete_stmt);
+
+    sqlite3_stmt* upsert_stmt = nullptr;
+    for (const auto& [key, value] : m_data) {
+        if (!ok) break;
+        const auto prev = m_persisted.find(key);
+        if (prev != m_persisted.end() && prev->second == value) continue;
+        if (!upsert_stmt &&
+            sqlite3_prepare_v2(m_db,
+                               "INSERT INTO kv (key, value) VALUES (?, ?) "
+                               "ON CONFLICT(key) DO UPDATE SET value = excluded.value;",
+                               -1, &upsert_stmt, nullptr) != SQLITE_OK) {
+            LSP_LOG_ERROR("SQLiteStore: failed to prepare upsert: %s", sqlite3_errmsg(m_db));
+            ok = false;
+            break;
+        }
+        sqlite3_reset(upsert_stmt);
+        sqlite3_bind_text(upsert_stmt, 1, key.data(), static_cast<int>(key.size()), SQLITE_TRANSIENT);
+        sqlite3_bind_text(upsert_stmt, 2, value.data(), static_cast<int>(value.size()), SQLITE_TRANSIENT);
+        if (sqlite3_step(upsert_stmt) != SQLITE_DONE) {
+            LSP_LOG_ERROR("SQLiteStore: failed to write key '%s': %s", key.c_str(), sqlite3_errmsg(m_db));
+            ok = false;
+            break;
+        }
+    }
+    if (upsert_stmt) sqlite3_finalize(upsert_stmt);
 
     if (ok && sqlite3_exec(m_db, "COMMIT;", nullptr, nullptr, &err) != SQLITE_OK) {
         LSP_LOG_ERROR("SQLiteStore: failed to commit: %s", err ? err : "unknown error");
         sqlite3_free(err);
         ok = false;
     }
-    // A transaction left open would make every later save fail to begin.
-    if (!ok) sqlite3_exec(m_db, "ROLLBACK;", nullptr, nullptr, nullptr);
+    if (ok) {
+        m_persisted = m_data;
+    } else {
+        sqlite3_exec(m_db, "ROLLBACK;", nullptr, nullptr, nullptr);
+    }
 }
 
 }  // namespace lsp

@@ -39,7 +39,7 @@ public:
         std::size_t total = m_pixels.memory_bytes();
         total += m_mask_before.memory_bytes() + m_mask_after.memory_bytes();
         if (m_float_before) total += m_float_before->memory_bytes();
-        if (m_float_after) total += m_float_after->memory_bytes();
+        if (m_float_after) total += m_float_after->memory_bytes_beyond(m_float_before ? &*m_float_before : nullptr);
         return total;
     }
 

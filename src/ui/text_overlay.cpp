@@ -4,6 +4,7 @@
 #include <memory>
 #include <utility>
 
+#include "platform/font_catalog.hpp"
 #include "render/slint_bridge.hpp"
 #include "drawing/tools/text_tool.hpp"
 #include "ui/slint_converters.hpp"
@@ -17,8 +18,6 @@ TextOverlayController::TextOverlayController(AppWindow& window, AppController& c
       m_controller(controller),
       m_diagnostics(diagnostics),
       m_on_refresh(std::move(on_refresh)) {
-    m_font_families = text_font_families();
-    publish_font_families("");
 
     m_window.global<UserState>().on_commit_text([this](const slint::SharedString& text) {
         commit_text(std::string(text));
@@ -34,14 +33,21 @@ TextOverlayController::TextOverlayController(AppWindow& window, AppController& c
         publish_font_families(std::string_view(query));
     });
     m_window.global<FontStyle>().on_family_changed([this] {
-        const auto& style = m_window.global<FontStyle>();
-        style.set_preview_scale(text_preview_scale(std::string_view(style.get_family())));
+        ensure_preview_scale(std::string_view(m_window.global<FontStyle>().get_family()));
     });
-    m_window.global<FontStyle>().set_preview_scale(
-        text_preview_scale(std::string_view(m_window.global<FontStyle>().get_family())));
+}
+
+void TextOverlayController::ensure_preview_scale(std::string_view family) {
+    if (m_preview_scale_family == family) return;
+    m_preview_scale_family = std::string(family);
+    m_window.global<FontStyle>().set_preview_scale(text_preview_scale(family));
 }
 
 void TextOverlayController::publish_font_families(std::string_view query) {
+    if (!m_families_loaded) {
+        m_font_families = text_font_families();
+        m_families_loaded = true;
+    }
     const std::string needle = font_family_key(query);
     auto families = std::make_shared<slint::VectorModel<slint::SharedString>>();
     for (const std::string& family : m_font_families) {
@@ -78,7 +84,9 @@ void TextOverlayController::update_overlay() {
     const TextTool* tool = m_controller.text_tool();
     const TextOverlayState& text = tool != nullptr ? tool->overlay() : TextOverlayState{};
     auto& text_box = m_window.global<TextOverlay>();
-    text_box.set_visible(text.visible);
+    if (!text.visible && !m_text_was_visible) return;
+    if (text.visible) ensure_preview_scale(std::string_view(m_window.global<FontStyle>().get_family()));
+    if (text_box.get_visible() != text.visible) text_box.set_visible(text.visible);
     if (text.visible && !m_text_was_visible) text_box.set_content(slint::SharedString());
     m_text_was_visible = text.visible;
     text_box.set_x(text.origin.x);

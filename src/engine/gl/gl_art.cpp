@@ -32,14 +32,15 @@ bool GlEngine::can_paint_art(const FlatArt& art) const noexcept {
 bool GlEngine::draw_art_layers(gl::GlTexture& target, Point2i origin, const FlatArt& art, bool* drew) {
     const RectI extent{origin.x, origin.y, target.width(), target.height()};
     const gl::Api& api = m_context->api();
+    const bool use_clip = m_clipped && m_clip_texture != nullptr;
     for (const FlatLayer& layer : art.layers) {
-        std::vector<gl::Int> rects;
-        rects.reserve(layer.rects.size() * kRectInts);
+        m_scratch_ints.clear();
+        m_scratch_ints.reserve(layer.rects.size() * kRectInts);
         for (const RectI& raw : layer.rects) {
             const RectI rect = raw.intersected(extent);
-            if (!rect.empty()) rects.insert(rects.end(), {rect.x, rect.y, rect.width, rect.height});
+            if (!rect.empty()) m_scratch_ints.insert(m_scratch_ints.end(), {rect.x, rect.y, rect.width, rect.height});
         }
-        if (rects.empty()) continue;
+        if (m_scratch_ints.empty()) continue;
 
         Pass pass(*m_context, *m_programs->art_rect, target);
         if (!pass.ok()) return false;
@@ -47,12 +48,14 @@ bool GlEngine::draw_art_layers(gl::GlTexture& target, Point2i origin, const Flat
                 static_cast<float>(layer.color.b), static_cast<float>(layer.color.a));
         pass.i2("u_origin", origin.x, origin.y);
         pass.i1("u_clipped", m_clipped ? 1 : 0);
-        pass.texture("u_clip", 0, m_clipped ? *m_clip_texture : *m_dummy);
-        const std::size_t total = rects.size() / kRectInts;
+        pass.i2("u_clip_origin", use_clip ? m_clip_area.x : 0, use_clip ? m_clip_area.y : 0);
+        pass.i2("u_clip_size", use_clip ? m_clip_area.width : 0, use_clip ? m_clip_area.height : 0);
+        pass.texture("u_clip", 0, use_clip ? *m_clip_texture : *m_dummy);
+        const std::size_t total = m_scratch_ints.size() / kRectInts;
         for (std::size_t first = 0; first < total; first += gl_shaders::kArtBatch) {
             const std::size_t count = std::min<std::size_t>(gl_shaders::kArtBatch, total - first);
             api.Uniform4iv(m_programs->art_rect->uniform("u_rects"), static_cast<gl::SizeI>(count),
-                           rects.data() + first * kRectInts);
+                           m_scratch_ints.data() + first * kRectInts);
             pass.draw_instances(static_cast<int>(count));
             if (drew != nullptr) *drew = true;
         }
@@ -68,10 +71,13 @@ bool GlEngine::repair_art(const gl::GlTexture& layer, gl::GlTexture& repaired, P
     if (!pass.ok()) return false;
     const Rgba8 fill = art.layers[0].color;
     const Rgba8 outline = art.layers[1].color;
+    const bool use_clip = m_clipped && m_clip_texture != nullptr;
     pass.texture("u_layer", 0, layer);
-    pass.texture("u_clip", 1, m_clipped ? *m_clip_texture : *m_dummy);
+    pass.texture("u_clip", 1, use_clip ? *m_clip_texture : *m_dummy);
     pass.i1("u_clipped", m_clipped ? 1 : 0);
     pass.i2("u_origin", origin.x, origin.y);
+    pass.i2("u_clip_origin", use_clip ? m_clip_area.x : 0, use_clip ? m_clip_area.y : 0);
+    pass.i2("u_clip_size", use_clip ? m_clip_area.width : 0, use_clip ? m_clip_area.height : 0);
     pass.i4("u_area", area.x - origin.x, area.y - origin.y, std::max(area.width, 0), std::max(area.height, 0));
     pass.i4("u_fill", fill.r, fill.g, fill.b, fill.a);
     pass.i4("u_outline", outline.r, outline.g, outline.b, outline.a);
@@ -91,9 +97,19 @@ std::optional<RectI> GlEngine::paint_art(const FlatArt& art, const SelectionMask
     const bool repairs = repairs_gaps(art);
     std::unique_ptr<gl::GlTexture> drawn;
     std::unique_ptr<gl::GlTexture> repaired;
+    struct ArtPoolGuard {
+        const GlEngine& engine;
+        std::unique_ptr<gl::GlTexture>& drawn;
+        std::unique_ptr<gl::GlTexture>& repaired;
+        ~ArtPoolGuard() {
+            engine.release_texture(drawn);
+            engine.release_texture(repaired);
+        }
+    } pool_guard{*this, drawn, repaired};
+    (void)pool_guard;
     if (repairs) {
-        drawn = gl::GlTexture::create(*m_context, region.width, region.height, kTransparent);
-        repaired = gl::GlTexture::create_uninitialized(*m_context, region.width, region.height);
+        drawn = acquire_cleared_texture(region.width, region.height, kTransparent, true);
+        repaired = acquire_texture(region.width, region.height, true);
         if (!drawn || !repaired) return std::nullopt;
     }
 
@@ -131,11 +147,11 @@ bool GlEngine::show_art(const FlatArt& art, RectI area, const SelectionMask* cli
     const gl::GlContext::Scope scope(*m_context);
     if (!scope.ok() || !load_clip(clip)) return false;
 
-    // A picture of the right size is drawn over again; any other is made anew.
     const auto prepare = [&](std::unique_ptr<gl::GlTexture>& picture) {
         if (picture && picture->width() == area.width && picture->height() == area.height)
             return picture->clear(picture->bounds(), kTransparent);
-        picture = gl::GlTexture::create(*m_context, area.width, area.height, kTransparent);
+        release_texture(picture);
+        picture = acquire_cleared_texture(area.width, area.height, kTransparent, true);
         return picture != nullptr;
     };
     const Point2i origin{area.x, area.y};
@@ -144,26 +160,33 @@ bool GlEngine::show_art(const FlatArt& art, RectI area, const SelectionMask* cli
         drawn = prepare(m_art_drawn) && draw_art_layers(*m_art_drawn, origin, art) &&
                 repair_art(*m_art_drawn, *m_art, origin, art);
     } else if (drawn) {
-        m_art_drawn.reset();
+        release_texture(m_art_drawn);
         drawn = draw_art_layers(*m_art, origin, art);
     }
-    if (!drawn) m_art.reset();
+    if (!drawn) {
+        release_texture(m_art);
+        release_texture(m_art_drawn);
+    }
     return drawn;
 }
 
 TextureHandle GlEngine::art_texture() {
     const gl::GlContext::Scope scope(*m_context);
     if (!m_art || !scope.ok()) return {};
-    // The display draws with the texture from another context.
-    m_context->api().Finish();
-    return TextureHandle{m_art->id(), m_art->width(), m_art->height()};
+    return export_texture(m_art.get(), false);
+}
+
+TextureHandle GlEngine::art_texture_async() {
+    const gl::GlContext::Scope scope(*m_context);
+    if (!m_art || !scope.ok()) return {};
+    return export_texture(m_art.get(), true);
 }
 
 void GlEngine::hide_art() {
     if (!m_art && !m_art_drawn) return;
     const gl::GlContext::Scope scope(*m_context);
-    m_art.reset();
-    m_art_drawn.reset();
+    release_texture(m_art);
+    release_texture(m_art_drawn);
 }
 
 }  // namespace lsp

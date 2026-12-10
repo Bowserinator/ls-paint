@@ -54,6 +54,9 @@ private:
     // Makes sure the table exists, closing the database when it cannot.
     [[nodiscard]] bool create_table();
     void close_db();
+    [[nodiscard]] std::filesystem::path marker_path() const;
+    void mark_active() const;
+    void clear_active() const;
     // True only when the file is known to be damaged. A busy, locked or
     // unreadable file is not: it may be in use by another instance.
     [[nodiscard]] bool database_is_corrupt() const;
@@ -63,6 +66,7 @@ private:
     std::filesystem::path m_path;
     sqlite3* m_db = nullptr;
     std::map<std::string, std::string> m_data;
+    mutable std::map<std::string, std::string> m_persisted;
     bool m_loaded = false;
     bool m_recovered = false;
     std::filesystem::path m_backup_path;

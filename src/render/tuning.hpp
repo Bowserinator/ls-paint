@@ -10,7 +10,14 @@ inline constexpr int kOverviewEdge = kDisplayTileSize;
 inline constexpr int kPreviewGutter = 1;
 inline constexpr int kRenderPrefetchPixels = 128;
 inline constexpr int kRenderMaxEntries = 512;
+// The most the preview cache may hold, and the least it is cut down to.
 inline constexpr std::size_t kPreviewCacheBytes = 256u * 1024u * 1024u;
+inline constexpr std::size_t kPreviewCacheMinBytes = 32u * 1024u * 1024u;
+// The cache is sized to hold this many screenfuls, to leave room for the tiles
+// of the neighbouring zoom levels, the prefetch margin and recent views.
+inline constexpr std::size_t kPreviewCacheScreenfuls = 6;
+// The cache takes at most one part in this many of the memory still available.
+inline constexpr std::size_t kPreviewMemoryShareDivisor = 8;
 // Bytes of the document read in one go while tiles are generated, and the time
 // one pass may spend on it: briefly while the view is being moved, so that
 // moving stays smooth, and longer once it has been still for a moment.

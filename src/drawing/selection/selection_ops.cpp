@@ -5,6 +5,7 @@
 
 #include "core/blend_modes.hpp"
 #include "util/math.hpp"
+#include "util/simd.hpp"
 
 namespace lsp {
 
@@ -29,7 +30,8 @@ PixelBuffer apply_transform(const PixelBuffer& source, ContentTransform transfor
 
 // 0/1 mask bytes packed one per pixel so the mask can travel through the same
 // PixelBuffer transform as the pixels it masks.
-PixelBuffer bytes_to_pixels(const std::vector<std::uint8_t>& bytes, int width, int height) {
+PixelBuffer bytes_to_pixels(const RegionMask& bytes, int width, int height) {
+    if (bytes.full()) return PixelBuffer(width, height, kWhite);
     PixelBuffer pixels(width, height, {0, 0, 0, kChannelMax});
     for (int y = 0; y < height; ++y)
         for (int x = 0; x < width; ++x) {
@@ -47,18 +49,9 @@ std::vector<std::uint8_t> pixels_to_bytes(const PixelBuffer& pixels) {
     return bytes;
 }
 
-// Sets the first `count` pixels of `out` to `fill` wherever `marks` is set.
-void fill_marked(Rgba8* out, const std::uint8_t* marks, int count, Rgba8 fill) {
-    int i = 0;
-    while (i < count) {
-        if (marks[i] == 0) {
-            ++i;
-            continue;
-        }
-        const int start = i;
-        while (i < count && marks[i] != 0) ++i;
-        std::fill(out + start, out + i, fill);
-    }
+LSP_MULTIVERSION
+void invert_row(Rgba8* row, int count) {
+    for (int i = 0; i < count; ++i) row[i] = inverted(row[i]);
 }
 
 // The background color is what shows through wherever a selection used to be,
@@ -67,24 +60,36 @@ void fill_marked(Rgba8* out, const std::uint8_t* marks, int count, Rgba8 fill) {
 void fill_selected(PixelBuffer& pixels, Point2i origin, const SelectionMask& mask, RectI region, Rgba8 fill) {
     region = region.intersected({origin.x, origin.y, pixels.width(), pixels.height()});
     for (int y = region.y; y < region.bottom(); ++y) {
-        Rgba8* out = pixels.row(y - origin.y).data() + (region.x - origin.x);
-        const std::span<const std::uint8_t> cells = mask.row(y);
-        if (cells.empty())
-            std::fill_n(out, region.width, fill);
-        else
-            fill_marked(out, cells.data() + region.x, region.width, fill);
+        Rgba8* row = pixels.row(y - origin.y).data();
+        mask.row(y).for_each_run(region.x, region.right(), [&](int begin, int end) {
+            std::fill(row + (begin - origin.x), row + (end - origin.x), fill);
+        });
     }
 }
 
 // Same fill, driven by region-local 0/1 bytes instead of a document mask — the
 // shape a floating selection was lifted with travels with the float.
-void fill_from_bytes(PixelBuffer& pixels, RectI rect, const std::vector<std::uint8_t>& bytes, RectI region,
-                     Rgba8 fill, Point2i origin = {}) {
+void fill_from_bytes(PixelBuffer& pixels, RectI rect, const RegionMask& bytes, RectI region, Rgba8 fill,
+                     Point2i origin = {}) {
     if (rect.empty() || bytes.empty()) return;
     region = region.intersected({origin.x, origin.y, pixels.width(), pixels.height()}).intersected(rect);
     for (int y = region.y; y < region.bottom(); ++y) {
         Rgba8* out = pixels.row(y - origin.y).data() + (region.x - origin.x);
-        fill_marked(out, bytes.data() + grid_index(region.x - rect.x, y - rect.y, rect.width), region.width, fill);
+        if (bytes.full()) {
+            std::fill_n(out, region.width, fill);
+            continue;
+        }
+        const std::size_t first = grid_index(region.x - rect.x, y - rect.y, rect.width);
+        int i = 0;
+        while (i < region.width) {
+            if (bytes[first + static_cast<std::size_t>(i)] == 0) {
+                ++i;
+                continue;
+            }
+            const int start = i;
+            while (i < region.width && bytes[first + static_cast<std::size_t>(i)] != 0) ++i;
+            std::fill(out + start, out + i, fill);
+        }
     }
 }
 
@@ -97,16 +102,16 @@ bool see_through(const std::optional<Rgba8>& transparent, Rgba8 pixel) {
 // Draws a region-local pixel block into `target` where its mask byte is set.
 // Pixels that are not opaque are laid over what is under them.
 void stamp_from_bytes(PixelBuffer& target, RectI rect, const PixelBuffer& content,
-                      const std::vector<std::uint8_t>& bytes, RectI region,
-                      const std::optional<Rgba8>& transparent, Point2i origin = {}) {
+                      const RegionMask& bytes, RectI region, const std::optional<Rgba8>& transparent,
+                      Point2i origin = {}) {
     if (rect.empty() || content.width() <= 0 || bytes.empty()) return;
     region = region.intersected({origin.x, origin.y, target.width(), target.height()}).intersected(rect);
     for (int y = region.y; y < region.bottom(); ++y) {
         const std::span<const Rgba8> from = content.row(y - rect.y);
-        const std::uint8_t* marks = bytes.data() + grid_index(0, y - rect.y, rect.width);
+        const std::size_t marks = grid_index(0, y - rect.y, rect.width);
         const std::span<Rgba8> onto = target.row(y - origin.y);
         for (int x = region.x; x < region.right(); ++x) {
-            if (!marks[x - rect.x]) continue;
+            if (!bytes[marks + static_cast<std::size_t>(x - rect.x)]) continue;
             const Rgba8 pixel = from[static_cast<std::size_t>(x - rect.x)];
             if (see_through(transparent, pixel) || pixel.a == 0) continue;
             Rgba8& under = onto[static_cast<std::size_t>(x - origin.x)];
@@ -115,15 +120,15 @@ void stamp_from_bytes(PixelBuffer& target, RectI rect, const PixelBuffer& conten
     }
 }
 
-std::vector<std::uint8_t> resample(const std::vector<std::uint8_t>& source, int source_width, int source_height,
-                                   int width, int height) {
+RegionMask resample(const RegionMask& source, int source_width, int source_height, int width, int height) {
     if (width <= 0 || height <= 0 || source_width <= 0 || source_height <= 0 || source.empty()) return {};
+    if (source.full()) return RegionMask::filled(static_cast<std::size_t>(width) * height);
     std::vector<std::uint8_t> result(static_cast<std::size_t>(width) * height, 0);
     for (int y = 0; y < height; ++y) {
         const int source_y = nearest_source_index(y, source_height, height);
         for (int x = 0; x < width; ++x) {
             result[grid_index(x, y, width)] =
-                source[grid_index(nearest_source_index(x, source_width, width), source_y, source_width)];
+                source[grid_index(nearest_source_index(x, source_width, width), source_y, source_width)] ? 1 : 0;
         }
     }
     return result;
@@ -140,8 +145,7 @@ struct TurnedBlock {
 // sampled from the single pixel its centre lands on, the way a rescale samples,
 // so a turn never softens an edge. A destination that came from outside the
 // block, or from a pixel the mask leaves out, stays unset.
-TurnedBlock turned_block(const PixelBuffer& source, const std::vector<std::uint8_t>& source_mask,
-                         float radians) {
+TurnedBlock turned_block(const PixelBuffer& source, const RegionMask& source_mask, float radians) {
     // A quarter turn has to come out exactly as the right-angle transform does,
     // which turn_by() takes care of.
     const auto [straight, square] = turn_by(radians);
@@ -214,14 +218,22 @@ void bake_turn(FloatingContents& contents) {
 
 }  // namespace
 
-void invert_colors(PixelBuffer& pixels, const SelectionMask& mask, RectI region) {
-    region = region.intersected(pixels.bounds());
-    for (int y = region.y; y < region.bottom(); ++y)
-        for (int x = region.x; x < region.right(); ++x) {
-            if (mask.active() && !mask.contains(x, y)) continue;
-            Rgba8& pixel = pixels.at(x, y);
-            pixel = inverted(pixel);
+void invert_colors(PixelBuffer& pixels, const SelectionMask& mask, RectI region, Point2i origin) {
+    const RectI held{origin.x, origin.y, pixels.width(), pixels.height()};
+    region = region.intersected(held);
+    if (region.empty()) return;
+    const bool masked = mask.active() && !mask.empty();
+    for (int y = region.y; y < region.bottom(); ++y) {
+        Rgba8* row = pixels.row(y - origin.y).data() + (region.x - origin.x);
+        if (!masked) {
+            invert_row(row, region.width);
+            continue;
         }
+        const MaskRow cells = mask.row(y);
+        if (cells.unrestricted()) continue;
+        cells.for_each_run(region.x, region.right(),
+                           [&](int begin, int end) { invert_row(row + (begin - region.x), end - begin); });
+    }
 }
 
 PixelBuffer with_color_cleared(const PixelBuffer& pixels, Rgba8 color) {
@@ -323,13 +335,13 @@ FloatingContents float_block(PixelBuffer content, std::vector<std::uint8_t> mask
     if (content.width() <= 0 || content.height() <= 0) return contents;
 
     const std::size_t count = static_cast<std::size_t>(content.width()) * content.height();
-    if (mask.size() != count) mask.assign(count, 1);
+    const RegionMask cells = mask.size() == count ? RegionMask(std::move(mask)) : RegionMask::filled(count);
 
     contents.position = RectI{x, y, content.width(), content.height()};
     contents.source = content;
-    contents.source_mask = mask;
+    contents.source_mask = cells;
     contents.content = std::move(content);
-    contents.mask = std::move(mask);
+    contents.mask = cells;
     return contents;
 }
 
@@ -360,7 +372,7 @@ void lift_contents(const PixelBuffer& pixels, const SelectionMask& mask,
 
     FloatingContents contents;
     contents.position = bounds;
-    contents.mask = mask.extract_region(bounds);
+    contents.mask = mask.region_mask(bounds);
     contents.source_mask = contents.mask;
     contents.content = pixels.copy_region({bounds.x - origin.x, bounds.y - origin.y, bounds.width, bounds.height});
     contents.source = contents.content;
@@ -397,9 +409,11 @@ SelectionEdit transform_contents(const PixelBuffer& pixels, SelectionMask& mask,
     const int source_width = contents.source.width();
     const int source_height = contents.source.height();
     const PixelBuffer transformed_source = apply_transform(contents.source, transform);
-    const std::vector<std::uint8_t> transformed_source_mask =
-        pixels_to_bytes(apply_transform(bytes_to_pixels(contents.source_mask, source_width, source_height),
-                                        transform));
+    const RegionMask transformed_source_mask =
+        contents.source_mask.full()
+            ? RegionMask::filled(static_cast<std::size_t>(transformed_source.width()) * transformed_source.height())
+            : RegionMask(pixels_to_bytes(
+                  apply_transform(bytes_to_pixels(contents.source_mask, source_width, source_height), transform)));
     const PixelBuffer transformed_content = apply_transform(contents.content, transform);
 
     contents.source = transformed_source;
@@ -435,7 +449,7 @@ SelectionEdit rotate_contents(const PixelBuffer& pixels, SelectionMask& mask,
         contents.source.width() == base_width && contents.source.height() == base_height;
     const PixelBuffer base_pixels =
         laid_out ? contents.source : contents.source.scaled(base_width, base_height);
-    const std::vector<std::uint8_t> base_mask =
+    const RegionMask base_mask =
         laid_out ? contents.source_mask
                  : resample(contents.source_mask, contents.source.width(), contents.source.height(),
                             base_width, base_height);
@@ -521,8 +535,7 @@ SelectionEdit resize_selection(SelectionMask& mask, std::optional<FloatingConten
         // earlier one: squashing and then stretching back restores the pixels
         // it started with instead of magnifying the thinned copy.
         const PixelBuffer& sample = contents.source.width() > 0 ? contents.source : contents.content;
-        const std::vector<std::uint8_t>& sample_mask =
-            contents.source_mask.empty() ? contents.mask : contents.source_mask;
+        const RegionMask& sample_mask = contents.source_mask.empty() ? contents.mask : contents.source_mask;
         contents.content = sample.scaled(new_bounds.width, new_bounds.height);
         contents.mask = resample(sample_mask, sample.width(), sample.height(), new_bounds.width,
                                  new_bounds.height);
@@ -530,10 +543,9 @@ SelectionEdit resize_selection(SelectionMask& mask, std::optional<FloatingConten
         sync_mask(mask, contents);
     } else {
         const RectI old_bounds = mask.bounds();
-        const std::vector<std::uint8_t> bytes =
-            resample(mask.extract_region(old_bounds), old_bounds.width, old_bounds.height, new_bounds.width,
-                     new_bounds.height);
-        mask.assign_region(new_bounds, bytes);
+        const RegionMask cells = resample(mask.region_mask(old_bounds), old_bounds.width, old_bounds.height,
+                                          new_bounds.width, new_bounds.height);
+        mask.assign_region(new_bounds, cells);
     }
 
     return finish_float_edit(std::move(edit), mask, floating);

@@ -89,13 +89,11 @@ void GlProgram::use() const {
     m_context.api().UseProgram(m_id);
 }
 
-Int GlProgram::uniform(const char* name) const {
-    const GlContext::Scope scope(m_context);
-    if (!scope.ok()) return -1;
-    const auto known = m_uniforms.find(name);
-    if (known != m_uniforms.end()) return known->second;
-    const Int location = m_context.api().GetUniformLocation(m_id, name);
-    m_uniforms.emplace(name, location);
+Int GlProgram::uniform(std::string_view name) const {
+    if (const auto known = m_uniforms.find(name); known != m_uniforms.end()) return known->second;
+    std::string key(name);
+    const Int location = m_context.api().GetUniformLocation(m_id, key.c_str());
+    m_uniforms.emplace(std::move(key), location);
     return location;
 }
 

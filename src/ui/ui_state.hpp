@@ -13,10 +13,12 @@
 #include "render/canvas_presenter.hpp"
 #include "ui/color_dialog.hpp"
 #include "ui/dialogs.hpp"
+#include "ui/file_picker.hpp"
 #include "ui/messages.hpp"
 #include "ui/selection_overlay.hpp"
 #include "ui/settings_sync.hpp"
 #include "ui/text_overlay.hpp"
+#include "ui/view_sync.hpp"
 #include "util/diag/debug_stats.hpp"
 
 namespace lsp {
@@ -44,8 +46,8 @@ private:
     void sync_shape_style();
     void sync_zoom();
     void do_restyle_shape();
-    void refresh();
-    void refresh_throttled(bool hover_only);
+    void refresh(ViewDirty dirty = ViewDirty::All);
+    void refresh_throttled(ViewDirty dirty);
     void refresh_move();
     void refresh_hover();
     void apply_zoom(float zoom);
@@ -95,10 +97,28 @@ private:
     DebugStats::Clock::time_point m_lag_expected;
     DebugStats::Clock::time_point m_debug_totals_at;
     Counters::Values m_debug_totals{};
+    struct CachedDocumentState {
+        bool valid = false;
+        bool title_valid = false;
+        int canvas_width = 0;
+        int canvas_height = 0;
+        bool transparent_background = false;
+        bool has_selection = false;
+        bool has_clipboard = false;
+        int selection_x = 0;
+        int selection_y = 0;
+        int selection_width = 0;
+        int selection_height = 0;
+        std::string title;
+        bool modified = false;
+    };
+
+    slint::Timer m_trace_timer;
     slint::Timer m_move_timer;
     std::chrono::steady_clock::time_point m_last_refresh;
     bool m_move_pending = false;
-    bool m_move_hover_only = false;
+    ViewSync m_view_sync;
+    CachedDocumentState m_cached_doc;
     bool m_system_clipboard = false;
     std::chrono::steady_clock::time_point m_last_press;
     Point2f m_last_press_position;
@@ -106,6 +126,7 @@ private:
     ToolId m_last_tool = ToolId::Pencil;
     std::filesystem::path m_pending_path;
     PointerHistory m_pointer_history;
+    std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
 };
 
 }  // namespace lsp

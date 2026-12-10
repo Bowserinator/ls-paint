@@ -1,8 +1,8 @@
 #pragma once
 
 #include <filesystem>
-#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,7 +10,8 @@
 
 #include "appwindow.h"
 #include "drawing/brushes/brush.hpp"
-#include "store/settings_repository.hpp"
+#include "platform/screen_geometry.hpp"
+#include "store/settings/repository.hpp"
 #include "ui/color_dialog.hpp"
 #include "ui/dialogs.hpp"
 #include "ui/text_overlay.hpp"
@@ -22,7 +23,7 @@ namespace lsp {
 class SettingsSync {
 public:
     SettingsSync(AppWindow& window, ColorDialogController& colors, DialogsController& dialogs,
-                 TextOverlayController& text, std::function<void()> on_tick);
+                 TextOverlayController& text);
 
     void start();
     void load();
@@ -55,16 +56,23 @@ private:
     };
 
     void watch();
+    [[nodiscard]] bool has_stored_geometry() const;
     [[nodiscard]] SettingsSnapshot current_settings() const;
+    [[nodiscard]] bool settings_match_stored() const;
+    [[nodiscard]] const ScreenGeometry& screens_for_scale(float scale) const;
 
     AppWindow& m_window;
     ColorDialogController& m_colors;
     DialogsController& m_dialogs;
     TextOverlayController& m_text;
-    std::function<void()> m_on_tick;
     std::unique_ptr<SettingsRepository> m_settings;
     slint::Timer m_settings_timer;
     SettingsSnapshot m_stored_settings;
+    mutable std::optional<ScreenGeometry> m_cached_screens;
+    mutable float m_cached_screen_scale = 0.0f;
+    bool m_geometry_restored = false;
+    float m_restored_scale = 0.0f;
+    bool m_geometry_saved = false;
     std::vector<std::filesystem::path> m_recent_files;
     std::filesystem::path m_last_directory;
 };

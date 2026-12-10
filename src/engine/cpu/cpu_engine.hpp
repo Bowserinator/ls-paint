@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "engine/cpu/brush_engine.hpp"
+#include "core/dirty_regions.hpp"
 #include "core/document/engine_port.hpp"
 #include "util/geometry.hpp"
 
@@ -47,6 +48,7 @@ public:
     void present() override {}
 
     [[nodiscard]] std::optional<RectI> take_dirty_region() override;
+    [[nodiscard]] std::vector<RectI> take_dirty_regions() override;
 
 private:
     void mark_dirty(RectI region);
@@ -55,7 +57,7 @@ private:
     }
 
     PixelBuffer m_pixels;
-    RectI m_dirty;
+    DirtyRegions m_dirty;
 
     // The canvas as it was when recording began, and the squares changed since.
     bool m_recording = false;

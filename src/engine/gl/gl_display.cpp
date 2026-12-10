@@ -17,13 +17,15 @@ bool GlEngine::preview_resize(SelectionMask& selection, FloatingContents& floati
 void GlEngine::set_floating(const FloatingContents* contents, std::optional<Rgba8> transparent) {
     if (contents == nullptr || contents->empty()) {
         if (!m_floating) return;
-        m_display_stale = m_display_stale.united(floating_footprint());
-        m_levels_stale = bounds();
+        const RectI before = floating_footprint();
         m_floating = false;
         m_floating_state = {};
-        m_floating_content.reset();
-        m_floating_mask.reset();
-        m_floating_origin.reset();
+        release_texture(m_floating_content);
+        release_texture(m_floating_mask);
+        release_texture(m_floating_origin);
+        m_display.reset();
+        m_display_stale.clear();
+        mark_levels_stale(before);
         return;
     }
 
@@ -36,23 +38,34 @@ void GlEngine::set_floating(const FloatingContents* contents, std::optional<Rgba
 
     bool ok = true;
     if (!same_content) {
-        m_floating_content = gl::GlTexture::create_uninitialized(*m_context, contents->content.width(),
-                                                                 contents->content.height());
+        if (!m_floating_content || m_floating_content->format() != gl::GlTexture::Format::Rgba8 ||
+            m_floating_content->width() != contents->content.width() ||
+            m_floating_content->height() != contents->content.height()) {
+            release_texture(m_floating_content);
+            m_floating_content = acquire_texture(contents->content.width(), contents->content.height(), true);
+        }
         ok = m_floating_content && m_floating_content->upload(contents->content.bounds(), contents->content);
     }
+    std::vector<std::uint8_t> scratch;
     if (ok && !same_mask)
-        ok = upload_mask(m_floating_mask, contents->content.width(), contents->content.height(), contents->mask);
+        ok = upload_mask(m_floating_mask, contents->content.width(), contents->content.height(),
+                         contents->mask.cells(scratch));
     if (ok && !same_origin) {
-        m_floating_origin.reset();
+        release_texture(m_floating_origin);
         if (!contents->origin.empty() && !contents->origin_mask.empty())
             ok = upload_mask(m_floating_origin, contents->origin.width, contents->origin.height,
-                             contents->origin_mask);
+                             contents->origin_mask.cells(scratch));
     }
     if (!ok) {
         LSP_LOG_WARN("the graphics card cannot hold the floating selection");
         m_floating = false;
         m_floating_state = {};
-        m_display_stale = m_display_stale.united(before);
+        release_texture(m_floating_content);
+        release_texture(m_floating_mask);
+        release_texture(m_floating_origin);
+        m_display.reset();
+        m_display_stale.clear();
+        mark_levels_stale(before);
         return;
     }
 
@@ -67,11 +80,17 @@ void GlEngine::set_floating(const FloatingContents* contents, std::optional<Rgba
     state.fill = contents->fill;
     // The display has not been following the canvas while nothing floated, so
     // all of it is brought up to date when the contents first lift.
-    if (!m_floating) m_display_stale = bounds();
+    if (!m_floating) {
+        m_display_stale.clear();
+        m_display_stale.add(bounds());
+    }
     m_floating = true;
     m_transparent = transparent;
-    m_display_stale = m_display_stale.united(before).united(floating_footprint());
-    m_levels_stale = m_levels_stale.united(before).united(floating_footprint());
+    const RectI after = floating_footprint();
+    m_display_stale.add(before);
+    m_display_stale.add(after);
+    mark_levels_stale(before);
+    mark_levels_stale(after);
 }
 
 void GlEngine::compose(RectI region) const {
@@ -103,8 +122,12 @@ PixelBuffer GlEngine::read_display(RectI region) const {
     if (!m_floating) return m_canvas->read(region);
     // The whole of the stale part is brought up to date, not just the part that
     // is read, so the picture the display holds stays whole.
-    compose(m_display_stale.united(region));
-    m_display_stale = {};
+    if (!m_display || m_display->width() != width() || m_display->height() != height()) {
+        compose(bounds());
+    } else {
+        for (const RectI& rect : m_display_stale.rects()) compose(rect);
+    }
+    m_display_stale.clear();
     return m_display ? m_display->read(region) : m_canvas->read(region);
 }
 
@@ -112,15 +135,21 @@ PixelBuffer GlEngine::read_reduced(RectI area, int factor) const {
     area = area.intersected(bounds());
     if (area.empty() || factor < 2) return {};
     if (m_floating) {
-        compose(m_display_stale.united(area));
-        m_display_stale = {};
+        if (!m_display || m_display->width() != width() || m_display->height() != height()) {
+            compose(bounds());
+        } else {
+            for (const RectI& rect : m_display_stale.rects()) compose(rect);
+        }
+        m_display_stale.clear();
         if (!m_display) return {};
     }
     const int columns = ceil_div(area.width, factor);
     const int rows = ceil_div(area.height, factor);
     if (!m_reduced || m_reduced->width() < columns || m_reduced->height() < rows) {
-        m_reduced = gl::GlTexture::create_uninitialized(*m_context, std::max(columns, m_reduced ? m_reduced->width() : 0),
-                                                        std::max(rows, m_reduced ? m_reduced->height() : 0));
+        const int wide = std::max(columns, m_reduced ? m_reduced->width() : 0);
+        const int high = std::max(rows, m_reduced ? m_reduced->height() : 0);
+        release_texture(m_reduced);
+        m_reduced = acquire_texture(wide, high, false);
         if (!m_reduced) return {};
     }
     {
@@ -136,82 +165,122 @@ PixelBuffer GlEngine::read_reduced(RectI area, int factor) const {
 }
 
 void GlEngine::present() {
-    if (!m_floating || m_display_stale.empty()) return;
-    compose(m_display_stale);
-    m_display_stale = {};
+    if (!m_floating) return;
+    if (!m_display || m_display->width() != width() || m_display->height() != height()) {
+        compose(bounds());
+        m_display_stale.clear();
+        return;
+    }
+    if (m_display_stale.empty()) return;
+    for (const RectI& rect : m_display_stale.rects()) compose(rect);
+    m_display_stale.clear();
 }
 
-void GlEngine::update_levels(int levels) {
-    while (static_cast<int>(m_levels.size()) < levels) {
-        const int level = static_cast<int>(m_levels.size()) + 1;
-        const int factor = 1 << level;
-        m_levels.push_back(
-            gl::GlTexture::create_uninitialized(*m_context, ceil_div(width(), factor), ceil_div(height(), factor)));
-        m_level_whole.push_back(true);
+void GlEngine::update_levels(int level) {
+    if (level <= 0) return;
+    const RectI whole = bounds();
+    while (static_cast<int>(m_levels.size()) < level) {
+        m_levels.push_back(nullptr);
+        DirtyRegions stale;
+        stale.add(whole);
+        m_level_stale.push_back(std::move(stale));
     }
+    if (m_translucent) {
+        while (static_cast<int>(m_weighted_levels.size()) < level) {
+            m_weighted_levels.push_back(nullptr);
+            DirtyRegions stale;
+            stale.add(whole);
+            m_weighted_levels_stale.push_back(std::move(stale));
+        }
+    }
+
+    const auto cells_for = [](const DirtyRegions& regions, int factor, RectI target_bounds) {
+        DirtyRegions out;
+        for (const RectI& region : regions.rects()) {
+            const int x0 = region.x / factor;
+            const int y0 = region.y / factor;
+            const int x1 = ceil_div(region.right(), factor);
+            const int y1 = ceil_div(region.bottom(), factor);
+            out.add(RectI{x0, y0, x1 - x0, y1 - y0}.intersected(target_bounds));
+        }
+        return out;
+    };
+
     const gl::GlTexture* source = m_floating && m_display ? m_display.get() : m_canvas.get();
-    RectI stale = m_levels_stale;
     int source_width = width();
     int source_height = height();
-    for (int level = 1; level <= levels; ++level) {
-        gl::GlTexture* target = m_levels[static_cast<std::size_t>(level - 1)].get();
-        if (target == nullptr) return;
-        const std::size_t index = static_cast<std::size_t>(level - 1);
-        // The cells of this level that the changed pixels fall in.
-        RectI cells = m_level_whole[index] ? RectI{0, 0, target->width(), target->height()}
-                                           : RectI{stale.x / 2, stale.y / 2, ceil_div(stale.right(), 2) - stale.x / 2,
-                                                   ceil_div(stale.bottom(), 2) - stale.y / 2};
-        cells = cells.intersected({0, 0, target->width(), target->height()});
-        stale = stale.empty() ? RectI{} : cells;
-        if (m_level_whole[index]) stale = cells;
-        m_level_whole[index] = false;
-        if (!cells.empty()) {
-            Pass pass(*m_context, *m_programs->reduce, *target);
-            if (!pass.ok()) return;
-            pass.texture("u_source", 0, *source);
-            pass.i4("u_area", 0, 0, source_width, source_height);
-            pass.i1("u_factor", 2);
-            pass.i1("u_premultiply", 0);
-            pass.draw(cells);
-        }
-        if (m_translucent) {
-            if (m_weighted_levels.size() <= index) m_weighted_levels.resize(index + 1);
-            std::unique_ptr<gl::GlTexture>& weighted = m_weighted_levels[index];
-            RectI redo = cells;
-            if (!weighted) {
-                weighted = gl::GlTexture::create_uninitialized(*m_context, target->width(), target->height());
-                redo = {0, 0, target->width(), target->height()};
+    for (int current = 1; current <= level; ++current) {
+        const std::size_t index = static_cast<std::size_t>(current - 1);
+        const int factor = 1 << current;
+        const int level_w = ceil_div(width(), factor);
+        const int level_h = ceil_div(height(), factor);
+        const RectI level_bounds{0, 0, level_w, level_h};
+        const bool build_plain = current < level || !m_translucent;
+        gl::GlTexture* target = m_levels[index].get();
+        if (build_plain) {
+            if (target == nullptr) {
+                m_levels[index] = gl::GlTexture::create_uninitialized(*m_context, level_w, level_h);
+                target = m_levels[index].get();
+                if (target == nullptr) return;
+                m_level_stale[index].clear();
+                m_level_stale[index].add(whole);
             }
-            if (weighted && !redo.empty()) {
-                Pass pass(*m_context, *m_programs->reduce, *weighted);
-                if (!pass.ok()) return;
-                pass.texture("u_source", 0, *source);
-                pass.i4("u_area", 0, 0, source_width, source_height);
-                pass.i1("u_factor", 2);
-                pass.i1("u_premultiply", 1);
-                pass.draw(redo);
+            if (!m_level_stale[index].empty()) {
+                const DirtyRegions cells = cells_for(m_level_stale[index], factor, level_bounds);
+                if (!cells.empty()) {
+                    Pass pass(*m_context, *m_programs->reduce, *target);
+                    if (!pass.ok()) return;
+                    pass.texture("u_source", 0, *source);
+                    pass.i4("u_area", 0, 0, source_width, source_height);
+                    pass.i1("u_factor", 2);
+                    pass.i1("u_premultiply", 0);
+                    for (const RectI& rect : cells.rects()) pass.draw(rect);
+                }
+                m_level_stale[index].clear();
+            }
+        }
+        if (m_translucent && current == level) {
+            std::unique_ptr<gl::GlTexture>& weighted = m_weighted_levels[index];
+            if (!weighted) {
+                weighted = gl::GlTexture::create_uninitialized(*m_context, level_w, level_h);
+                m_weighted_levels_stale[index].clear();
+                m_weighted_levels_stale[index].add(whole);
+            }
+            if (weighted && !m_weighted_levels_stale[index].empty()) {
+                const DirtyRegions redo = cells_for(m_weighted_levels_stale[index], factor, level_bounds);
+                if (!redo.empty()) {
+                    Pass pass(*m_context, *m_programs->reduce, *weighted);
+                    if (!pass.ok()) return;
+                    pass.texture("u_source", 0, *source);
+                    pass.i4("u_area", 0, 0, source_width, source_height);
+                    pass.i1("u_factor", 2);
+                    pass.i1("u_premultiply", 1);
+                    for (const RectI& rect : redo.rects()) pass.draw(rect);
+                }
+                m_weighted_levels_stale[index].clear();
             }
         }
         source = target;
-        source_width = target->width();
-        source_height = target->height();
+        source_width = level_w;
+        source_height = level_h;
     }
 }
 
-void GlEngine::update_weighted(RectI region) {
-    region = region.intersected(bounds());
+void GlEngine::update_weighted() {
     if (!m_weighted || m_weighted->width() != width() || m_weighted->height() != height()) {
         m_weighted = gl::GlTexture::create_uninitialized(*m_context, width(), height());
-        region = bounds();
+        m_weighted_stale.clear();
+        m_weighted_stale.add(bounds());
     }
-    if (!m_weighted || region.empty()) return;
+    if (!m_weighted || m_weighted_stale.empty()) return;
     Pass pass(*m_context, *m_programs->reduce, *m_weighted);
     if (!pass.ok()) return;
     pass.texture("u_source", 0, m_floating && m_display ? *m_display : *m_canvas);
     pass.i4("u_area", 0, 0, width(), height());
     pass.i1("u_factor", 1);
     pass.i1("u_premultiply", 1);
-    pass.draw(region);
+    for (const RectI& region : m_weighted_stale.rects()) pass.draw(region);
+    m_weighted_stale.clear();
 }
 
 void GlEngine::set_translucent(bool translucent) {
@@ -219,21 +288,47 @@ void GlEngine::set_translucent(bool translucent) {
     m_translucent = translucent;
     const gl::GlContext::Scope scope(*m_context);
     m_weighted.reset();
+    m_weighted_stale.clear();
     m_weighted_levels.clear();
+    m_weighted_levels_stale.clear();
+    if (m_translucent) m_weighted_stale.add(bounds());
 }
 
-TextureHandle GlEngine::texture(int level) {
+TextureHandle GlEngine::export_texture(const gl::GlTexture* shown, bool async) {
+    if (shown == nullptr) return {};
+    const gl::Api& api = m_context->api();
+    gl::Sync sync = nullptr;
+    {
+        const Scoped timed(*m_telemetry, Step::GpuWait);
+        sync = api.FenceSync(gl::kSyncGpuCommandsComplete, 0);
+        if (sync != nullptr) {
+            if (async) {
+                api.Flush();
+                return TextureHandle{shown->id(), shown->width(), shown->height(),
+                                     reinterpret_cast<std::uintptr_t>(sync)};
+            }
+            (void)api.ClientWaitSync(sync, gl::kSyncFlushCommandsBit, gl::kTimeoutIgnored);
+            api.DeleteSync(sync);
+        } else {
+            api.Finish();
+        }
+    }
+    return TextureHandle{shown->id(), shown->width(), shown->height()};
+}
+
+TextureHandle GlEngine::prepare_display_texture(int level, bool async) {
     const gl::GlContext::Scope scope(*m_context);
     if (!scope.ok()) return {};
     present();
     level = std::max(0, level);
     {
         const Scoped timed(*m_telemetry, Step::Levels);
-        // Every copy that exists is kept up to date, not only the one asked for.
-        if (level > 0 || !m_levels.empty()) update_levels(std::max(level, static_cast<int>(m_levels.size())));
-        if (m_translucent) update_weighted(m_levels_stale);
+        if (level > 0) {
+            update_levels(level);
+        } else if (m_translucent) {
+            update_weighted();
+        }
     }
-    m_levels_stale = {};
     const std::size_t copy = static_cast<std::size_t>(std::max(level - 1, 0));
     const gl::GlTexture* shown = nullptr;
     if (level == 0) {
@@ -241,16 +336,25 @@ TextureHandle GlEngine::texture(int level) {
     } else if (m_translucent) {
         shown = copy < m_weighted_levels.size() ? m_weighted_levels[copy].get() : nullptr;
     } else {
-        shown = m_levels[copy].get();
+        shown = copy < m_levels.size() ? m_levels[copy].get() : nullptr;
     }
-    if (shown == nullptr) return {};
-    // Whoever draws with the texture does so from another context, so what was
-    // drawn here has to have finished first.
-    {
-        const Scoped timed(*m_telemetry, Step::GpuWait);
-        m_context->api().Finish();
-    }
-    return TextureHandle{shown->id(), shown->width(), shown->height()};
+    return export_texture(shown, async);
+}
+
+TextureHandle GlEngine::texture(int level) {
+    return prepare_display_texture(level, false);
+}
+
+TextureHandle GlEngine::texture_async(int level) {
+    return prepare_display_texture(level, true);
+}
+
+void GlEngine::wait_texture_sync(const TextureHandle& handle) {
+    if (handle.sync == 0) return;
+    const auto sync = reinterpret_cast<gl::Sync>(handle.sync);
+    const gl::Api& api = m_context->api();
+    api.WaitSync(sync, 0, gl::kTimeoutIgnored);
+    api.DeleteSync(sync);
 }
 
 }  // namespace lsp

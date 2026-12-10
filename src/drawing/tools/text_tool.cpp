@@ -3,12 +3,16 @@
 #include "util/strings.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -242,6 +246,11 @@ struct GlyphBitmap {
     int y = 0;
 };
 
+// How many pixels a bold glyph is widened by.
+int bold_passes(bool bold, float size) {
+    return bold ? std::max(1, round_to_int(size / kBoldPixelsPerSize)) : 0;
+}
+
 // Applies the faux italic shear and bold dilation to a glyph's coverage. The
 // shear shifts a row further right the higher it sits above the baseline, and
 // the dilation widens every row to the right, so both grow the bitmap.
@@ -252,7 +261,7 @@ GlyphBitmap shape_glyph(const unsigned char* raw, int width, int height, int x_o
         return italic ? std::max(0, round_to_int(-y * kItalicSlant)) : 0;
     };
     const int shear = shear_at(y_offset);
-    const int passes = bold ? std::max(1, round_to_int(size / kBoldPixelsPerSize)) : 0;
+    const int passes = bold_passes(bold, size);
     glyph.width = width + shear + passes;
     glyph.height = height;
     glyph.x = x_offset;
@@ -282,6 +291,69 @@ GlyphBitmap shape_glyph(const unsigned char* raw, int width, int height, int x_o
             }
         }
     }
+    return glyph;
+}
+
+// What makes one shaped glyph differ from another.
+struct GlyphKey {
+    const LoadedFont* font = nullptr;
+    std::uint32_t scale_bits = 0;
+    std::uint32_t codepoint = 0;
+    int bold_passes = 0;
+    bool italic = false;
+
+    friend bool operator==(const GlyphKey&, const GlyphKey&) = default;
+};
+
+struct GlyphKeyHash {
+    std::size_t operator()(const GlyphKey& key) const noexcept {
+        std::size_t hash = std::hash<const void*>{}(key.font);
+        const auto mix = [&hash](std::size_t value) { hash ^= value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2); };
+        mix(key.scale_bits);
+        mix(key.codepoint);
+        mix(static_cast<std::size_t>(key.bold_passes));
+        mix(key.italic ? 1u : 0u);
+        return hash;
+    }
+};
+
+// Shaped glyphs already drawn, so typing into a text box does not rasterize
+// the whole block again for every key. The cache starts over once it holds more
+// than this many bytes of coverage.
+constexpr std::size_t kGlyphCacheBytes = 8u * 1024u * 1024u;
+
+// The coverage of `codepoint` in `face`, shaped for the style. Empty for a
+// glyph with no marks.
+std::shared_ptr<const GlyphBitmap> shaped_glyph(const GlyphFace& face, std::uint32_t codepoint, bool bold,
+                                                bool italic, float size) {
+    static std::mutex lock;
+    static std::unordered_map<GlyphKey, std::shared_ptr<const GlyphBitmap>, GlyphKeyHash> cache;
+    static std::size_t cached_bytes = 0;
+
+    const GlyphKey key{face.font, std::bit_cast<std::uint32_t>(face.scale), codepoint, bold_passes(bold, size), italic};
+    {
+        const std::lock_guard guard(lock);
+        if (const auto found = cache.find(key); found != cache.end()) return found->second;
+    }
+
+    auto glyph = std::make_shared<GlyphBitmap>();
+    int width = 0;
+    int height = 0;
+    int x_offset = 0;
+    int y_offset = 0;
+    unsigned char* raw = stbtt_GetCodepointBitmap(&face.font->info, face.scale, face.scale,
+                                                  static_cast<int>(codepoint), &width, &height, &x_offset, &y_offset);
+    if (raw != nullptr) {
+        *glyph = shape_glyph(raw, width, height, x_offset, y_offset, bold, italic, size);
+        stbtt_FreeBitmap(raw, nullptr);
+    }
+
+    const std::lock_guard guard(lock);
+    if (cached_bytes > kGlyphCacheBytes) {
+        cache.clear();
+        cached_bytes = 0;
+    }
+    if (cache.emplace(key, glyph).second) cached_bytes += glyph->coverage.size();
     return glyph;
 }
 
@@ -387,6 +459,82 @@ TextCaret text_caret(std::string_view text, std::size_t byte_offset, const TextO
     return caret;
 }
 
+RectI text_draw_bounds(Point2f origin, std::string_view text, const TextOptions& options,
+                       std::span<const TextStyle> styles, ByteRange selection) {
+    const LoadedFont* font = load_font(options.family);
+    if (font == nullptr || text.empty() || options.size <= 0) return {};
+
+    const float scale = stbtt_ScaleForPixelHeight(&font->info, options.size);
+    int ascent = 0;
+    int descent = 0;
+    int line_gap = 0;
+    stbtt_GetFontVMetrics(&font->info, &ascent, &descent, &line_gap);
+    const int line_height = text_line_height(options);
+
+    const int left = round_to_int(origin.x);
+    int pen_x = left;
+    int pen_y = round_to_int(origin.y + static_cast<float>(ascent) * scale);
+    int line_top = pen_y - round_to_int(static_cast<float>(ascent) * scale);
+    const int mark_thickness = std::max(1, round_to_int(options.size * kMarkThickness));
+    const int underline_drop = std::max(1, round_to_int(options.size * kUnderlineDrop));
+    const int strike_rise = round_to_int(options.size * kStrikeRise);
+    const TextStyle plain{options.bold, options.italic, options.underline, options.strikethrough, Rgba8{}};
+
+    RectI touched;
+    std::size_t index = 0;
+    while (index < text.size()) {
+        int previous = 0;
+        const LoadedFont* previous_font = nullptr;
+        bool wrapped = false;
+        while (index < text.size()) {
+            const std::size_t first_byte = index;
+            const std::uint32_t codepoint = next_codepoint(text, index);
+            if (codepoint == '\n') {
+                wrapped = true;
+                break;
+            }
+
+            const GlyphFace face = face_for(*font, scale, codepoint);
+            const PenMove move = pen_move_for(face, previous_font, previous, codepoint);
+            pen_x += move.kern;
+            const int pen_start = pen_x;
+            const int advance_px = move.advance;
+            const bool selected = first_byte >= selection.begin && first_byte < selection.end;
+            if (advance_px > 0 && (selected || options.opaque_background))
+                touched = touched.united({pen_start, line_top, advance_px, line_height});
+
+            const TextStyle style = first_byte < styles.size() ? styles[first_byte] : plain;
+            int x0 = 0;
+            int y0 = 0;
+            int x1 = 0;
+            int y1 = 0;
+            stbtt_GetCodepointBitmapBox(&face.font->info, static_cast<int>(codepoint), face.scale, face.scale, &x0,
+                                        &y0, &x1, &y1);
+            const int shear = style.italic ? std::max(0, round_to_int(-y0 * kItalicSlant)) : 0;
+            const int passes = style.bold ? std::max(1, round_to_int(options.size / kBoldPixelsPerSize)) : 0;
+            const int glyph_w = (x1 - x0) + shear + passes;
+            const int glyph_h = y1 - y0;
+            if (glyph_w > 0 && glyph_h > 0) touched = touched.united({pen_start + x0, pen_y + y0, glyph_w, glyph_h});
+
+            if (advance_px > 0) {
+                if (style.underline)
+                    touched = touched.united({pen_start, pen_y + underline_drop, advance_px, mark_thickness});
+                if (style.strikethrough)
+                    touched = touched.united({pen_start, pen_y - strike_rise, advance_px, mark_thickness});
+            }
+
+            pen_x += advance_px;
+            previous = static_cast<int>(codepoint);
+            previous_font = face.font;
+        }
+        if (!wrapped) break;
+        pen_x = left;
+        pen_y += line_height;
+        line_top += line_height;
+    }
+    return touched;
+}
+
 RectI draw_text(raster::Target target, Point2f origin, std::string_view text,
                 const TextOptions& options, Rgba8 color, std::span<const TextStyle> styles,
                 ByteRange selection) {
@@ -462,26 +610,13 @@ RectI draw_text(raster::Target target, Point2f origin, std::string_view text,
         }
 
         for (const Placed& placed : line) {
-            int width = 0;
-            int height = 0;
-            int x_offset = 0;
-            int y_offset = 0;
-            unsigned char* raw = stbtt_GetCodepointBitmap(&placed.face.font->info, placed.face.scale,
-                                                          placed.face.scale,
-                                                          static_cast<int>(placed.codepoint), &width,
-                                                          &height, &x_offset, &y_offset);
-            if (raw != nullptr) {
-                const GlyphBitmap glyph = shape_glyph(raw, width, height, x_offset, y_offset,
-                                                      placed.style.bold, placed.style.italic, options.size);
-                if (glyph.width > 0 && glyph.height > 0) {
-                    const RectI box{placed.pen_x + glyph.x, pen_y + glyph.y, glyph.width,
-                                    glyph.height};
-                    raster::draw_glyph(target, box.x, box.y, glyph.width, glyph.height, glyph.width,
-                                       glyph.coverage.data(), placed.style.color);
-                    touched = touched.united(box);
-                }
-                stbtt_FreeBitmap(raw, nullptr);
-            }
+            const std::shared_ptr<const GlyphBitmap> glyph = shaped_glyph(
+                placed.face, placed.codepoint, placed.style.bold, placed.style.italic, options.size);
+            if (glyph->width <= 0 || glyph->height <= 0) continue;
+            const RectI box{placed.pen_x + glyph->x, pen_y + glyph->y, glyph->width, glyph->height};
+            raster::draw_glyph(target, box.x, box.y, glyph->width, glyph->height, glyph->width,
+                               glyph->coverage.data(), placed.style.color);
+            touched = touched.united(box);
         }
 
         // The marks follow the glyphs, so a descender cannot cut the rule.
@@ -500,7 +635,7 @@ RectI draw_text(raster::Target target, Point2f origin, std::string_view text,
         pen_y += line_height;
         line_top += line_height;
     }
-    return touched.intersected(target.pixels.bounds());
+    return touched.intersected(target.bounds());
 }
 
 std::vector<TextStyle> restyled_after_edit(std::string_view before, std::string_view after,

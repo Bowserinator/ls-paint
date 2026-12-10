@@ -14,7 +14,7 @@
 #include "drawing/selection/selection_ops.hpp"
 #include "drawing/tools/tool.hpp"
 #include "drawing/tools/tool_options.hpp"
-#include "util/color.hpp"
+#include "core/color.hpp"
 #include "util/types.hpp"
 
 namespace lsp {

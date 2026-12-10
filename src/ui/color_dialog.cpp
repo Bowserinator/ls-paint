@@ -7,8 +7,9 @@
 
 #include "ui/defaults.hpp"
 #include "ui/slint_converters.hpp"
-#include "util/color.hpp"
+#include "core/color.hpp"
 #include "util/math.hpp"
+#include "util/strings.hpp"
 
 namespace lsp {
 

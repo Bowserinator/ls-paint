@@ -19,6 +19,7 @@ void main() {
 inline constexpr int kStampBatch = 64;
 inline constexpr const char* kStampVertex = R"(uniform ivec4 u_rect;
 uniform ivec2 u_target;
+uniform ivec2 u_target_origin;
 uniform int u_instanced;
 uniform ivec4 u_areas[64];
 uniform ivec4 u_centers[64];
@@ -27,7 +28,7 @@ void main() {
     ivec4 rect = u_instanced != 0 ? u_areas[gl_InstanceID] : u_rect;
     v_twice_center = u_instanced != 0 ? u_centers[gl_InstanceID].xy : ivec2(0);
     vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-    vec2 pixel = vec2(rect.xy) + corner * vec2(rect.zw);
+    vec2 pixel = vec2(rect.xy - u_target_origin) + corner * vec2(rect.zw);
     gl_Position = vec4(pixel / vec2(u_target) * 2.0 - 1.0, 0.0, 1.0);
 }
 )";
@@ -67,8 +68,13 @@ uniform int u_seed;
 uniform int u_salt;
 uniform vec4 u_paint;    // in bytes
 uniform vec2 u_push;
+uniform ivec2 u_target_origin;
+uniform ivec2 u_clip_origin;
+uniform ivec2 u_clip_size;
 uniform ivec2 u_before_origin;
 uniform ivec2 u_before_size;
+uniform ivec2 u_blurred_origin;
+uniform ivec2 u_laid_origin;
 
 flat in ivec2 v_twice_center;
 uniform sampler2D u_clip;
@@ -222,8 +228,13 @@ vec4 warped(vec2 position) {
 }
 
 void main() {
-    ivec2 pixel = ivec2(gl_FragCoord.xy);
-    if (u_clipped != 0 && texelFetch(u_clip, pixel, 0).a < 0.5) discard;
+    ivec2 pixel = ivec2(gl_FragCoord.xy) + u_target_origin;
+    if (u_clipped != 0) {
+        ivec2 clip_at = pixel - u_clip_origin;
+        if (clip_at.x < 0 || clip_at.y < 0 || clip_at.x >= u_clip_size.x || clip_at.y >= u_clip_size.y ||
+            texelFetch(u_clip, clip_at, 0).r < 0.5)
+            discard;
+    }
 
     float ink = 1.0;
     float shade = 0.0;
@@ -245,7 +256,7 @@ void main() {
             result = vec4(float(wanted) / 255.0, 0.0, 0.0, 0.0);
             return;
         }
-        int laid = int(byte_round(texelFetch(u_laid, pixel, 0).r));
+        int laid = int(byte_round(texelFetch(u_laid, pixel - u_laid_origin, 0).r));
         if (wanted <= laid) discard;
         float before = float(laid) / 255.0;
         ink = (float(wanted) / 255.0 - before) / (1.0 - before);
@@ -260,7 +271,7 @@ void main() {
         result = warped(vec2(float(local.x) + 0.5 - u_push.x * ink, float(local.y) + 0.5 - u_push.y * ink));
         return;
     }
-    if (u_kind == 1) color = texelFetch(u_blurred, pixel, 0);
+    if (u_kind == 1) color = texelFetch(u_blurred, pixel - u_blurred_origin, 0);
     if (ink >= 1.0 && u_blend != 2) {
         result = color;
         return;
@@ -323,13 +334,21 @@ inline constexpr const char* kFillInit = R"(uniform sampler2D u_canvas;
 uniform sampler2D u_clip;
 uniform ivec4 u_replaced;   // the colour to replace, in bytes
 uniform ivec2 u_seed;
+uniform ivec2 u_origin;
+uniform ivec2 u_clip_origin;
+uniform ivec2 u_clip_size;
 uniform int u_clipped;
 out vec4 result;
 void main() {
-    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    ivec2 pixel = ivec2(gl_FragCoord.xy) + u_origin;
     ivec4 value = ivec4(texelFetch(u_canvas, pixel, 0) * 255.0 + 0.5);
     bool fillable = value == u_replaced;
-    if (fillable && u_clipped != 0 && texelFetch(u_clip, pixel, 0).a < 0.5) fillable = false;
+    if (fillable && u_clipped != 0) {
+        ivec2 clip_at = pixel - u_clip_origin;
+        if (clip_at.x < 0 || clip_at.y < 0 || clip_at.x >= u_clip_size.x || clip_at.y >= u_clip_size.y ||
+            texelFetch(u_clip, clip_at, 0).r < 0.5)
+            fillable = false;
+    }
     bool seed = fillable && pixel == u_seed;
     result = vec4(fillable ? 1.0 : 0.0, seed ? 1.0 : 0.0, 0.0, 0.0);
 }
@@ -481,10 +500,11 @@ void main() {
 
 // Lays the colour over what a flood fill reached.
 inline constexpr const char* kFillPaint = R"(uniform sampler2D u_base;
+uniform ivec2 u_origin;
 uniform vec4 u_color;
 out vec4 result;
 void main() {
-    if (texelFetch(u_base, ivec2(gl_FragCoord.xy), 0).g < 0.5) discard;
+    if (texelFetch(u_base, ivec2(gl_FragCoord.xy) - u_origin, 0).g < 0.5) discard;
     result = u_color;
 }
 )";
@@ -511,14 +531,14 @@ void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
     vec4 shown = texelFetch(u_canvas, pixel, 0);
     ivec2 lifted = pixel - u_origin.xy;
-    if (u_has_origin != 0 && within(lifted, u_origin) && texelFetch(u_origin_mask, lifted, 0).a > 0.5)
+    if (u_has_origin != 0 && within(lifted, u_origin) && texelFetch(u_origin_mask, lifted, 0).r > 0.5)
         shown = u_fill;
     ivec2 placed = pixel - u_position.xy;
     if (within(placed, u_position)) {
         // The same cell a rescale of the contents to u_position would copy.
         placed = placed * u_content_size / u_position.zw;
     }
-    if (within(pixel - u_position.xy, u_position) && texelFetch(u_mask, placed, 0).a > 0.5) {
+    if (within(pixel - u_position.xy, u_position) && texelFetch(u_mask, placed, 0).r > 0.5) {
         vec4 block = texelFetch(u_content, placed, 0);
         bool see_through = u_transparent.w != 0 &&
                            (block.a == 0.0 || ivec3(block.rgb * 255.0 + 0.5) == u_transparent.xyz);
@@ -592,10 +612,17 @@ inline constexpr const char* kArtRect = R"(uniform vec4 u_color;   // in bytes
 uniform sampler2D u_clip;
 uniform int u_clipped;
 uniform ivec2 u_origin;
+uniform ivec2 u_clip_origin;
+uniform ivec2 u_clip_size;
 out vec4 result;
 void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
-    if (u_clipped != 0 && texelFetch(u_clip, pixel + u_origin, 0).a < 0.5) discard;
+    if (u_clipped != 0) {
+        ivec2 clip_at = pixel + u_origin - u_clip_origin;
+        if (clip_at.x < 0 || clip_at.y < 0 || clip_at.x >= u_clip_size.x || clip_at.y >= u_clip_size.y ||
+            texelFetch(u_clip, clip_at, 0).r < 0.5)
+            discard;
+    }
     result = u_color / 255.0;
 }
 )";
@@ -607,6 +634,8 @@ inline constexpr const char* kArtRepair = R"(uniform sampler2D u_layer;
 uniform sampler2D u_clip;
 uniform int u_clipped;
 uniform ivec2 u_origin;   // of the layer on the canvas
+uniform ivec2 u_clip_origin;
+uniform ivec2 u_clip_size;
 uniform ivec4 u_area;     // where the repair works, in the layer
 uniform ivec4 u_fill;     // the colors, in bytes
 uniform ivec4 u_outline;
@@ -626,7 +655,12 @@ void main() {
     ivec2 low = u_area.xy;
     ivec2 high = u_area.xy + u_area.zw;
     if (pixel.x < low.x || pixel.y < low.y || pixel.x >= high.x || pixel.y >= high.y) return;
-    if (u_clipped != 0 && texelFetch(u_clip, pixel + u_origin, 0).a < 0.5) return;
+    if (u_clipped != 0) {
+        ivec2 clip_at = pixel + u_origin - u_clip_origin;
+        if (clip_at.x < 0 || clip_at.y < 0 || clip_at.x >= u_clip_size.x || clip_at.y >= u_clip_size.y ||
+            texelFetch(u_clip, clip_at, 0).r < 0.5)
+            return;
+    }
 
     bool left_fill = false, left_outline = false, right_fill = false, right_outline = false;
     bool up_fill = false, up_outline = false, down_fill = false, down_outline = false;
@@ -666,6 +700,32 @@ void main() {
     vec4 value = texelFetch(u_layer, ivec2(gl_FragCoord.xy) - u_origin, 0);
     if (value.a <= 0.0) discard;
     result = value;
+}
+)";
+
+// Applies an exact right-angle rotation, flip, or nearest-neighbor scale.
+inline constexpr const char* kTransform = R"(uniform sampler2D u_source;
+uniform ivec2 u_source_size;
+uniform ivec2 u_target;
+uniform int u_mode;
+out vec4 result;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    ivec2 s = p;
+    if (u_mode == 0) {
+        s = ivec2(p.y, u_source_size.y - 1 - p.x);
+    } else if (u_mode == 1) {
+        s = ivec2(u_source_size.x - 1 - p.y, p.x);
+    } else if (u_mode == 2) {
+        s = ivec2(u_source_size.x - 1 - p.x, u_source_size.y - 1 - p.y);
+    } else if (u_mode == 3) {
+        s = ivec2(u_source_size.x - 1 - p.x, p.y);
+    } else if (u_mode == 4) {
+        s = ivec2(p.x, u_source_size.y - 1 - p.y);
+    } else {
+        s = min(u_source_size - 1, (p * u_source_size) / u_target);
+    }
+    result = texelFetch(u_source, s, 0);
 }
 )";
 

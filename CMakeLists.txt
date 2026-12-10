@@ -5,6 +5,19 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+option(LSP_ENABLE_CCACHE "Use ccache as compiler launcher when available" ON)
+option(LSP_ENABLE_LTO "Enable link-time optimization in Release builds" ON)
+option(LSP_ENABLE_PCH "Enable precompiled headers for core C++ targets" ON)
+option(LSP_STRIP_RELEASE "Strip symbols from ls_paint in Release builds" ON)
+
+if(LSP_ENABLE_CCACHE AND NOT CMAKE_C_COMPILER_LAUNCHER AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    find_program(_lsp_ccache ccache)
+    if(_lsp_ccache)
+        set(CMAKE_C_COMPILER_LAUNCHER "${_lsp_ccache}")
+        set(CMAKE_CXX_COMPILER_LAUNCHER "${_lsp_ccache}")
+    endif()
+endif()
+
 # A plain `cmake -B build` leaves the build type empty, which compiles the
 # brush engine and the preview cache with no optimisation at all.
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -129,6 +142,28 @@ endif()
 # else pays to rebuild it.
 add_library(sqlite3 STATIC third_party/sqlite3/sqlite3.c)
 target_include_directories(sqlite3 SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/sqlite3)
+target_compile_definitions(sqlite3 PRIVATE
+    SQLITE_DEFAULT_MEMSTATUS=0
+    SQLITE_DQS=0
+    SQLITE_LIKE_DOESNT_MATCH_BLOBS
+    SQLITE_MAX_EXPR_DEPTH=0
+    SQLITE_OMIT_COMPLETE
+    SQLITE_OMIT_DECLTYPE
+    SQLITE_OMIT_DEPRECATED
+    SQLITE_OMIT_LOAD_EXTENSION
+    SQLITE_OMIT_PROGRESS_CALLBACK
+    SQLITE_OMIT_SHARED_CACHE
+    SQLITE_OMIT_TCL_VARIABLE
+    SQLITE_OMIT_UTF16
+    SQLITE_THREADSAFE=2
+)
+if(NOT MSVC)
+    target_compile_options(sqlite3 PRIVATE
+        $<$<CONFIG:Release>:-Os>
+        $<$<CONFIG:Release>:-ffunction-sections>
+        $<$<CONFIG:Release>:-fdata-sections>
+    )
+endif()
 
 find_package(Threads REQUIRED)
 
@@ -145,6 +180,7 @@ add_library(lsp_platform STATIC
     src/platform/file_open.cpp
     src/platform/font_catalog.cpp
     src/platform/language.cpp
+    src/platform/memory_info.cpp
     src/platform/native_file_dialog.cpp
     src/platform/path_text.cpp
     src/platform/platform_paths.cpp
@@ -355,15 +391,67 @@ set(_lsp_compiled_targets
     lsp_app
     ls_paint
 )
-if(MSVC)
+set_property(TARGET ${_lsp_compiled_targets} PROPERTY UNITY_BUILD OFF)
+
+if(LSP_ENABLE_LTO)
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT _lsp_ipo_cxx OUTPUT _lsp_ipo_cxx_error LANGUAGES CXX)
+    if(_lsp_ipo_cxx)
+        set_property(TARGET ${_lsp_compiled_targets} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+    endif()
+    check_ipo_supported(RESULT _lsp_ipo_c OUTPUT _lsp_ipo_c_error LANGUAGES C)
+    if(_lsp_ipo_c)
+        set_property(TARGET sqlite3 PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+    endif()
+endif()
+
+if(LSP_ENABLE_PCH)
+    foreach(target lsp_domain lsp_file lsp_store lsp_engine lsp_render_cache lsp_app ls_paint)
+        target_precompile_headers(${target} PRIVATE
+            <algorithm>
+            <cmath>
+            <cstddef>
+            <cstdint>
+            <memory>
+            <span>
+            <string>
+            <string_view>
+            <vector>
+            "src/util/types.hpp"
+            "src/util/math.hpp"
+            "src/util/geometry.hpp"
+            "src/core/limits.hpp"
+            "src/core/pixel_buffer.hpp"
+        )
+    endforeach()
+endif()
+
+if(MSVC AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
     foreach(target ${_lsp_compiled_targets})
         # Source and string literals are UTF-8, which the path conversions assume.
         target_compile_options(${target} PRIVATE /W4 /utf-8)
     endforeach()
+    target_link_options(ls_paint PRIVATE $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
 else()
     foreach(target ${_lsp_compiled_targets})
-        target_compile_options(${target} PRIVATE -Wall -Wextra)
+        target_compile_options(${target} PRIVATE
+            -Wall
+            -Wextra
+            $<$<CONFIG:Release>:-ffunction-sections>
+            $<$<CONFIG:Release>:-fdata-sections>
+        )
     endforeach()
+    if(APPLE)
+        target_link_options(ls_paint PRIVATE
+            $<$<CONFIG:Release>:-Wl,-dead_strip>
+            $<$<AND:$<CONFIG:Release>,$<BOOL:${LSP_STRIP_RELEASE}>>:-Wl,-x>
+        )
+    else()
+        target_link_options(ls_paint PRIVATE
+            $<$<CONFIG:Release>:-Wl,--gc-sections>
+            $<$<AND:$<CONFIG:Release>,$<BOOL:${LSP_STRIP_RELEASE}>>:-Wl,-s>
+        )
+    endif()
 endif()
 
 if (WIN32)

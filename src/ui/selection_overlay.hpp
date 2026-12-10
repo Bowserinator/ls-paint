@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -30,10 +32,16 @@ public:
     void update_ants();
 
 private:
+    static constexpr int kAntPhasePeriod = 6;
+
+    void sync_ants_timer(bool needed);
+    void advance_ant_phase();
     void publish_hover_color();
     void publish_cursor_overlay();
     void publish_grips(std::vector<SelectionGrip> grips);
     void publish_ant_edges(const RectI& box, const std::optional<RectI>& clip);
+    void publish_ant_edges_phase();
+    void publish_ant_dashes_phase();
     void clear_ant_edges();
     void clear_ant_dashes();
 
@@ -44,7 +52,49 @@ private:
         bool horizontal = true;
         int first_step = 0;
         int sign = 1;
-        std::vector<std::optional<slint::Image>> frames;
+        std::array<std::optional<slint::Image>, kAntPhasePeriod> frames;
+    };
+
+    struct AntOutline {
+        std::vector<Point2f> points;
+        bool closed = false;
+    };
+
+    struct AntDashFrame {
+        std::shared_ptr<slint::VectorModel<SelectionDash>> dark;
+        std::shared_ptr<slint::VectorModel<SelectionDash>> light;
+    };
+
+    struct AntsInputKey {
+        bool valid = false;
+        bool visible = false;
+        bool drawing = false;
+        bool shape_gripped = false;
+        bool text_gripped = false;
+        bool dragging = false;
+        std::uint64_t selection_revision = 0;
+        RectI bounds;
+        bool has_floating = false;
+        float floating_rotation = 0.0f;
+        RectI turn_bounds;
+        bool lassoing = false;
+        std::size_t lasso_count = 0;
+        float lasso_last_x = 0.0f;
+        float lasso_last_y = 0.0f;
+        ETool tool = ETool::PENCIL;
+        RectI text_box;
+        std::uint64_t shape_revision = 0;
+        bool shape_framed = false;
+        RectI shape_frame;
+        float shape_rotation = 0.0f;
+        std::size_t shape_points = 0;
+        float scale = 0.0f;
+        float view_x = 0.0f;
+        float view_y = 0.0f;
+        float view_w = 0.0f;
+        float view_h = 0.0f;
+
+        friend bool operator==(const AntsInputKey&, const AntsInputKey&) = default;
     };
 
     AppWindow& m_window;
@@ -62,8 +112,15 @@ private:
     bool m_hover_valid = false;
     int m_ant_phase = 0;
     std::vector<float> m_ants_key;
+    std::vector<AntOutline> m_ant_outlines;
+    std::optional<RectI> m_ant_clip;
+    std::array<AntDashFrame, kAntPhasePeriod> m_ant_dash_frames;
+    int m_ant_dashes_phase = -1;
     bool m_ants_visible = false;
+    bool m_ants_edges_shown = false;
     bool m_ants_dashes_shown = false;
+    bool m_ants_clip_eligible = false;
+    AntsInputKey m_ants_input;
     std::vector<AntEdge> m_ant_edges;
     std::vector<int> m_ant_edges_key;
     int m_ant_edges_phase = -1;

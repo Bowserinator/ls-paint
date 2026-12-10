@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "core/document_source.hpp"
 #include "render/slint_bridge.hpp"
 #include "drawing/selection/selection_ops.hpp"
 #include "drawing/tools/selection_handles.hpp"
@@ -14,7 +15,7 @@
 #include "ui/cursor_overlay.hpp"
 #include "ui/cursor_types.hpp"
 #include "ui/slint_converters.hpp"
-#include "util/color.hpp"
+#include "core/color.hpp"
 #include "util/math.hpp"
 #include "util/strings.hpp"
 
@@ -24,7 +25,6 @@ namespace {
 
 constexpr int kAntSegment = 3;
 constexpr auto kAntTick = std::chrono::milliseconds(80);
-constexpr int kAntPhaseWrap = 1 << 20;
 constexpr float kAntClipLength = 4096.0f;
 constexpr int kAntClipMargin = 128;
 
@@ -240,10 +240,28 @@ SelectionOverlayController::SelectionOverlayController(AppWindow& window, AppCon
     m_window.global<ShapeOverlay>().set_patches(m_shape_patches);
     m_ant_edge_model = std::make_shared<slint::VectorModel<SelectionEdge>>();
     m_window.global<DocumentState>().set_ants_edges(m_ant_edge_model);
-    m_ants_timer.start(slint::TimerMode::Repeated, kAntTick, [this] {
-        m_ant_phase = (m_ant_phase + 1) % kAntPhaseWrap;
-        update_ants();
-    });
+}
+
+void SelectionOverlayController::sync_ants_timer(bool needed) {
+    if (needed == m_ants_timer.running()) return;
+    if (needed) {
+        m_ants_timer.start(slint::TimerMode::Repeated, kAntTick, [this] { advance_ant_phase(); });
+    } else {
+        m_ants_timer.stop();
+    }
+}
+
+void SelectionOverlayController::advance_ant_phase() {
+    if (!m_ants_visible) {
+        sync_ants_timer(false);
+        return;
+    }
+    m_ant_phase = (m_ant_phase + 1) % kAntPhasePeriod;
+    if (m_ants_edges_shown) {
+        publish_ant_edges_phase();
+    } else if (m_ants_dashes_shown) {
+        publish_ant_dashes_phase();
+    }
 }
 
 void SelectionOverlayController::update_hover() {
@@ -375,15 +393,22 @@ void SelectionOverlayController::publish_grips(std::vector<SelectionGrip> grips)
 }
 
 void SelectionOverlayController::clear_ant_dashes() {
-    if (!m_ants_dashes_shown) return;
+    if (!m_ants_dashes_shown && m_ants_key.empty()) return;
+    const bool was_shown = m_ants_dashes_shown;
     m_ants_dashes_shown = false;
+    m_ant_dashes_phase = -1;
+    m_ant_dash_frames = {};
+    m_ant_outlines.clear();
+    m_ant_clip.reset();
     m_ants_key.clear();
+    if (!was_shown) return;
     auto& state = m_window.global<DocumentState>();
     state.set_ants_dark(std::make_shared<slint::VectorModel<SelectionDash>>(std::vector<SelectionDash>{}));
     state.set_ants_light(std::make_shared<slint::VectorModel<SelectionDash>>(std::vector<SelectionDash>{}));
 }
 
 void SelectionOverlayController::clear_ant_edges() {
+    m_ants_edges_shown = false;
     m_ant_edges.clear();
     m_ant_edges_key.clear();
     m_ant_edges_phase = -1;
@@ -422,7 +447,6 @@ void SelectionOverlayController::publish_ant_edges(const RectI& box, const std::
             edge.length = high - low;
             edge.first_step = base + sign * (low - start);
             edge.sign = sign;
-            edge.frames.resize(static_cast<std::size_t>(kAntSegment) * 2);
             m_ant_edges.push_back(std::move(edge));
         };
         add(true, top, left, across, 0, 1);
@@ -432,7 +456,12 @@ void SelectionOverlayController::publish_ant_edges(const RectI& box, const std::
         m_ant_edges_phase = -1;
     }
 
-    const int phase = m_ant_phase % (kAntSegment * 2);
+    m_ants_edges_shown = true;
+    publish_ant_edges_phase();
+}
+
+void SelectionOverlayController::publish_ant_edges_phase() {
+    const int phase = m_ant_phase % kAntPhasePeriod;
     if (phase == m_ant_edges_phase) return;
     m_ant_edges_phase = phase;
 
@@ -453,16 +482,38 @@ void SelectionOverlayController::publish_ant_edges(const RectI& box, const std::
     m_window.global<DocumentState>().set_ants_edges(m_ant_edge_model);
 }
 
+void SelectionOverlayController::publish_ant_dashes_phase() {
+    const int phase = m_ant_phase % kAntPhasePeriod;
+    if (m_ants_dashes_shown && phase == m_ant_dashes_phase) return;
+    AntDashFrame& frame = m_ant_dash_frames[static_cast<std::size_t>(phase)];
+    if (!frame.dark) {
+        std::vector<SelectionDash> dark;
+        std::vector<SelectionDash> light;
+        for (const AntOutline& outline : m_ant_outlines) {
+            append_ant_runs(outline.points, outline.closed, phase, kAntSegment,
+                            m_ant_clip ? &*m_ant_clip : nullptr, dark, light);
+        }
+        frame.dark = std::make_shared<slint::VectorModel<SelectionDash>>(std::move(dark));
+        frame.light = std::make_shared<slint::VectorModel<SelectionDash>>(std::move(light));
+    }
+    auto& state = m_window.global<DocumentState>();
+    state.set_ants_dark(frame.dark);
+    state.set_ants_light(frame.light);
+    m_ant_dashes_phase = phase;
+    m_ants_dashes_shown = true;
+}
+
 void SelectionOverlayController::update_ants() {
     const ScopedPhase timing(m_diagnostics, Phase::Ants);
-    auto& state = m_window.global<DocumentState>();
     const CanvasDocument& document = m_controller.document();
     const SelectionMask& selection = document.selection();
     const RectI bounds = selection.bounds();
     const bool visible = selection.active() && !bounds.empty();
 
     const SelectionTool* selection_tool = m_controller.selection_tool();
-    const bool lassoing = selection_tool != nullptr && selection_tool->preview_points().size() >= 2;
+    const std::vector<Point2f>* preview_points =
+        selection_tool != nullptr ? &selection_tool->preview_points() : nullptr;
+    const bool lassoing = preview_points != nullptr && preview_points->size() >= 2;
 
     const ETool tool = m_window.global<UserState>().get_selected_tool();
     const TextTool* text_tool = m_controller.text_tool();
@@ -475,63 +526,111 @@ void SelectionOverlayController::update_ants() {
 
     const bool framed = shape_gripped && shape.frame.has_value();
     const bool drawing = lassoing || framed;
+    const bool show_ants = visible || drawing;
     const bool gripping = (visible && tool == ETool::SELECTION) || text_gripped || shape_gripped;
 
-    const ToolInteraction interaction = m_controller.tool_interaction(tool_from_slint(tool));
-    auto& resize_state = m_window.global<ResizeOverlay>();
-    const EResizeCursor resize_cursor =
-        gripping ? resize_cursor_to_slint(resize_cursor_for(interaction.resize_handle)) : EResizeCursor::NONE;
-    if (resize_state.get_cursor() != resize_cursor) resize_state.set_cursor(resize_cursor);
+    if (gripping || m_move_hover || m_move_active || m_rotate_hover || m_rotate_active) {
+        const ToolInteraction interaction = m_controller.tool_interaction(tool_from_slint(tool));
+        auto& resize_state = m_window.global<ResizeOverlay>();
+        const EResizeCursor resize_cursor =
+            gripping ? resize_cursor_to_slint(resize_cursor_for(interaction.resize_handle)) : EResizeCursor::NONE;
+        if (resize_state.get_cursor() != resize_cursor) resize_state.set_cursor(resize_cursor);
 
-    if (interaction.move_hover != m_move_hover || interaction.move_dragging != m_move_active) {
-        m_move_hover = interaction.move_hover;
-        m_move_active = interaction.move_dragging;
-        auto& overlay = m_window.global<MoveOverlay>();
-        overlay.set_hover(interaction.move_hover);
-        overlay.set_dragging(interaction.move_dragging);
-    }
-
-    std::vector<SelectionGrip> text_grips;
-    std::vector<float> text_grips_key;
-    if (text_gripped) {
-        const RectI box = text_box_bounds(text);
-        const float device_scale = m_window.global<UserState>().get_zoom() * m_canvas.device_ratio();
-        const bool dragging = m_controller.input().active();
-        if (dragging || (box.width >= kMinHandleSpan && box.height >= kMinHandleSpan)) {
-            text_grips = grip_centres(box, device_scale);
-            text_grips_key = {static_cast<float>(box.x), static_cast<float>(box.y), static_cast<float>(box.width),
-                              static_cast<float>(box.height), device_scale};
+        if (interaction.move_hover != m_move_hover || interaction.move_dragging != m_move_active) {
+            m_move_hover = interaction.move_hover;
+            m_move_active = interaction.move_dragging;
+            auto& overlay = m_window.global<MoveOverlay>();
+            overlay.set_hover(interaction.move_hover);
+            overlay.set_dragging(interaction.move_dragging);
         }
+
+        if (interaction.rotate_hover != m_rotate_hover || interaction.rotate_active != m_rotate_active) {
+            m_rotate_hover = interaction.rotate_hover;
+            m_rotate_active = interaction.rotate_active;
+            auto& zone = m_window.global<RotateOverlay>();
+            zone.set_hover(interaction.rotate_hover);
+            zone.set_rotating(interaction.rotate_active);
+        }
+        auto& zone = m_window.global<RotateOverlay>();
+        if (zone.get_centre_x() != interaction.rotate_centre.x) zone.set_centre_x(interaction.rotate_centre.x);
+        if (zone.get_centre_y() != interaction.rotate_centre.y) zone.set_centre_y(interaction.rotate_centre.y);
+    } else {
+        auto& resize_state = m_window.global<ResizeOverlay>();
+        if (resize_state.get_cursor() != EResizeCursor::NONE) resize_state.set_cursor(EResizeCursor::NONE);
     }
 
-    if (!visible && !drawing && !shape_gripped) {
-        if (m_ants_visible) {
+    sync_ants_timer(show_ants);
+
+    const float ratio = m_canvas.device_ratio();
+    const float scale = m_window.global<UserState>().get_zoom() * ratio;
+    const bool dragging = m_controller.input().active();
+    const RectI text_box = text_gripped ? text_box_bounds(text) : RectI{};
+
+    if (!show_ants && !shape_gripped) {
+        if (m_ants_input.valid || m_ants_visible || m_ants_edges_shown || m_ants_dashes_shown) {
             m_ants_visible = false;
+            m_ants_clip_eligible = false;
+            m_ants_input = {};
             clear_ant_dashes();
             clear_ant_edges();
-            m_ants_key.clear();
             m_text_grips_key = {-1.0f};
         }
+        std::vector<SelectionGrip> text_grips;
+        std::vector<float> text_grips_key;
+        if (text_gripped && (dragging || (text_box.width >= kMinHandleSpan && text_box.height >= kMinHandleSpan))) {
+            text_grips = grip_centres(text_box, scale);
+            text_grips_key = {static_cast<float>(text_box.x), static_cast<float>(text_box.y),
+                              static_cast<float>(text_box.width), static_cast<float>(text_box.height), scale};
+        }
         if (text_grips_key != m_text_grips_key) {
-            m_text_grips_key = text_grips_key;
+            m_text_grips_key = std::move(text_grips_key);
             publish_grips(std::move(text_grips));
         }
         return;
     }
-    m_ants_visible = true;
 
-    const float ratio = m_canvas.device_ratio();
-    const float scale = m_window.global<UserState>().get_zoom() * ratio;
-    const int segment = kAntSegment;
+    const std::optional<FloatingContents>& floating = document.floating();
+    AntsInputKey input_key;
+    input_key.valid = true;
+    input_key.visible = visible;
+    input_key.drawing = drawing;
+    input_key.shape_gripped = shape_gripped;
+    input_key.text_gripped = text_gripped;
+    input_key.dragging = dragging;
+    input_key.selection_revision = visible ? selection.revision() : 0;
+    input_key.bounds = visible ? bounds : RectI{};
+    input_key.has_floating = visible && floating.has_value();
+    if (input_key.has_floating) {
+        input_key.floating_rotation = floating->rotation;
+        input_key.turn_bounds = floating->turn_bounds;
+    }
+    input_key.lassoing = lassoing;
+    if (lassoing) {
+        input_key.lasso_count = preview_points->size();
+        input_key.lasso_last_x = preview_points->back().x;
+        input_key.lasso_last_y = preview_points->back().y;
+    }
+    input_key.tool = tool;
+    input_key.text_box = text_box;
+    input_key.shape_revision = shape_gripped ? shape.revision : 0;
+    input_key.shape_framed = framed;
+    input_key.shape_frame = framed ? *shape.frame : RectI{};
+    input_key.shape_rotation = shape_gripped ? shape.rotation : 0.0f;
+    input_key.shape_points = shape_gripped ? shape.points.size() : 0;
+    input_key.scale = scale;
 
-    struct Outline {
-        std::vector<Point2f> points;
-        bool closed = false;
-    };
-    std::vector<Outline> outlines;
+    const ViewArea view = m_window.get_view_area();
+    if (m_ants_clip_eligible) {
+        input_key.view_x = view.x;
+        input_key.view_y = view.y;
+        input_key.view_w = view.width;
+        input_key.view_h = view.height;
+    }
+    if (input_key == m_ants_input) return;
+
+    std::vector<AntOutline> outlines;
     bool upright = false;
     if (visible) {
-        const std::optional<FloatingContents>& floating = document.floating();
         if (floating.has_value() && floating->rotation != 0.0f) {
             outlines.push_back({scaled(turned_corners(*floating), scale), false});
         } else {
@@ -543,75 +642,79 @@ void SelectionOverlayController::update_ants() {
         outlines.push_back({turned_frame(*shape.frame, shape.rotation, scale), false});
     else if (framed)
         outlines.push_back({border_outline(*shape.frame, scale), true});
-    if (lassoing) outlines.push_back({scaled(selection_tool->preview_points(), scale), false});
+    if (lassoing) outlines.push_back({scaled(*preview_points, scale), false});
 
     float length = 0.0f;
-    for (const Outline& outline : outlines) {
+    for (const AntOutline& outline : outlines) {
         for (std::size_t i = 1; i < outline.points.size(); ++i)
             length += std::abs(outline.points[i].x - outline.points[i - 1].x) +
                       std::abs(outline.points[i].y - outline.points[i - 1].y);
     }
+    m_ants_clip_eligible = length > kAntClipLength;
+    if (m_ants_clip_eligible) {
+        input_key.view_x = view.x;
+        input_key.view_y = view.y;
+        input_key.view_w = view.width;
+        input_key.view_h = view.height;
+    } else {
+        input_key.view_x = 0.0f;
+        input_key.view_y = 0.0f;
+        input_key.view_w = 0.0f;
+        input_key.view_h = 0.0f;
+    }
+    m_ants_input = input_key;
+
     std::optional<RectI> clip;
-    const ViewArea view = m_window.get_view_area();
-    if (length > kAntClipLength && view.width > 0.0f && view.height > 0.0f) {
+    if (m_ants_clip_eligible && view.width > 0.0f && view.height > 0.0f) {
         const int left = floor_to_int(view.x * scale) - kAntClipMargin;
         const int top = floor_to_int(view.y * scale) - kAntClipMargin;
         clip = RectI{left, top, ceil_to_int(view.width * scale) + 2 * kAntClipMargin,
                      ceil_to_int(view.height * scale) + 2 * kAntClipMargin};
     }
 
-    const RectI box = upright && !drawing ? border_box(bounds, scale) : RectI{};
-    if (box.width >= 2 && box.height >= 2) {
-        clear_ant_dashes();
-        publish_ant_edges(box, clip);
-    } else {
-        clear_ant_edges();
+    if (show_ants) {
+        m_ants_visible = true;
+        const RectI box = upright && !drawing ? border_box(bounds, scale) : RectI{};
+        if (box.width >= 2 && box.height >= 2) {
+            clear_ant_dashes();
+            publish_ant_edges(box, clip);
+        } else {
+            clear_ant_edges();
 
-        std::vector<float> key{static_cast<float>(m_ant_phase), static_cast<float>(segment)};
-        if (clip) key.insert(key.end(), {float(clip->x), float(clip->y), float(clip->width), float(clip->height)});
-        for (const Outline& outline : outlines) {
-            key.push_back(outline.closed ? 1.0f : 0.0f);
-            for (const Point2f& point : outline.points) key.insert(key.end(), {point.x, point.y});
-            key.push_back(-1.0f);
-        }
-        const bool outline_unchanged = key == m_ants_key;
-        m_ants_key = std::move(key);
-
-        std::vector<SelectionDash> dark;
-        std::vector<SelectionDash> light;
-        if (!outline_unchanged) {
-            for (const Outline& outline : outlines) {
-                append_ant_runs(outline.points, outline.closed, m_ant_phase, segment, clip ? &*clip : nullptr, dark,
-                                light);
+            std::vector<float> key;
+            if (clip) key.insert(key.end(), {float(clip->x), float(clip->y), float(clip->width), float(clip->height)});
+            for (const AntOutline& outline : outlines) {
+                key.push_back(outline.closed ? 1.0f : 0.0f);
+                for (const Point2f& point : outline.points) key.insert(key.end(), {point.x, point.y});
+                key.push_back(-1.0f);
             }
-            state.set_ants_dark(std::make_shared<slint::VectorModel<SelectionDash>>(std::move(dark)));
-            state.set_ants_light(std::make_shared<slint::VectorModel<SelectionDash>>(std::move(light)));
-            m_ants_dashes_shown = true;
+            if (key != m_ants_key || m_ant_clip != clip) {
+                m_ants_key = std::move(key);
+                m_ant_outlines = std::move(outlines);
+                m_ant_clip = clip;
+                m_ant_dash_frames = {};
+                m_ant_dashes_phase = -1;
+            }
+            publish_ant_dashes_phase();
         }
+    } else {
+        m_ants_visible = false;
+        clear_ant_dashes();
+        clear_ant_edges();
     }
 
     std::vector<SelectionGrip> grips;
     if (visible && bounds.width >= kMinHandleSpan && bounds.height >= kMinHandleSpan &&
         tool == ETool::SELECTION) {
         grips = grip_centres(bounds, scale);
-    } else if (text_gripped) {
-        grips = std::move(text_grips);
+    } else if (text_gripped &&
+               (dragging || (text_box.width >= kMinHandleSpan && text_box.height >= kMinHandleSpan))) {
+        grips = grip_centres(text_box, scale);
     } else if (shape_gripped) {
         grips = shape_grip_centres(shape, scale);
     }
     m_text_grips_key.clear();
     publish_grips(std::move(grips));
-
-    if (interaction.rotate_hover != m_rotate_hover || interaction.rotate_active != m_rotate_active) {
-        m_rotate_hover = interaction.rotate_hover;
-        m_rotate_active = interaction.rotate_active;
-        auto& zone = m_window.global<RotateOverlay>();
-        zone.set_hover(interaction.rotate_hover);
-        zone.set_rotating(interaction.rotate_active);
-    }
-    auto& zone = m_window.global<RotateOverlay>();
-    if (zone.get_centre_x() != interaction.rotate_centre.x) zone.set_centre_x(interaction.rotate_centre.x);
-    if (zone.get_centre_y() != interaction.rotate_centre.y) zone.set_centre_y(interaction.rotate_centre.y);
 }
 
 }  // namespace lsp
