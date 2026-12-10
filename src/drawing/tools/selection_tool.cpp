@@ -255,7 +255,9 @@ void SelectionTool::on_pointer_down(ToolContext& context, Point2f position, Poin
     if (shape == SelectionShape::Polygon && !m_polygon.empty()) {
         if (m_polygon.size() >= kMinPolygonPoints && distance(position, m_polygon.front()) <= kClosePolygonDistance) {
             context.commit_selection();
+            remember_selection(context);
             selection.fill_polygon(m_polygon);
+            push_drag_edit(context);
             m_polygon.clear();
         } else {
             m_polygon.push_back(position);
@@ -424,6 +426,7 @@ void SelectionTool::on_pointer_up(ToolContext& context, Point2f position) {
         context.document.selection().fill_rect(marquee_rect(m_marquee_anchor, position));
     else
         context.document.selection().fill_polygon(m_polygon);
+    push_drag_edit(context);
 
     m_polygon.clear();
     m_drag = Drag::None;

@@ -235,19 +235,31 @@ void AppController::redo() {
 void AppController::select_all() {
     const std::lock_guard lock(m_document_mutex);
     commit_selection_contents();
+    SelectionEdit edit;
+    edit.mask_before = m_document.selection();
     m_document.selection().fill_rect(m_document.bounds());
+    edit.mask_after = m_document.selection();
+    push_selection_edit(std::move(edit));
 }
 
 void AppController::invert_selection() {
     const std::lock_guard lock(m_document_mutex);
     commit_selection_contents();
+    SelectionEdit edit;
+    edit.mask_before = m_document.selection();
     m_document.selection().invert();
+    edit.mask_after = m_document.selection();
+    push_selection_edit(std::move(edit));
 }
 
 void AppController::clear_selection() {
     const std::lock_guard lock(m_document_mutex);
     commit_selection_contents();
+    SelectionEdit edit;
+    edit.mask_before = m_document.selection();
     m_document.selection().clear();
+    edit.mask_after = m_document.selection();
+    push_selection_edit(std::move(edit));
 }
 
 void AppController::set_transparent_selection(bool on) {
