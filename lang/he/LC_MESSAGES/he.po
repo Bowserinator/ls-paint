@@ -1,0 +1,723 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: ls_paint\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: Omer I.S. (@omeritzics)\n"
+"Language-Team: \n"
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: Poedit 3.10\n"
+
+#: ui/appwindow.slint:166 ui/strings.slint:6
+msgid "Preparing canvas..."
+msgstr "מכין משטח ציור..."
+
+#: ui/appwindow.slint:658 ui/components/clipboard-group.slint:38
+#: ui/components/clipboard-group.slint:71
+msgid "Cut"
+msgstr "גזור"
+
+#: ui/appwindow.slint:664 ui/components/clipboard-group.slint:43
+#: ui/components/clipboard-group.slint:77
+msgid "Copy"
+msgstr "העתק"
+
+#: ui/appwindow.slint:670 ui/components/clipboard-group.slint:28
+#: ui/components/clipboard-group.slint:55
+msgid "Paste"
+msgstr "הדבק"
+
+#: ui/appwindow.slint:679 ui/bar/bar-home.slint:437 ui/bar/bar-home.slint:509
+msgid "Crop"
+msgstr "חיתוך"
+
+#: ui/appwindow.slint:685 ui/bar/bar-home.slint:359 ui/bar/bar-home.slint:417
+msgid "Select all"
+msgstr "בחר הכול"
+
+#: ui/appwindow.slint:690 ui/bar/bar-home.slint:363 ui/bar/bar-home.slint:421
+msgid "Invert selection"
+msgstr "הפוך בחירה"
+
+#: ui/appwindow.slint:696
+msgid "Delete"
+msgstr "מחק"
+
+#: ui/appwindow.slint:702
+msgid "Deselect"
+msgstr "בטל בחירה"
+
+#: ui/appwindow.slint:711
+msgid "Rotate 90° right"
+msgstr "סובב ב־90‏° ימינה"
+
+#: ui/appwindow.slint:717
+msgid "Rotate 90° left"
+msgstr "סובב ב־90‏° שמאלה"
+
+#: ui/appwindow.slint:723 ui/bar/bar-home.slint:315 ui/bar/bar-home.slint:455
+msgid "Rotate 180°"
+msgstr "סובב ב־180‏°"
+
+#: ui/appwindow.slint:732 ui/bar/bar-home.slint:320 ui/bar/bar-home.slint:459
+msgid "Flip horizontal"
+msgstr "הפוך אופקית"
+
+#: ui/appwindow.slint:738 ui/bar/bar-home.slint:324 ui/bar/bar-home.slint:463
+msgid "Flip vertical"
+msgstr "הפוך אנכית"
+
+#: ui/appwindow.slint:747
+msgid "Invert color"
+msgstr "הפוך צבע"
+
+#: ui/appwindow.slint:752 ui/bar/bar-home.slint:442 ui/bar/bar-home.slint:515
+msgid "Resize"
+msgstr "שנה גודל"
+
+#: ui/bar/bar-home.slint:65
+msgid "No fill"
+msgstr "ללא מילוי"
+
+#: ui/bar/bar-home.slint:65
+msgid "No outline"
+msgstr "ללא קו מתאר"
+
+#: ui/bar/bar-home.slint:72
+msgid "Solid color"
+msgstr "צבע אחיד"
+
+#: ui/bar/bar-home.slint:80 ui/globals.slint:349
+msgid "Crayon"
+msgstr "עיפרון"
+
+#: ui/bar/bar-home.slint:87 ui/globals.slint:350
+msgid "Marker"
+msgstr "מדגש"
+
+#: ui/bar/bar-home.slint:94 ui/globals.slint:348
+msgid "Oil"
+msgstr "שמן"
+
+#: ui/bar/bar-home.slint:101
+msgid "Natural pencil"
+msgstr "עיפרון טבעי"
+
+#: ui/bar/bar-home.slint:108 ui/globals.slint:352
+msgid "Watercolor"
+msgstr "צבע מים"
+
+#: ui/bar/bar-home.slint:298 ui/bar/bar-home.slint:476
+msgid "Image"
+msgstr "תמונה"
+
+#: ui/bar/bar-home.slint:307 ui/bar/bar-home.slint:447
+msgid "Rotate 90° CW"
+msgstr "סובב ב־90‏° עם כיוון השעון"
+
+#: ui/bar/bar-home.slint:311 ui/bar/bar-home.slint:451
+msgid "Rotate 90° CCW"
+msgstr "סובב ב־90‏° נגד כיוון השעון"
+
+#: ui/bar/bar-home.slint:335 ui/bar/bar-home.slint:384
+msgid "Selection Shapes"
+msgstr "צורות בחירה"
+
+#: ui/bar/bar-home.slint:339 ui/bar/bar-home.slint:388
+msgid "Rectangular selection"
+msgstr "בחירה מלבנית"
+
+#: ui/bar/bar-home.slint:344 ui/bar/bar-home.slint:396
+msgid "Free-hand selection"
+msgstr "בחירה חופשית"
+
+#: ui/bar/bar-home.slint:349 ui/bar/bar-home.slint:404
+msgid "Polygon selection"
+msgstr "בחירת מצולע"
+
+#: ui/bar/bar-home.slint:355 ui/bar/bar-home.slint:413
+msgid "Selection Options"
+msgstr "אפשרויות בחירה"
+
+#: ui/bar/bar-home.slint:367 ui/bar/bar-home.slint:425
+msgid "Clear selection"
+msgstr "נקה בחירה"
+
+#: ui/bar/bar-home.slint:371 ui/bar/bar-home.slint:429
+msgid "Transparent selection"
+msgstr "בחירה שקופה"
+
+#: ui/bar/bar-home.slint:489
+msgid "Select"
+msgstr "בחר"
+
+#: ui/bar/bar-home.slint:520
+msgid "Rotate"
+msgstr "סובב"
+
+#: ui/bar/bar-home.slint:531 ui/bar/bar-home.slint:579
+msgid "Tools"
+msgstr "כלים"
+
+#: ui/bar/bar-home.slint:540
+msgid "Pencil"
+msgstr "עיפרון"
+
+#: ui/bar/bar-home.slint:545
+msgid "Fill with color"
+msgstr "מילוי צבע"
+
+#: ui/bar/bar-home.slint:550 ui/topbar.slint:209
+msgid "Text"
+msgstr "טקסט"
+
+#: ui/bar/bar-home.slint:555
+msgid "Eraser"
+msgstr "מחק"
+
+#: ui/bar/bar-home.slint:560
+msgid "Color picker"
+msgstr "בורר הצבעים"
+
+#: ui/bar/bar-home.slint:565
+msgid "Magnifier"
+msgstr "זכוכית מגדלת"
+
+#: ui/bar/bar-home.slint:639
+msgid "Brushes"
+msgstr "מברשות"
+
+#: ui/bar/bar-home.slint:719 ui/bar/bar-home.slint:783
+#: ui/bar/bar-home.slint:860
+msgid "Shapes"
+msgstr "צורות"
+
+#: ui/bar/bar-home.slint:765 ui/bar/bar-home.slint:1018
+msgid "Outline"
+msgstr "קו מתאר"
+
+#: ui/bar/bar-home.slint:772 ui/bar/bar-home.slint:1025
+msgid "Fill"
+msgstr "מילוי"
+
+#: ui/bar/bar-home.slint:1087
+msgid "Size"
+msgstr "גודל"
+
+#: ui/bar/bar-home.slint:1116
+msgid "About"
+msgstr "על אודות"
+
+#: ui/bar/bar-text.slint:49
+msgid "Font"
+msgstr "גופן"
+
+#: ui/bar/bar-text.slint:115
+msgid "Background"
+msgstr "רקע"
+
+#: ui/bar/bar-text.slint:126
+msgid "Opaque"
+msgstr "אטום"
+
+#: ui/bar/bar-text.slint:132
+msgid "Transparent"
+msgstr "שקוף"
+
+#: ui/bar/bar-text.slint:165
+msgid "Filter"
+msgstr "סנן"
+
+#: ui/bar/bar-view.slint:67
+msgid "Zoom"
+msgstr "ג"
+
+#: ui/bar/bar-view.slint:77
+msgid ""
+"Zoom\n"
+"in"
+msgstr ""
+"הגדל\n"
+"תצוגה"
+
+#: ui/bar/bar-view.slint:82
+msgid ""
+"Zoom\n"
+"out"
+msgstr ""
+"הקטן\n"
+"תצוגה"
+
+#: ui/bar/bar-view.slint:97
+msgid "Show or hide"
+msgstr "הצג או הסתר"
+
+#: ui/bar/bar-view.slint:109
+msgid "Rulers"
+msgstr "סרגלים"
+
+#: ui/bar/bar-view.slint:113
+msgid "Gridlines"
+msgstr "קווי רשת"
+
+#: ui/bar/bar-view.slint:117
+msgid "Status bar"
+msgstr "שורת מצב"
+
+#: ui/components/clipboard-group.slint:16
+#: ui/components/clipboard-group.slint:55
+msgid "Clipboard"
+msgstr "לוח גזירים"
+
+#: ui/components/clipboard-group.slint:33 ui/strings.slint:13
+msgid "Paste from file"
+msgstr "הדבק מקובץ"
+
+#: ui/components/colors-group.slint:24 ui/components/colors-group.slint:91
+#: ui/components/colors-group.slint:165
+msgid "Colors"
+msgstr "צבעים"
+
+#: ui/components/colors-group.slint:49 ui/components/colors-group.slint:108
+msgid ""
+"Color\n"
+"1"
+msgstr ""
+"צבע\n"
+"1"
+
+#: ui/components/colors-group.slint:55 ui/components/colors-group.slint:114
+msgid ""
+"Color\n"
+"2"
+msgstr ""
+"צבע\n"
+"2"
+
+#: ui/components/colors-group.slint:84 ui/components/colors-group.slint:148
+msgid ""
+"Edit\n"
+"colors"
+msgstr "ערוך צבעים"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: underlined letter"
+msgid "N"
+msgstr "ח"
+
+#: ui/components/file-menu.slint:28
+msgctxt "File menu, New: text after the underlined letter"
+msgid "ew"
+msgstr "דש"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: underlined letter"
+msgid "O"
+msgstr "פ"
+
+#: ui/components/file-menu.slint:33
+msgctxt "File menu, Open: text after the underlined letter"
+msgid "pen"
+msgstr "תח"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: underlined letter"
+msgid "S"
+msgstr "ש"
+
+#: ui/components/file-menu.slint:38
+msgctxt "File menu, Save: text after the underlined letter"
+msgid "ave"
+msgstr "מור"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text before the underlined letter"
+msgid "Save "
+msgstr "שמור ב"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: underlined letter"
+msgid "a"
+msgstr "ש"
+
+#: ui/components/file-menu.slint:43
+msgctxt "File menu, Save as: text after the underlined letter"
+msgid "s"
+msgstr "ם"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text before the underlined letter"
+msgid "Set"
+msgstr "הג"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: underlined letter"
+msgid "t"
+msgstr "ד"
+
+#: ui/components/file-menu.slint:49
+msgctxt "File menu, Settings: text after the underlined letter"
+msgid "ings"
+msgstr "רות"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text before the underlined letter"
+msgid "E"
+msgstr "י"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: underlined letter"
+msgid "x"
+msgstr "צ"
+
+#: ui/components/file-menu.slint:54
+msgctxt "File menu, Exit: text after the underlined letter"
+msgid "it"
+msgstr "יאה"
+
+#: ui/components/file-menu.slint:78
+msgid "Recent pictures"
+msgstr "תמונות אחרונות"
+
+#: ui/dialogs/about-window.slint:8
+msgid "About Program"
+msgstr "על אודות התוכנית"
+
+#: ui/dialogs/about-window.slint:46
+msgid "LS paint: A FOSS MS paint clone."
+msgstr "צייר LS: חיקוי תוכנה חופשית בקוד פתוח של \"צייר\" מבית Microsoft."
+
+#: ui/dialogs/about-window.slint:75
+msgid "Made with Slint  |  https://slint.dev/"
+msgstr "נוצר עם Slint‏  |  https://slint.dev/"
+
+#: ui/dialogs/about-window.slint:84 ui/dialogs/edit-colors-window.slint:174
+#: ui/dialogs/message-dialog.slint:49
+msgid "OK"
+msgstr "אישור"
+
+#: ui/dialogs/confirm-dialog.slint:59
+msgid "Save"
+msgstr "שמור"
+
+#: ui/dialogs/confirm-dialog.slint:64
+msgid "Don't Save"
+msgstr "אל תשמור"
+
+#: ui/dialogs/confirm-dialog.slint:68 ui/dialogs/edit-colors-window.slint:182
+#: ui/dialogs/resize-dialog.slint:197
+msgid "Cancel"
+msgstr "ביטול"
+
+#: ui/dialogs/edit-colors-window.slint:63
+msgid "Edit Colors"
+msgstr "ערוך צבעים"
+
+#: ui/dialogs/edit-colors-window.slint:125
+msgid "Basic colors:"
+msgstr "צבעי בסיס:"
+
+#: ui/dialogs/edit-colors-window.slint:146
+msgid "Custom colors:"
+msgstr "צבעים בהתאמה אישית:"
+
+#: ui/dialogs/edit-colors-window.slint:167
+msgid "Define Custom Colors >>"
+msgstr "הגדר צבעים בהתאמה אישית >>"
+
+#: ui/dialogs/edit-colors-window.slint:351
+msgid "Color|Solid"
+msgstr "צבע|אחיד"
+
+#: ui/dialogs/edit-colors-window.slint:358
+msgid "Hue:"
+msgstr "גוון:"
+
+#: ui/dialogs/edit-colors-window.slint:360
+msgid "Sat:"
+msgstr "רוויה:"
+
+#: ui/dialogs/edit-colors-window.slint:362
+msgid "Lum:"
+msgstr "בהירות:"
+
+#: ui/dialogs/edit-colors-window.slint:365
+msgid "Red:"
+msgstr "אדום:"
+
+#: ui/dialogs/edit-colors-window.slint:374
+msgid "Green:"
+msgstr "ירוק:"
+
+#: ui/dialogs/edit-colors-window.slint:383
+msgid "Blue:"
+msgstr "כחול:"
+
+#: ui/dialogs/edit-colors-window.slint:397
+msgid "Hex:"
+msgstr "ערך:"
+
+#: ui/dialogs/edit-colors-window.slint:411
+msgid "Add to Custom Colors"
+msgstr "הוסף לצבעים בהתאמה אישית"
+
+#: ui/dialogs/resize-dialog.slint:73 ui/strings.slint:23
+msgid "Resize and Skew"
+msgstr "שינוי גודל והטיה"
+
+#: ui/dialogs/resize-dialog.slint:123
+msgid "By:"
+msgstr "לפי:"
+
+#: ui/dialogs/resize-dialog.slint:127
+msgid "Percentage"
+msgstr "אחוזים"
+
+#: ui/dialogs/resize-dialog.slint:137
+msgid "Pixels"
+msgstr "פיקסלים"
+
+#: ui/dialogs/resize-dialog.slint:150 ui/dialogs/resize-dialog.slint:174
+msgid "Horizontal:"
+msgstr "אופקית:"
+
+#: ui/dialogs/resize-dialog.slint:156 ui/dialogs/resize-dialog.slint:179
+msgid "Vertical:"
+msgstr "אנכית:"
+
+#: ui/dialogs/resize-dialog.slint:164
+msgid "Maintain aspect ratio"
+msgstr "שמור על יחס תצוגה מקורי"
+
+#: ui/dialogs/resize-dialog.slint:170
+msgid "Skew (Degrees)"
+msgstr "הטיה (מעלות)"
+
+#: ui/dialogs/settings-window.slint:8
+msgid "Settings"
+msgstr "הגדרות"
+
+#: ui/dialogs/settings-window.slint:42
+msgid "Keep transparency from images"
+msgstr "שמור על השקיפות של התמונות"
+
+#: ui/dialogs/settings-window.slint:48
+msgid "Show brush size sliders"
+msgstr "הצג מחוונים לשינוי גודל מברשת"
+
+#: ui/dialogs/settings-window.slint:52
+msgid "Floating color wheel"
+msgstr "גלגל צבעים מרחף"
+
+#: ui/dialogs/settings-window.slint:60
+msgid "Dark mode"
+msgstr "מצב כהה"
+
+#: ui/globals.slint:246 ui/strings.slint:5
+msgid "untitled"
+msgstr "ללא שם"
+
+#: ui/globals.slint:344
+msgid "Brush"
+msgstr "מברשת"
+
+#: ui/globals.slint:345
+msgid "Calligraphy 1"
+msgstr "קליגרפיה 1"
+
+#: ui/globals.slint:346
+msgid "Calligraphy 2"
+msgstr "קליגרפיה 2"
+
+#: ui/globals.slint:347
+msgid "Airbrush"
+msgstr "מברשת אוויר"
+
+#: ui/globals.slint:351
+msgid "Natural Pencil"
+msgstr "עט טבעית"
+
+#: ui/globals.slint:353
+msgid "Blur"
+msgstr "טשטש"
+
+#: ui/globals.slint:354
+msgid "Liquify"
+msgstr "סגנון מימי"
+
+#: ui/strings.slint:7
+msgid "Canvas preview could not be allocated"
+msgstr "לא היה ניתן להקצות גודל לתצוגת משטח הציור"
+
+#: ui/strings.slint:8
+msgid "Do you want to save changes to {0}?"
+msgstr "האם ברצונך לשמור את השינויים שנעשו בקובץ {0}?"
+
+#: ui/strings.slint:11
+msgid "Open"
+msgstr "פתח"
+
+#: ui/strings.slint:12
+msgid "Save As"
+msgstr "שמירה בשם"
+
+#: ui/strings.slint:14
+msgid "Images"
+msgstr "תמונות"
+
+#: ui/strings.slint:15
+msgid "All Files"
+msgstr "כל הקבצים"
+
+#: ui/strings.slint:16
+msgid "Open failed"
+msgstr "הפתיחה נכשלה"
+
+#: ui/strings.slint:17
+msgid "Save failed"
+msgstr "השמירה נכשלה"
+
+#: ui/strings.slint:18
+msgid "Paste failed"
+msgstr "ההדבקה נכשלה"
+
+#: ui/strings.slint:19
+msgid "No file dialog"
+msgstr "אין רכיב דו־שיח לבחירת קבצים"
+
+#: ui/strings.slint:21
+msgid "This system has no file dialog to show. Install zenity or kdialog."
+msgstr ""
+"במערכת זו חסר רכיב דו־שיח לבחירת קבצים שאפשר להציג. נא להתקין את zenity או "
+"kdialog."
+
+#: ui/strings.slint:25
+msgid "Enter a whole percentage that keeps the size between 1 and {0} pixels."
+msgstr "נא להקליד אחוזון שלם ששומר על גודל בין 1 ל־{0} פיקסלים."
+
+#: ui/strings.slint:28
+msgid "Enter a whole number of pixels between 1 and {0}."
+msgstr "נא להקליד מספר שלם שנע בין 1 לבין {0}"
+
+#: ui/strings.slint:31
+msgid "Enter a whole number of degrees between -{0} and {0}."
+msgstr "נא להקליד מספר שלם שנע בין -{0} לבין {0}"
+
+#: ui/strings.slint:34
+msgid "The canvas cannot be drawn from the graphics card"
+msgstr "לא ניתן להציג את משטח הציור בעזרת כרטיס המסך"
+
+#: ui/strings.slint:36
+msgid "The graphics card cannot be used"
+msgstr "לא ניתן להשתמש בכרטיס המסך"
+
+#: ui/strings.slint:39
+msgid "File not found: {0}"
+msgstr "הקובץ לא נמצא: {0}"
+
+#: ui/strings.slint:40
+msgid "Image too large: {0}"
+msgstr "התמונה גדולה מדי: {0}"
+
+#: ui/strings.slint:41
+msgid "Not a file: {0}"
+msgstr "לא קובץ: {0}"
+
+#: ui/strings.slint:42
+msgid "Cannot open: {0}"
+msgstr "לא ניתן לפתוח: {0}"
+
+#: ui/strings.slint:43
+msgid "Cannot decode image: {0}"
+msgstr "קידוד התמונה נכשל: {0}"
+
+#: ui/strings.slint:44
+msgid "Directory does not exist: {0}"
+msgstr "התיקייה לא קיימת: {0}"
+
+#: ui/strings.slint:45
+msgid "Nothing to save: {0}"
+msgstr "אין מה לשמור: {0}"
+
+#: ui/strings.slint:46
+msgid "Cannot write {0}"
+msgstr "לא ניתן לכתוב את השינויים שנעשו בקובץ {0}"
+
+#: ui/strings.slint:47
+msgid "Failed to write {0}"
+msgstr "כתיבת השינויים שנעשו בקובץ {0} נכשלה"
+
+#: ui/strings.slint:49
+msgid "Image is larger than the canvas limit: {0}"
+msgstr "גודל התמונה חורג מגודל משטח הציור: {0}"
+
+#: ui/strings.slint:51
+msgid "Unknown file extension: {0}"
+msgstr "סיומת קובץ לא ידועה: {0}"
+
+#: ui/strings.slint:52
+msgid "No file name yet"
+msgstr "עדיין אין שם לקובץ"
+
+#: ui/strings.slint:53
+msgid "There is nothing to copy"
+msgstr "אין מה להעתיק"
+
+#: ui/strings.slint:54
+msgid "The system clipboard is not available"
+msgstr "לוח הגזירים של המערכת אינו זמין"
+
+#: ui/strings.slint:55
+msgid "There is nothing to paste"
+msgstr "אין מה להדביק"
+
+#: ui/strings.slint:56
+msgid "The image is larger than the canvas limit"
+msgstr "גודל התמונה חורג ממכסת גודל משטח הציור"
+
+#: ui/strings.slint:57
+msgid "The clipboard image is too large to paste"
+msgstr "התמונה מלוח הגזירים גדולה מכדי שיהיה אפשר להדביק אותה"
+
+#: ui/strings.slint:58
+msgid "The WebP file is not valid"
+msgstr "קובץ ה־WebP אינו תקני"
+
+#: ui/strings.slint:59
+msgid "The JPEG XL file is not valid"
+msgstr "קובץ ה־JPEG XL אינו תקני"
+
+#: ui/strings.slint:61
+msgid ""
+"The canvas is shown as tiles instead, which is slower.\n"
+"\n"
+"{0}"
+msgstr ""
+"משטח הציור מוצג בתור אריחים במקום, מה שיאט את הביצועים.\n"
+"\n"
+"{0}"
+
+#: ui/strings.slint:64
+msgid ""
+"Painting falls back to the processor.\n"
+"\n"
+"{0}"
+msgstr ""
+"התצוגה נסוגת לשימוש במעבד.\n"
+"\n"
+"{0}"
+
+#: ui/topbar.slint:188
+msgid "File"
+msgstr "קובץ"
+
+#: ui/topbar.slint:195
+msgid "Home"
+msgstr "בית"
+
+#: ui/topbar.slint:202
+msgid "View"
+msgstr "תצוגה"
