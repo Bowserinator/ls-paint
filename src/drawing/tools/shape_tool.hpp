@@ -127,8 +127,9 @@ private:
     void close_polygon(ToolContext& context);
     void cancel_polygon(ToolContext& context);
 
-    // A finished drag stays unpainted so it can still be resized. The next
-    // press elsewhere, Enter or leaving the tool paints it; Escape drops it.
+    // A finished drag stays unpainted so it can still be resized. A press
+    // elsewhere, Enter or leaving the tool paints it; Escape drops it. The
+    // press that paints it starts nothing else.
     void commit_pending(ToolContext& context);
     void cancel_pending(ToolContext& context);
     [[nodiscard]] bool grab_pending(ToolContext& context, Point2f position);
@@ -179,9 +180,6 @@ private:
     };
     void remember_pending();
     std::vector<PendingState> m_pending_steps;
-    // Whether the pending shape began with the press that painted the one
-    // before it.
-    bool m_replaced_shape = false;
 
     bool m_pending = false;
     Edit m_edit = Edit::None;

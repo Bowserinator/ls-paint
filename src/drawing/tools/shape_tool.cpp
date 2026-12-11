@@ -704,7 +704,8 @@ void stroke_texture(raster::Target target, std::span<const Point2f> points, int 
                            points, closed);
 }
 
-// The shape's interior, held back by the clip the raster target carries.
+// The shape's interior, held back by the clip the raster target carries. It
+// covers the same pixels a solid fill of the shape would.
 SelectionMask interior_clip(raster::Target target, std::span<const Point2f> points) {
     const RectI bounds = target.pixels.bounds();
     SelectionMask interior(bounds.width, bounds.height);
@@ -713,7 +714,19 @@ SelectionMask interior_clip(raster::Target target, std::span<const Point2f> poin
     const float ox = static_cast<float>(target.origin.x);
     const float oy = static_cast<float>(target.origin.y);
     for (const Point2f& point : points) local_points.push_back({point.x - ox, point.y - oy});
-    interior.fill_polygon(local_points);
+
+    const RectI area = raster::bounds_points(local_points, 0).intersected(bounds);
+    if (area.empty()) return interior;
+    PixelBuffer coverage(area.width, area.height);
+    raster::draw_polygon_fill(raster::Target{coverage, nullptr, {area.x, area.y}}, local_points, kWhite);
+    std::vector<std::uint8_t> cells(static_cast<std::size_t>(area.width) * static_cast<std::size_t>(area.height));
+    for (int y = 0; y < area.height; ++y) {
+        const std::span<const Rgba8> row = std::as_const(coverage).row(y);
+        for (int x = 0; x < area.width; ++x)
+            cells[static_cast<std::size_t>(y) * static_cast<std::size_t>(area.width) + static_cast<std::size_t>(x)] =
+                row[static_cast<std::size_t>(x)].a != 0 ? 1 : 0;
+    }
+    interior.assign_region(area, cells);
     if (target.clip != nullptr && target.clip->active() && !target.clip->empty())
         interior.intersect(target_clip(target));
     return interior;
@@ -1089,11 +1102,9 @@ constexpr RectI kUnboundedBox{-(1 << 20), -(1 << 20), 1 << 21, 1 << 21};
 }  // namespace
 
 void ShapeTool::on_pointer_down(ToolContext& context, Point2f position, PointerButton button) {
-    m_replaced_shape = false;
     if (m_pending) {
-        if (grab_pending(context, position)) return;
-        commit_pending(context);
-        m_replaced_shape = true;
+        if (!grab_pending(context, position)) commit_pending(context);
+        return;
     }
     if (m_curve_pending) {
         if (context.shape_options.kind == ShapeId::Curve) {
@@ -1322,13 +1333,8 @@ void ShapeTool::remember_pending() {
 bool ShapeTool::undo_pending(ToolContext& context) {
     if (!m_pending) return false;
     if (m_pending_steps.size() <= 1) {
-        // The press that paints a shape also starts the next one, and a plain
-        // click leaves a speck of it pending. That speck is not what the user
-        // is undoing, so it goes and the undo carries on to the painted shape.
-        const PendingState& first = m_pending_steps.front();
-        const bool speck = m_replaced_shape && first.origin.x == first.end.x && first.origin.y == first.end.y;
         cancel_pending(context);
-        return !speck;
+        return true;
     }
     m_pending_steps.pop_back();
     const PendingState& state = m_pending_steps.back();
