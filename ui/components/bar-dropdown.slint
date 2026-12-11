@@ -4,14 +4,15 @@ import { Theme } from "../theme.slint";
 export component BarDropdown {
     // Wider than the default only for the panels whose contents need it.
     in property <length> panel-width: Styles.bar-dropdown-width + 2phx;
+    in property <bool> shadow: true;
 
     Rectangle {
         background: Styles.panel-background;
         border-width: 1phx;
         border-color: Styles.bar-border-light;
-        drop-shadow-blur: 3px;
-        drop-shadow-offset-y: 2px;
-        drop-shadow-color: rgba(0, 0, 0, 0.06);
+        drop-shadow-blur: root.shadow ? 3px : 0px;
+        drop-shadow-offset-y: root.shadow ? 2px : 0px;
+        drop-shadow-color: root.shadow ? rgba(0, 0, 0, 0.06) : transparent;
     }
 
     VerticalLayout {
@@ -21,12 +22,10 @@ export component BarDropdown {
     }
 }
 
-export component BarDropdownDivider {
-    Rectangle {
-        width: Styles.bar-dropdown-width;
-        height: 1phx;
-        background: Styles.bar-border-light;
-    }
+export component BarDropdownDivider inherits Rectangle {
+    width: Styles.bar-dropdown-width;
+    height: 1phx;
+    background: Styles.bar-border-light;
 }
 
 export component BarDropdownTitle {

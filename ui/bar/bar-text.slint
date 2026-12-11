@@ -156,16 +156,18 @@ export component TextBar inherits Bar {
             // As wide as the box that opens it, so the list hangs under the
             // family control instead of running past it.
             panel-width: family-button.width;
+            shadow: false;
 
             // The filter the list is narrowed by.
             family-filter := WinLineEdit {
                 width: family-button.width - 2px;
+                border-width: 0px;
                 text <=> root.family-query;
                 placeholder-text: @tr("Filter");
                 edited(text) => { FontStyle.filter-families(text); }
             }
 
-            BarDropdownDivider {}
+            BarDropdownDivider { width: family-button.width - 2px; }
 
             ScrollView {
                 // The panel's width, and not the list's: the view's own
