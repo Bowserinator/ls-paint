@@ -212,12 +212,13 @@ bool AppController::discard_floating() {
 // canvas while the mask — and so the marching ants — describes where they sit.
 void AppController::install_floating(FloatingContents contents) {
     const std::lock_guard lock(m_document_mutex);
+    const RectI before = contents_footprint(m_document.floating());
     const RectI position = contents.position;
     const RegionMask mask = contents.mask;
     m_document.floating() = std::move(contents);
     m_document.selection().clear();
     m_document.selection().replace_region(position, mask);
-    m_document.mark_dirty(position);
+    m_document.mark_dirty(before.united(contents_footprint(m_document.floating())));
 }
 
 void AppController::undo() {

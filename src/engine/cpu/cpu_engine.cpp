@@ -144,10 +144,11 @@ void CpuEngine::set_floating(const FloatingContents* contents, std::optional<Rgb
 }
 
 PixelBuffer CpuEngine::read_display(RectI region) const {
-    if (!m_floating) return read_region(region);
-    PixelBuffer shown = m_pixels;
-    draw_floating(shown, *m_floating, region, m_transparent);
-    return shown.copy_region(region);
+    region = region.intersected(m_pixels.bounds());
+    if (!m_floating || region.empty()) return read_region(region);
+    PixelBuffer shown = m_pixels.copy_region(region);
+    draw_floating(shown, *m_floating, region, m_transparent, {region.x, region.y});
+    return shown;
 }
 
 void CpuEngine::resize(int width, int height, Rgba8 fill) {

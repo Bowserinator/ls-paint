@@ -1,5 +1,6 @@
 import { DropdownArrow } from "dropdown-arrow.slint";
 import { Styles } from "../styles.slint";
+import { Theme } from "../theme.slint";
 
 // A plain ribbon button that shows its current value and drops a list of the
 // other ones. The Font controls are all of this shape.
@@ -17,23 +18,31 @@ export component ValueButton inherits Rectangle {
     border-color: focused ? Styles.item-focus-border : Styles.field-edge;
 
     HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 4px;
+        padding-left: Theme.rtl ? 4px : 6px;
+        padding-right: Theme.rtl ? 6px : 4px;
         spacing: 4px;
+
+        if (Theme.rtl) : Rectangle {
+            width: 6.3px;
+            DropdownArrow {
+                y: (parent.height - self.height) / 2;
+                arrow-color: Styles.glyph-muted-color;
+            }
+        }
 
         Text {
             text: root.caption;
             font-family: root.caption-family;
             font-size: Styles.bar-font-size;
             color: Styles.bar-text-color;
+            horizontal-alignment: Theme.text-align;
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 1;
         }
 
-        Rectangle {
+        if (!Theme.rtl) : Rectangle {
             width: 6.3px;
-
             DropdownArrow {
                 y: (parent.height - self.height) / 2;
                 arrow-color: Styles.glyph-muted-color;

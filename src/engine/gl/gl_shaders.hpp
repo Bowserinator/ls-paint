@@ -232,7 +232,7 @@ void main() {
     if (u_clipped != 0) {
         ivec2 clip_at = pixel - u_clip_origin;
         if (clip_at.x < 0 || clip_at.y < 0 || clip_at.x >= u_clip_size.x || clip_at.y >= u_clip_size.y ||
-            texelFetch(u_clip, clip_at, 0).r < 0.5)
+            texelFetch(u_clip, clip_at, 0).r <= 0.0)
             discard;
     }
 
@@ -346,7 +346,7 @@ void main() {
     if (fillable && u_clipped != 0) {
         ivec2 clip_at = pixel - u_clip_origin;
         if (clip_at.x < 0 || clip_at.y < 0 || clip_at.x >= u_clip_size.x || clip_at.y >= u_clip_size.y ||
-            texelFetch(u_clip, clip_at, 0).r < 0.5)
+            texelFetch(u_clip, clip_at, 0).r <= 0.0)
             fillable = false;
     }
     bool seed = fillable && pixel == u_seed;
@@ -531,14 +531,14 @@ void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
     vec4 shown = texelFetch(u_canvas, pixel, 0);
     ivec2 lifted = pixel - u_origin.xy;
-    if (u_has_origin != 0 && within(lifted, u_origin) && texelFetch(u_origin_mask, lifted, 0).r > 0.5)
+    if (u_has_origin != 0 && within(lifted, u_origin) && texelFetch(u_origin_mask, lifted, 0).r > 0.0)
         shown = u_fill;
     ivec2 placed = pixel - u_position.xy;
     if (within(placed, u_position)) {
         // The same cell a rescale of the contents to u_position would copy.
         placed = placed * u_content_size / u_position.zw;
     }
-    if (within(pixel - u_position.xy, u_position) && texelFetch(u_mask, placed, 0).r > 0.5) {
+    if (within(pixel - u_position.xy, u_position) && texelFetch(u_mask, placed, 0).r > 0.0) {
         vec4 block = texelFetch(u_content, placed, 0);
         bool see_through = u_transparent.w != 0 &&
                            (block.a == 0.0 || ivec3(block.rgb * 255.0 + 0.5) == u_transparent.xyz);
@@ -620,7 +620,7 @@ void main() {
     if (u_clipped != 0) {
         ivec2 clip_at = pixel + u_origin - u_clip_origin;
         if (clip_at.x < 0 || clip_at.y < 0 || clip_at.x >= u_clip_size.x || clip_at.y >= u_clip_size.y ||
-            texelFetch(u_clip, clip_at, 0).r < 0.5)
+            texelFetch(u_clip, clip_at, 0).r <= 0.0)
             discard;
     }
     result = u_color / 255.0;
@@ -658,7 +658,7 @@ void main() {
     if (u_clipped != 0) {
         ivec2 clip_at = pixel + u_origin - u_clip_origin;
         if (clip_at.x < 0 || clip_at.y < 0 || clip_at.x >= u_clip_size.x || clip_at.y >= u_clip_size.y ||
-            texelFetch(u_clip, clip_at, 0).r < 0.5)
+            texelFetch(u_clip, clip_at, 0).r <= 0.0)
             return;
     }
 

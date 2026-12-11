@@ -1,7 +1,6 @@
 #include "ui/messages.hpp"
 
 #include <array>
-#include <functional>
 #include <string_view>
 
 namespace lsp {
@@ -51,43 +50,39 @@ std::string Messages::file_not_found(const std::string& path) const {
 
 std::string Messages::localized(const std::string& english) const {
     const Strings& strings = m_window.global<Strings>();
-    using Detail = std::function<slint::SharedString(const slint::SharedString&)>;
-    // Messages that end in a detail, such as a path.
-    const std::array<std::pair<std::string_view, Detail>, 11> with_detail{{
-        {"Image too large: ", [&](const auto& d) { return strings.invoke_image_too_large(d); }},
-        {"Not a file: ", [&](const auto& d) { return strings.invoke_not_a_file(d); }},
-        {"Cannot open: ", [&](const auto& d) { return strings.invoke_cannot_open(d); }},
-        {"Cannot decode image: ", [&](const auto& d) { return strings.invoke_cannot_decode(d); }},
-        {"Directory does not exist: ", [&](const auto& d) { return strings.invoke_directory_missing(d); }},
-        {"Nothing to save: ", [&](const auto& d) { return strings.invoke_nothing_to_save(d); }},
-        {"Cannot write ", [&](const auto& d) { return strings.invoke_cannot_write(d); }},
-        {"Failed to write ", [&](const auto& d) { return strings.invoke_write_failed(d); }},
-        {"Image is larger than the canvas limit: ", [&](const auto& d) { return strings.invoke_beyond_canvas_limit_file(d); }},
-        {"Unknown file extension: ", [&](const auto& d) { return strings.invoke_unknown_extension(d); }},
-        {"The canvas is shown as tiles instead, which is slower.\n\n", [&](const auto& d) { return strings.invoke_tiles_fallback(d); }},
+    using DetailFn = slint::SharedString (*)(const Strings&, const slint::SharedString&);
+    static constexpr std::array<std::pair<std::string_view, DetailFn>, 12> kWithDetail{{
+        {"Image too large: ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_image_too_large(d); }},
+        {"Not a file: ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_not_a_file(d); }},
+        {"Cannot open: ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_cannot_open(d); }},
+        {"Cannot decode image: ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_cannot_decode(d); }},
+        {"Directory does not exist: ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_directory_missing(d); }},
+        {"Nothing to save: ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_nothing_to_save(d); }},
+        {"Cannot write ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_cannot_write(d); }},
+        {"Failed to write ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_write_failed(d); }},
+        {"Image is larger than the canvas limit: ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_beyond_canvas_limit_file(d); }},
+        {"Unknown file extension: ", [](const Strings& s, const slint::SharedString& d) { return s.invoke_unknown_extension(d); }},
+        {"The canvas is shown as tiles instead, which is slower.\n\n", [](const Strings& s, const slint::SharedString& d) { return s.invoke_tiles_fallback(d); }},
+        {"Painting falls back to the processor.\n\n", [](const Strings& s, const slint::SharedString& d) { return s.invoke_processor_fallback(d); }},
     }};
-    for (const auto& [prefix, translate] : with_detail) {
+    for (const auto& [prefix, translate] : kWithDetail) {
         if (english.starts_with(prefix)) {
-            return text_of(translate(slint::SharedString(english.substr(prefix.size()))));
+            return text_of(translate(strings, slint::SharedString(std::string_view(english).substr(prefix.size()))));
         }
     }
-    static constexpr std::string_view kProcessorFallback = "Painting falls back to the processor.\n\n";
-    if (english.starts_with(kProcessorFallback)) {
-        return text_of(strings.invoke_processor_fallback(slint::SharedString(english.substr(kProcessorFallback.size()))));
-    }
-    // Messages that stand alone.
-    const std::array<std::pair<std::string_view, Detail>, 8> alone{{
-        {"No file name yet", [&](const auto&) { return strings.invoke_no_file_name(); }},
-        {"There is nothing to copy", [&](const auto&) { return strings.invoke_nothing_to_copy(); }},
-        {"The system clipboard is not available", [&](const auto&) { return strings.invoke_no_clipboard(); }},
-        {"There is nothing to paste", [&](const auto&) { return strings.invoke_nothing_to_paste(); }},
-        {"The image is larger than the canvas limit", [&](const auto&) { return strings.invoke_beyond_canvas_limit(); }},
-        {"The clipboard image is too large to paste", [&](const auto&) { return strings.invoke_clipboard_too_large(); }},
-        {"The WebP file is not valid", [&](const auto&) { return strings.invoke_not_valid_webp(); }},
-        {"The JPEG XL file is not valid", [&](const auto&) { return strings.invoke_not_valid_jxl(); }},
+    using PlainFn = slint::SharedString (*)(const Strings&);
+    static constexpr std::array<std::pair<std::string_view, PlainFn>, 8> kAlone{{
+        {"No file name yet", [](const Strings& s) { return s.invoke_no_file_name(); }},
+        {"There is nothing to copy", [](const Strings& s) { return s.invoke_nothing_to_copy(); }},
+        {"The system clipboard is not available", [](const Strings& s) { return s.invoke_no_clipboard(); }},
+        {"There is nothing to paste", [](const Strings& s) { return s.invoke_nothing_to_paste(); }},
+        {"The image is larger than the canvas limit", [](const Strings& s) { return s.invoke_beyond_canvas_limit(); }},
+        {"The clipboard image is too large to paste", [](const Strings& s) { return s.invoke_clipboard_too_large(); }},
+        {"The WebP file is not valid", [](const Strings& s) { return s.invoke_not_valid_webp(); }},
+        {"The JPEG XL file is not valid", [](const Strings& s) { return s.invoke_not_valid_jxl(); }},
     }};
-    for (const auto& [message, translate] : alone) {
-        if (english == message) return text_of(translate({}));
+    for (const auto& [message, translate] : kAlone) {
+        if (english == message) return text_of(translate(strings));
     }
     return english;
 }

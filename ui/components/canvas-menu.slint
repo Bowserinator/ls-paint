@@ -1,4 +1,5 @@
 import { Styles } from "../styles.slint";
+import { Theme } from "../theme.slint";
 
 // One command line of the canvas right click menu: its icon, a thin rule, and
 // the caption.
@@ -14,7 +15,9 @@ export component CanvasMenuItem inherits Rectangle {
     opacity: enabled ? 1.0 : 0.4;
 
     Image {
-        x: (Styles.menu-item-height - self.width) / 2;
+        x: Theme.rtl
+            ? parent.width - Styles.menu-item-height + (Styles.menu-item-height - self.width) / 2
+            : (Styles.menu-item-height - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: 16px;
         height: 16px;
@@ -23,19 +26,20 @@ export component CanvasMenuItem inherits Rectangle {
     }
 
     Rectangle {
-        x: Styles.menu-item-height;
+        x: Theme.rtl ? parent.width - Styles.menu-item-height - 1phx : Styles.menu-item-height;
         width: 1phx;
         height: parent.height;
         background: Styles.bar-border-light;
     }
 
     Text {
-        x: Styles.menu-item-height + 1phx + Styles.bar-padding;
-        width: parent.width - self.x - Styles.bar-padding;
+        x: Theme.rtl ? Styles.bar-padding : Styles.menu-item-height + 1phx + Styles.bar-padding;
+        width: parent.width - Styles.menu-item-height - 1phx - 2 * Styles.bar-padding;
         height: parent.height;
         text: root.caption;
         font-size: Styles.bar-font-size;
         color: Styles.bar-text-color;
+        horizontal-alignment: Theme.text-align;
         vertical-alignment: center;
         overflow: elide;
     }

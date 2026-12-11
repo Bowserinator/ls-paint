@@ -10,8 +10,13 @@ export component AboutWindow inherits Window {
     height: Win10.about-height;
     default-font-family: "WeblySleek UI";
     in property <bool> dark-mode: false;
-    init => { Theme.dark = root.dark-mode; }
+    in property <bool> rtl: false;
+    init => {
+        Theme.dark = root.dark-mode;
+        Theme.rtl = root.rtl;
+    }
     changed dark-mode => { Theme.dark = self.dark-mode; }
+    changed rtl => { Theme.rtl = self.rtl; }
 
     callback closed();
 
@@ -73,11 +78,12 @@ export component AboutWindow inherits Window {
             text: @tr("Made with Slint  |  https://slint.dev/");
             font-size: Win10.font-size;
             color: Win10.text-color;
+            horizontal-alignment: Theme.text-align;
             vertical-alignment: center;
         }
 
         WinButton {
-            x: parent.width - 12px - self.width;
+            x: Theme.rtl ? 12px : parent.width - 12px - self.width;
             y: parent.height - 12px - self.height;
             text: @tr("OK");
             is-default: true;

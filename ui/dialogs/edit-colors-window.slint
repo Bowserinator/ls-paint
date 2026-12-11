@@ -66,8 +66,13 @@ export component EditColorsWindow inherits Window {
     height: Styles.dialog-height;
     default-font-family: "WeblySleek UI";
     in property <bool> dark-mode: false;
-    init => { Theme.dark = root.dark-mode; }
+    in property <bool> rtl: false;
+    init => {
+        Theme.dark = root.dark-mode;
+        Theme.rtl = root.rtl;
+    }
     changed dark-mode => { Theme.dark = self.dark-mode; }
+    changed rtl => { Theme.rtl = self.rtl; }
 
     // The custom colors this dialog edits. The ribbon's strip seeds them; the
     // dialog is free to change them from then on.
@@ -119,11 +124,12 @@ export component EditColorsWindow inherits Window {
         Text {
             x: 10px;
             y: 7px;
-            width: 200px;
+            width: 274px;
             height: 20px;
             text: @tr("Basic colors:");
             font-size: Win10.font-size;
             color: Win10.text-color;
+            horizontal-alignment: Theme.text-align;
             vertical-alignment: center;
         }
 
@@ -140,11 +146,12 @@ export component EditColorsWindow inherits Window {
         Text {
             x: 10px;
             y: 211px;
-            width: 200px;
+            width: 274px;
             height: 20px;
             text: @tr("Custom colors:");
             font-size: Win10.font-size;
             color: Win10.text-color;
+            horizontal-alignment: Theme.text-align;
             vertical-alignment: center;
         }
 

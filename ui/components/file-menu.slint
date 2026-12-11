@@ -1,4 +1,5 @@
 import { Styles } from "../styles.slint";
+import { Theme } from "../theme.slint";
 import { LargeDropdown, LargeDropdownItem, LargeDropdownDivider, MnemonicLabel } from "large-dropdown.slint";
 import { UserState } from "../globals.slint";
 
@@ -75,10 +76,12 @@ export component FileMenu {
 
                 Text {
                     x: 7px;
+                    width: parent.width - 14px;
                     text: @tr("Recent pictures");
                     color: Styles.large-menu-title-color;
                     font-size: Styles.bar-font-size;
                     font-weight: 700;
+                    horizontal-alignment: Theme.text-align;
                     vertical-alignment: center;
                     height: Styles.recent-row-height;
                 }
@@ -109,7 +112,7 @@ export component FileMenu {
 
                 MnemonicLabel {
                     x: 7px;
-                    width: parent.width - 7px;
+                    width: parent.width - 14px;
                     height: parent.height;
                     key: "\{i + 1}";
                     after: "  \{entry}";

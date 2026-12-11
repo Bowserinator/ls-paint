@@ -3,4 +3,7 @@
 // `Styles` and `Win10` follow it.
 export global Theme {
     in-out property <bool> dark: false;
+    in-out property <bool> rtl: false;
+    out property <TextHorizontalAlignment> text-align:
+        self.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
 }

@@ -15,4 +15,6 @@ inline constexpr const char* kLanguageOverrideVariable = "LS_PAINT_LANG";
 // LS_PAINT_LANG, which takes precedence.
 [[nodiscard]] std::string system_translation();
 
+[[nodiscard]] bool is_rtl_language(std::string_view language) noexcept;
+
 }  // namespace lsp

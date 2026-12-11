@@ -116,22 +116,19 @@ void ColorDialogController::write_dialog_custom(int index, const slint::Color& c
 
 void ColorDialogController::rotate_strip(const slint::Color& color) {
     if (!m_palette) return;
-    std::vector<slint::Color> kept;
-    kept.reserve(static_cast<std::size_t>(kCustomColorSlots));
-    for (int i = 1; i < kCustomColorSlots; ++i) {
-        const std::size_t row = kDefaultPalette.size() + static_cast<std::size_t>(i);
-        const std::optional<slint::Color> stored = m_palette->row_data(row);
-        kept.push_back(stored.value_or(kWhiteColor));
+    for (int i = kCustomColorSlots - 1; i > 0; --i) {
+        const std::size_t prev = kDefaultPalette.size() + static_cast<std::size_t>(i - 1);
+        set_palette_color(static_cast<int>(kDefaultPalette.size()) + i,
+                          m_palette->row_data(prev).value_or(kWhiteColor));
     }
     set_palette_color(static_cast<int>(kDefaultPalette.size()), color);
-    for (std::size_t i = 0; i < kept.size(); ++i)
-        set_palette_color(static_cast<int>(kDefaultPalette.size() + i + 1), kept[i]);
 }
 
 void ColorDialogController::ensure_window() {
     if (m_color_window) return;
     m_color_window = lsp_colors::EditColorsWindow::create();
     (*m_color_window)->set_dark_mode(m_dark_mode);
+    (*m_color_window)->set_rtl(m_window.get_rtl());
     lsp_colors::EditColorsWindow& dlg = **m_color_window;
     seed_dialog_customs();
     dlg.on_accepted([this] { do_accepted(); });

@@ -1,4 +1,5 @@
 import { Styles } from "../styles.slint";
+import { Theme } from "../theme.slint";
 
 export component BarDropdown {
     // Wider than the default only for the panels whose contents need it.
@@ -39,11 +40,14 @@ export component BarDropdownTitle {
     Rectangle { background: Styles.panel-alt-background; }
 
     txt := Text {
+        x: Styles.bar-padding;
+        width: parent.width - 2 * Styles.bar-padding;
+        height: parent.height;
         font-size: Styles.bar-font-size;
         color: Styles.large-menu-title-color;
         font-weight: 700;
-        horizontal-alignment: left;
-        x: Styles.bar-padding;
+        horizontal-alignment: Theme.text-align;
+        vertical-alignment: center;
     }
 }
 
@@ -71,48 +75,51 @@ export component BarDropdownItem {
         border-color: focused ? Styles.item-focus-border : touch.has-hover ? Styles.item-hover-border : transparent;
     }
 
-    HorizontalLayout {
-        VerticalLayout {
-            alignment: space-around;
-            width: Styles.bar-dropdown-height;
-            padding-left: (Styles.bar-dropdown-height - Styles.bar-small-icon-size) / 2;
+    Rectangle {
+        x: Theme.rtl ? root.width - Styles.bar-dropdown-height : 0px;
+        width: Styles.bar-dropdown-height;
+        height: root.height;
 
-            if (!root.checkable) : Image {
-                width: Styles.bar-small-icon-size;
-                height: Styles.bar-small-icon-size;
-                source: root.icon;
+        if (!root.checkable) : Image {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: Styles.bar-small-icon-size;
+            height: Styles.bar-small-icon-size;
+            source: root.icon;
+        }
+        if (root.checkable) : Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: Styles.bar-small-icon-size;
+            height: Styles.bar-small-icon-size;
+
+            if (root.checked) : Path {
+                viewbox-width: 20;
+                viewbox-height: 20;
+                commands: "M 4 10.5 L 8.5 15 L 16 5";
+                stroke: Styles.glyph-color;
+                stroke-width: 2px;
             }
-            if (root.checkable) : Rectangle {
-                width: Styles.bar-small-icon-size;
-                height: Styles.bar-small-icon-size;
-
-                if (root.checked) : Path {
-                    viewbox-width: 20;
-                    viewbox-height: 20;
-                    commands: "M 4 10.5 L 8.5 15 L 16 5";
-                    stroke: Styles.glyph-color;
-                    stroke-width: 2px;
-                }
-            }
         }
+    }
 
-        Rectangle {
-            background: Styles.bar-border-light;
-            width: 1phx;
-            height: root.height;
-        }
+    Rectangle {
+        x: Theme.rtl ? root.width - Styles.bar-dropdown-height - 1phx : Styles.bar-dropdown-height;
+        background: Styles.bar-border-light;
+        width: 1phx;
+        height: root.height;
+    }
 
-        // Spacer
-        Rectangle { width: 2 * Styles.bar-padding; }
-
-        txt := Text {
-            font-family: root.label-family;
-            font-size: Styles.bar-font-size;
-            color: Styles.bar-text-color;
-            horizontal-alignment: left;
-            vertical-alignment: center;
-            height: root.height;
-        }
+    txt := Text {
+        x: Theme.rtl ? Styles.bar-padding : Styles.bar-dropdown-height + 1phx + 2 * Styles.bar-padding;
+        width: root.width - Styles.bar-dropdown-height - 1phx - 3 * Styles.bar-padding;
+        font-family: root.label-family;
+        font-size: Styles.bar-font-size;
+        color: Styles.bar-text-color;
+        horizontal-alignment: Theme.text-align;
+        vertical-alignment: center;
+        overflow: elide;
+        height: root.height;
     }
 
     touch := TouchArea { enabled: root.enabled; }
@@ -138,17 +145,16 @@ export component BarDropdownTextItem inherits Rectangle {
         border-color: focused ? Styles.item-focus-border : touch.has-hover ? Styles.item-hover-border : transparent;
     }
 
-    HorizontalLayout {
-        Rectangle { width: Styles.bar-padding; } // Spacer
-
-        txt := Text {
-            font-family: root.label-family;
-            font-size: root.label-size;
-            color: Styles.bar-text-color;
-            horizontal-alignment: left;
-            vertical-alignment: center;
-            height: root.height;
-        }
+    txt := Text {
+        x: Styles.bar-padding;
+        width: parent.width - 2 * Styles.bar-padding;
+        font-family: root.label-family;
+        font-size: root.label-size;
+        color: Styles.bar-text-color;
+        horizontal-alignment: Theme.text-align;
+        vertical-alignment: center;
+        overflow: elide;
+        height: root.height;
     }
 
     touch := TouchArea {}
@@ -169,29 +175,23 @@ export component BarSizeDropdownItem {
         border-color: touch.has-hover ? Styles.item-hover-border : transparent;
     }
 
-    HorizontalLayout {
-        Rectangle { width: 2 * Styles.bar-padding; } // Spacer
+    Rectangle {
+        x: Theme.rtl ? root.width - 2 * Styles.bar-padding - self.width : 2 * Styles.bar-padding;
+        y: (root.height - self.height) / 2;
+        width: root.width * 0.7;
+        // The preview stops growing here: a wider stroke spills out of the row.
+        height: min(size, 40px);
+        background: Styles.glyph-color;
+    }
 
-        VerticalLayout {
-            alignment: center;
-
-            Rectangle {
-                width: root.width * 0.7;
-                // The preview stops growing here: a wider stroke spills out of the row.
-                height: min(size, 40px);
-                background: Styles.glyph-color;
-            }
-        }
-
-        Rectangle { width: 2 * Styles.bar-padding; } // Spacer
-
-        txt := Text {
-            font-size: Styles.bar-font-size;
-            color: Styles.bar-text-color;
-            horizontal-alignment: left;
-            vertical-alignment: center;
-            height: root.height;
-        }
+    txt := Text {
+        x: Theme.rtl ? Styles.bar-padding : 4 * Styles.bar-padding + root.width * 0.7;
+        width: max(0px, root.width - root.width * 0.7 - 5 * Styles.bar-padding);
+        font-size: Styles.bar-font-size;
+        color: Styles.bar-text-color;
+        horizontal-alignment: Theme.text-align;
+        vertical-alignment: center;
+        height: root.height;
     }
 
     touch := TouchArea {}

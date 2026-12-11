@@ -210,12 +210,13 @@ export component WinNumberBox inherits Rectangle {
     // three pixels at its left lands on the text and can select it.
     TextInput {
         x: 3px;
-        width: parent.width - 4px;
+        width: parent.width - 6px;
         height: parent.height;
         text <=> root.text;
         read-only: root.read-only;
         font-size: Win10.font-size;
         color: Win10.text-color;
+        horizontal-alignment: Theme.text-align;
         vertical-alignment: center;
         accepted => { root.accepted(); }
         edited => { root.edited(); }
@@ -247,27 +248,25 @@ export component WinLineEdit inherits Rectangle {
     // drawn while the text is being composed.
     Text {
         x: 3px;
-        width: parent.width - 4px;
+        width: parent.width - 6px;
         height: parent.height;
         text: (root.text == "" && input.preedit-text == "") ? root.placeholder-text : "";
         font-size: Win10.font-size;
         color: Win10.field-border;
-        horizontal-alignment: left;
+        horizontal-alignment: Theme.text-align;
         vertical-alignment: center;
     }
 
-    // The input reaches to the box's right edge, so a click anywhere but the
-    // three pixels at its left lands on the text and can select it.
     input := TextInput {
         x: 3px;
-        width: parent.width - 4px;
+        width: parent.width - 6px;
         height: parent.height;
         text <=> root.text;
         enabled: root.enabled;
         read-only: root.read-only;
         font-size: Win10.font-size;
         color: Win10.text-color;
-        horizontal-alignment: left;
+        horizontal-alignment: Theme.text-align;
         vertical-alignment: center;
         accepted => { root.accepted(self.text); }
         edited => { root.edited(self.text); }
@@ -284,38 +283,35 @@ export component WinRadio inherits Rectangle {
     width: 110px;
     height: Win10.field-height;
 
-    HorizontalLayout {
-        spacing: 6px;
-        alignment: start;
+    Rectangle {
+        x: Theme.rtl ? parent.width - self.width : 0px;
+        y: (parent.height - self.height) / 2;
+        width: 13px;
+        height: 13px;
+        border-radius: 6.5px;
+        background: Win10.field-color;
+        border-width: 1phx;
+        border-color: touch.has-hover ? Win10.accent : Win10.field-border;
 
-        VerticalLayout {
-            alignment: center;
-
-            Rectangle {
-                width: 13px;
-                height: 13px;
-                border-radius: 6.5px;
-                background: Win10.field-color;
-                border-width: 1phx;
-                border-color: touch.has-hover ? Win10.accent : Win10.field-border;
-
-                if (root.checked) : Rectangle {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    width: 5px;
-                    height: 5px;
-                    border-radius: 2.5px;
-                    background: Win10.text-color;
-                }
-            }
+        if (root.checked) : Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 5px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: Win10.text-color;
         }
+    }
 
-        Text {
-            text: root.text;
-            font-size: Win10.font-size;
-            color: Win10.text-color;
-            vertical-alignment: center;
-        }
+    Text {
+        x: Theme.rtl ? 0px : 19px;
+        width: max(0px, parent.width - 19px);
+        height: parent.height;
+        text: root.text;
+        font-size: Win10.font-size;
+        color: Win10.text-color;
+        horizontal-alignment: Theme.text-align;
+        vertical-alignment: center;
     }
 
     touch := TouchArea {
@@ -333,36 +329,33 @@ export component WinCheckBox inherits Rectangle {
     width: 190px;
     height: Win10.field-height;
 
-    HorizontalLayout {
-        spacing: 6px;
-        alignment: start;
+    Rectangle {
+        x: Theme.rtl ? parent.width - self.width : 0px;
+        y: (parent.height - self.height) / 2;
+        width: 13px;
+        height: 13px;
+        background: Win10.field-color;
+        border-width: 1phx;
+        border-color: touch.has-hover ? Win10.accent : Win10.field-border;
 
-        VerticalLayout {
-            alignment: center;
-
-            Rectangle {
-                width: 13px;
-                height: 13px;
-                background: Win10.field-color;
-                border-width: 1phx;
-                border-color: touch.has-hover ? Win10.accent : Win10.field-border;
-
-                if (root.checked) : Path {
-                    viewbox-width: 11;
-                    viewbox-height: 11;
-                    commands: "M 2 5.5 L 4.5 8 L 9 2.5";
-                    stroke: Win10.text-color;
-                    stroke-width: 1.5px;
-                }
-            }
+        if (root.checked) : Path {
+            viewbox-width: 11;
+            viewbox-height: 11;
+            commands: "M 2 5.5 L 4.5 8 L 9 2.5";
+            stroke: Win10.text-color;
+            stroke-width: 1.5px;
         }
+    }
 
-        Text {
-            text: root.text;
-            font-size: Win10.font-size;
-            color: Win10.text-color;
-            vertical-alignment: center;
-        }
+    Text {
+        x: Theme.rtl ? 0px : 19px;
+        width: max(0px, parent.width - 19px);
+        height: parent.height;
+        text: root.text;
+        font-size: Win10.font-size;
+        color: Win10.text-color;
+        horizontal-alignment: Theme.text-align;
+        vertical-alignment: center;
     }
 
     touch := TouchArea {
@@ -387,7 +380,7 @@ export component WinGroupBox inherits Rectangle {
     }
 
     Rectangle {
-        x: 10px;
+        x: Theme.rtl ? parent.width - self.width - 10px : 10px;
         y: 0px;
         width: caption.preferred-width + 6px;
         height: 16px;
@@ -395,10 +388,12 @@ export component WinGroupBox inherits Rectangle {
 
         caption := Text {
             x: 3px;
+            width: parent.width - 6px;
             height: parent.height;
             text: root.title;
             font-size: Win10.font-size;
             color: Win10.text-color;
+            horizontal-alignment: Theme.text-align;
             vertical-alignment: center;
         }
     }

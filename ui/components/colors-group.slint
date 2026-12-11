@@ -82,6 +82,10 @@ export component ColorsGroup inherits BarItemGroup {
                     horizontal-padding: Styles.bar-padding;
                     icon: @image-url("../../icons/edit-colors.png");
                     text: @tr("Edit\ncolors");
+                    clicked => {
+                        colors-menu.close();
+                        UserState.edit-colors();
+                    }
                 }
             }
 

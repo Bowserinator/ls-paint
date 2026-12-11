@@ -11,8 +11,13 @@ export component SettingsWindow inherits Window {
     default-font-family: "WeblySleek UI";
 
     in-out property <bool> dark-mode: false;
-    init => { Theme.dark = root.dark-mode; }
+    in property <bool> rtl: false;
+    init => {
+        Theme.dark = root.dark-mode;
+        Theme.rtl = root.rtl;
+    }
     changed dark-mode => { Theme.dark = self.dark-mode; }
+    changed rtl => { Theme.rtl = self.rtl; }
 
     in-out property <bool> keep-transparency: false;
     in-out property <bool> show-brush-size-sliders: false;
@@ -62,7 +67,7 @@ export component SettingsWindow inherits Window {
         }
 
         WinButton {
-            x: parent.width - 16px - self.width;
+            x: Theme.rtl ? 16px : parent.width - 16px - self.width;
             y: parent.height - 16px - self.height;
             text: @tr("OK");
             is-default: true;

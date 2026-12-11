@@ -51,8 +51,10 @@ int lsp_application_main(int argc, char** argv) {
     const std::string language = lsp::system_translation();
     LSP_LOG_INFO("interface language \"%s\" (%s=%s)", language.empty() ? "en" : language.c_str(),
                  lsp::kLanguageOverrideVariable, lsp::env_value(lsp::kLanguageOverrideVariable).value_or("").c_str());
-    if (!language.empty() && !slint::select_bundled_translation(language))
+    const bool translated = !language.empty() && slint::select_bundled_translation(language);
+    if (!language.empty() && !translated)
         LSP_LOG_WARN("no translation \"%s\" is built into the program", language.c_str());
+    window->set_rtl(translated && lsp::is_rtl_language(language));
 
     lsp::AppController controller(options);
     lsp::UiState ui(*window, controller);

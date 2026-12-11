@@ -2,6 +2,7 @@ import { Bar, BarDivider, BarItemGroup } from "bar.slint";
 import { ImageButtonVertical } from "../components/image-buttons.slint";
 import { UserState, ZoomScale } from "../globals.slint";
 import { Styles } from "../styles.slint";
+import { Theme } from "../theme.slint";
 
 // One "Show or hide" row: a check box and its caption.
 component CheckRow inherits Rectangle {
@@ -13,12 +14,12 @@ component CheckRow inherits Rectangle {
 
     HorizontalLayout {
         padding-left: Styles.bar-padding * 2;
+        padding-right: Styles.bar-padding * 2;
         spacing: Styles.bar-padding * 1.5;
-        alignment: start;
+        alignment: Theme.rtl ? end : start;
 
-        VerticalLayout {
+        if (!Theme.rtl) : VerticalLayout {
             alignment: center;
-
             Rectangle {
                 width: 13px;
                 height: 13px;
@@ -40,7 +41,27 @@ component CheckRow inherits Rectangle {
             text: root.text;
             color: Styles.bar-text-color;
             font-size: Styles.bar-font-size;
+            horizontal-alignment: Theme.text-align;
             vertical-alignment: center;
+        }
+
+        if (Theme.rtl) : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 13px;
+                height: 13px;
+                background: Styles.panel-background;
+                border-width: 1phx;
+                border-color: Styles.item-focus-border;
+
+                if (root.checked) : Path {
+                    viewbox-width: 11;
+                    viewbox-height: 11;
+                    commands: "M 2 5.5 L 4.5 8 L 9 2.5";
+                    stroke: Styles.glyph-color;
+                    stroke-width: 1.5px;
+                }
+            }
         }
     }
 

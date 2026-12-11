@@ -56,6 +56,7 @@ struct ToolContext {
                                              document.transparent_color());
         if (edit.empty()) return;
         if (!edit.region.empty()) document.write_block({area.x, area.y}, block);
+        document.mark_dirty(area.empty() ? document.bounds() : area);
         history.push(make_selection_edit(std::move(edit)));
     }
 };

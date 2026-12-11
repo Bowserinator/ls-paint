@@ -44,23 +44,26 @@ component AxisRow inherits Rectangle {
 
     height: 30px;
 
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
+    AxisGlyph {
+        x: Theme.rtl ? parent.width - self.width : 0px;
+        y: 2px;
+        vertical: root.vertical;
+    }
 
-        AxisGlyph { vertical: root.vertical; }
-        WinFieldLabel {
-            text: root.caption;
-            width: 82px;
-            y: 3px;
-        }
-        WinNumberBox {
-            width: 70px;
-            y: 3px;
-            text <=> root.value;
-            edited => { root.edited(); }
-            accepted => { root.accepted(); }
-        }
+    WinFieldLabel {
+        x: Theme.rtl ? parent.width - 34px - 8px - self.width : 34px + 8px;
+        y: 3px;
+        text: root.caption;
+        width: 82px;
+    }
+
+    WinNumberBox {
+        x: Theme.rtl ? parent.width - 34px - 8px - 82px - 8px - self.width : 34px + 8px + 82px + 8px;
+        y: 3px;
+        width: 70px;
+        text <=> root.value;
+        edited => { root.edited(); }
+        accepted => { root.accepted(); }
     }
 }
 
@@ -75,8 +78,13 @@ export component ResizeDialog inherits Window {
     always-on-top: true;
     default-font-family: "WeblySleek UI";
     in property <bool> dark-mode: false;
-    init => { Theme.dark = root.dark-mode; }
+    in property <bool> rtl: false;
+    init => {
+        Theme.dark = root.dark-mode;
+        Theme.rtl = root.rtl;
+    }
     changed dark-mode => { Theme.dark = self.dark-mode; }
+    changed rtl => { Theme.rtl = self.rtl; }
 
     // Whether the resize fields are percentages of the current size or pixels.
     in-out property <bool> by-percentage: true;
@@ -111,16 +119,19 @@ export component ResizeDialog inherits Window {
                 title: @tr("Resize");
                 height: 178px;
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
+                Rectangle {
                     height: 24px;
 
                     WinFieldLabel {
+                        x: Theme.rtl ? parent.width - self.width : 0px;
+                        y: 0px;
                         text: @tr("By:");
                         width: 28px;
                     }
+
                     WinRadio {
+                        x: Theme.rtl ? parent.width - 28px - 8px - self.width : 28px + 8px;
+                        y: 0px;
                         text: @tr("Percentage");
                         checked: root.by-percentage;
                         clicked => {
@@ -130,7 +141,10 @@ export component ResizeDialog inherits Window {
                             }
                         }
                     }
+
                     WinRadio {
+                        x: Theme.rtl ? parent.width - 28px - 8px - 110px - 8px - self.width : 28px + 8px + 110px + 8px;
+                        y: 0px;
                         text: @tr("Pixels");
                         width: 80px;
                         checked: !root.by-percentage;
@@ -158,6 +172,7 @@ export component ResizeDialog inherits Window {
                 }
 
                 WinCheckBox {
+                    width: 100%;
                     text: @tr("Maintain aspect ratio");
                     checked <=> root.keep-aspect;
                 }
@@ -181,7 +196,7 @@ export component ResizeDialog inherits Window {
             }
 
             HorizontalLayout {
-                alignment: end;
+                alignment: Theme.rtl ? start : end;
                 spacing: 8px;
                 horizontal-stretch: 1;
 

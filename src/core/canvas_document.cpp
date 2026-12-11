@@ -136,6 +136,7 @@ std::optional<RectI> CanvasDocument::flush() {
 std::vector<RectI> CanvasDocument::flush_regions() {
     m_engine->present();
     for (const RectI& written : m_engine->take_dirty_regions()) mark_dirty(written);
+    if (m_block_placed != m_floating.has_value()) mark_dirty(bounds());
     if (m_dirty.empty()) return {};
     std::vector<RectI> regions = m_dirty.take();
     // The backend lays the block over the canvas, and only gives the picture

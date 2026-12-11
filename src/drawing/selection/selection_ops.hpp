@@ -156,6 +156,6 @@ void translate_contents(SelectionMask& mask, FloatingContents& contents, int dx,
 // without ever having touched the layers. `transparent` is left out as it is
 // for commit_contents().
 void draw_floating(PixelBuffer& target, const FloatingContents& contents, RectI region,
-                   std::optional<Rgba8> transparent = std::nullopt);
+                   std::optional<Rgba8> transparent = std::nullopt, Point2i origin = {});
 
 }  // namespace lsp

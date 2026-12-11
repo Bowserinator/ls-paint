@@ -12,8 +12,13 @@ export component MessageDialog inherits Window {
     always-on-top: true;
     default-font-family: "WeblySleek UI";
     in property <bool> dark-mode: false;
-    init => { Theme.dark = root.dark-mode; }
+    in property <bool> rtl: false;
+    init => {
+        Theme.dark = root.dark-mode;
+        Theme.rtl = root.rtl;
+    }
     changed dark-mode => { Theme.dark = self.dark-mode; }
+    changed rtl => { Theme.rtl = self.rtl; }
 
     in property <string> heading: "";
     in property <string> text: "";
@@ -32,6 +37,7 @@ export component MessageDialog inherits Window {
             Text {
                 text: root.text;
                 wrap: word-wrap;
+                horizontal-alignment: Theme.text-align;
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 font-size: Win10.font-size;
@@ -39,7 +45,7 @@ export component MessageDialog inherits Window {
             }
 
             HorizontalLayout {
-                alignment: end;
+                alignment: Theme.rtl ? start : end;
                 spacing: 8px;
                 horizontal-stretch: 1;
 

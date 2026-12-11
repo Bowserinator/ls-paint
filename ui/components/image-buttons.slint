@@ -1,5 +1,6 @@
 import { DropdownArrow } from "dropdown-arrow.slint";
 import { Styles } from "../styles.slint";
+import { Theme } from "../theme.slint";
 
 component ImageButtonBase inherits Rectangle {
     in-out property<bool> focused: false;
@@ -204,9 +205,9 @@ export component ImageButtonHorizontal inherits ImageButtonBase {
         padding-top: Styles.bar-padding / 2;
         padding-bottom: Styles.bar-padding / 2;
         spacing: Styles.bar-padding;
-        alignment: start;
+        alignment: Theme.rtl ? end : start;
 
-        VerticalLayout {
+        if (!Theme.rtl) : VerticalLayout {
             Rectangle {
                 width: Styles.bar-small-icon-size;
                 height: Styles.bar-small-icon-size;
@@ -220,17 +221,34 @@ export component ImageButtonHorizontal inherits ImageButtonBase {
             }
         }
 
-        txt := ButtonText { font-size: root.font-size; }
+        txt := ButtonText {
+            font-size: root.font-size;
+            horizontal-alignment: Theme.text-align;
+        }
+
+        if (Theme.rtl) : VerticalLayout {
+            Rectangle {
+                width: Styles.bar-small-icon-size;
+                height: Styles.bar-small-icon-size;
+                background: root.swatch;
+
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.icon;
+                }
+            }
+        }
     }
 }
 
 export component ImageButtonHorizontalDropdown inherits ImageButtonBase {
     in-out property text <=> txt.text;
     // The arrow's own box, so the panel a button opens can sit under it.
-    out property <length> arrow-x: arrow.x;
-    out property <length> arrow-y: arrow.y;
-    out property <length> arrow-width: arrow.width;
-    out property <length> arrow-height: arrow.height;
+    out property <length> arrow-x: Theme.rtl ? Styles.bar-padding : root.width - Styles.bar-padding - 6.3px;
+    out property <length> arrow-y: Styles.bar-padding / 2;
+    out property <length> arrow-width: 6.3px;
+    out property <length> arrow-height: root.height - Styles.bar-padding;
 
     HorizontalLayout {
         padding: Styles.bar-padding;
@@ -239,25 +257,37 @@ export component ImageButtonHorizontalDropdown inherits ImageButtonBase {
         spacing: Styles.bar-padding;
         alignment: start;
 
-        VerticalLayout {
+        if (!Theme.rtl) : VerticalLayout {
             Image {
                 width: Styles.bar-small-icon-size;
                 height: Styles.bar-small-icon-size;
                 source: root.icon;
             }
         }
+        if (Theme.rtl) : Rectangle {
+            width: 6.3px;
+            DropdownArrow {
+                y: (parent.height - self.height) / 2;
+            }
+        }
 
         txt := ButtonText {
             font-size: root.font-size;
             horizontal-stretch: 1;
-            horizontal-alignment: start;
+            horizontal-alignment: Theme.text-align;
         }
 
-        arrow := Rectangle {
+        if (!Theme.rtl) : Rectangle {
             width: 6.3px;
-
             DropdownArrow {
                 y: (parent.height - self.height) / 2;
+            }
+        }
+        if (Theme.rtl) : VerticalLayout {
+            Image {
+                width: Styles.bar-small-icon-size;
+                height: Styles.bar-small-icon-size;
+                source: root.icon;
             }
         }
     }

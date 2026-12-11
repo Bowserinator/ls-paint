@@ -12,8 +12,13 @@ export component ConfirmDialog inherits Window {
     always-on-top: true;
     default-font-family: "WeblySleek UI";
     in property <bool> dark-mode: false;
-    init => { Theme.dark = root.dark-mode; }
+    in property <bool> rtl: false;
+    init => {
+        Theme.dark = root.dark-mode;
+        Theme.rtl = root.rtl;
+    }
     changed dark-mode => { Theme.dark = self.dark-mode; }
+    changed rtl => { Theme.rtl = self.rtl; }
 
     in property <string> message: "";
 
@@ -42,6 +47,7 @@ export component ConfirmDialog inherits Window {
                     Text {
                         text: root.message;
                         wrap: word-wrap;
+                        horizontal-alignment: Theme.text-align;
                         font-size: Win10.font-size * 1.2;
                         color: Win10.message-color;
                     }
@@ -50,7 +56,7 @@ export component ConfirmDialog inherits Window {
 
             HorizontalLayout {
                 padding: 12px;
-                alignment: end;
+                alignment: Theme.rtl ? start : end;
                 spacing: 8px;
 
                 WinButton {

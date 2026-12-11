@@ -90,4 +90,8 @@ std::string system_translation() {
 #endif
 }
 
+bool is_rtl_language(std::string_view language) noexcept {
+    return language == "he";
+}
+
 }  // namespace lsp

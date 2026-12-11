@@ -72,7 +72,10 @@ private:
 
     template <typename Handle>
     void theme_dialog(Handle& dialog) {
-        if (dialog) (*dialog)->set_dark_mode(m_preferences.dark_mode);
+        if (dialog) {
+            (*dialog)->set_dark_mode(m_preferences.dark_mode);
+            (*dialog)->set_rtl(m_window.get_rtl());
+        }
     }
 
     AppWindow& m_window;

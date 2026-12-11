@@ -586,12 +586,12 @@ SelectionEdit commit_contents(PixelBuffer& pixels, SelectionMask& mask,
 }
 
 void draw_floating(PixelBuffer& target, const FloatingContents& contents, RectI region,
-                   std::optional<Rgba8> transparent) {
+                   std::optional<Rgba8> transparent, Point2i origin) {
     if (contents.empty()) return;
-    region = region.intersected(target.bounds());
+    region = region.intersected({origin.x, origin.y, target.width(), target.height()});
     if (region.empty()) return;
-    fill_from_bytes(target, contents.origin, contents.origin_mask, region, contents.fill);
-    stamp_from_bytes(target, contents.position, contents.content, contents.mask, region, transparent);
+    fill_from_bytes(target, contents.origin, contents.origin_mask, region, contents.fill, origin);
+    stamp_from_bytes(target, contents.position, contents.content, contents.mask, region, transparent, origin);
 }
 
 }  // namespace lsp

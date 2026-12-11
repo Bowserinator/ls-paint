@@ -4,6 +4,7 @@ import { BarDropdown, BarDropdownItem, BarDropdownTitle, BarDropdownDivider, Bar
 import { ColorsGroup } from "../components/colors-group.slint";
 import { ClipboardGroup } from "../components/clipboard-group.slint";
 import { Styles } from "../styles.slint";
+import { Theme } from "../theme.slint";
 import { UserState, DocumentState, ETool, ESelectionType, ERotation, ToolOptions, EShapeTexture, ShapeStyle, ShapeGallery, BrushGallery } from "../globals.slint";
 
 // One cell of the Brushes picker: the picture of one brush type, outlined while
@@ -701,6 +702,7 @@ export component HomeBar inherits Bar {
                                 width: parent.width - 12px;
                                 y: (parent.height - self.height) / 2;
                                 text: root.hovered-name;
+                                horizontal-alignment: Theme.text-align;
                                 overflow: elide;
                                 font-size: Styles.bar-font-size;
                                 color: white;

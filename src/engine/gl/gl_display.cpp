@@ -34,6 +34,9 @@ void GlEngine::set_floating(const FloatingContents* contents, std::optional<Rgba
     const bool same_mask = m_floating && same_content && held.mask == contents->mask;
     const bool same_origin =
         m_floating && held.origin == contents->origin && held.origin_mask == contents->origin_mask;
+    if (same_content && same_mask && same_origin && held.position == contents->position &&
+        held.fill == contents->fill && m_transparent == transparent)
+        return;
     const RectI before = floating_footprint();
 
     bool ok = true;

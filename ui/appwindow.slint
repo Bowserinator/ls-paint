@@ -157,6 +157,11 @@ export component AppWindow inherits Window {
         Palette.color-scheme = self.dark-mode ? ColorScheme.dark : ColorScheme.light;
         Theme.dark = self.dark-mode;
     }
+
+    in property <bool> rtl: false;
+    changed rtl => {
+        Theme.rtl = self.rtl;
+    }
     in property <bool> canvas-ready: false;
     // The canvas as the card holds it, drawn straight from there. It takes
     // the place of the tiles when it is on.
@@ -456,6 +461,7 @@ export component AppWindow inherits Window {
         // otherwise draw white text on our white dialogs, or the reverse.
         Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light;
         Theme.dark = root.dark-mode;
+        Theme.rtl = root.rtl;
         focus-scope.focus();
     }
 

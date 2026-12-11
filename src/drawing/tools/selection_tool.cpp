@@ -433,7 +433,7 @@ void SelectionTool::on_pointer_up(ToolContext& context, Point2f position) {
     m_preview_points.clear();
 }
 
-void SelectionTool::on_key_pressed(ToolContext& context, std::string_view text) {
+void SelectionTool::on_key_pressed(ToolContext&, std::string_view text) {
     // Escape abandons a marquee that is still being drawn, and the view's copy
     // of the path goes with it.
     if (text != kKeyEscape) return;
