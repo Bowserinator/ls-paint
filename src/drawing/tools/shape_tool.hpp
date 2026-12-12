@@ -98,6 +98,8 @@ public:
     [[nodiscard]] ToolInteraction interaction() const noexcept override { return m_interaction; }
     void clear_hover() override;
     [[nodiscard]] const ShapePreview& preview() const noexcept { return m_preview; }
+    // Whether a shape is being laid out or waits to be painted.
+    [[nodiscard]] bool holds_shape() const noexcept;
     void set_card_pictures(bool on) noexcept { m_card_pictures = on; }
 
     void on_pointer_down(ToolContext& context, Point2f position, PointerButton button) override;
@@ -144,7 +146,6 @@ private:
     [[nodiscard]] Grab grab_at(const ToolContext& context, Point2f position) const;
     void hide_preview(ToolContext& context);
 
-    [[nodiscard]] bool holds_shape() const noexcept;
     // Records what the shape looks like now. The grips follow at once, the
     // pixels are painted when the next frame is shown.
     void invalidate_preview(ToolContext& context);

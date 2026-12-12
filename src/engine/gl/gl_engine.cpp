@@ -56,8 +56,10 @@ std::unique_ptr<GlEngine> GlEngine::create(int width, int height, Rgba8 fill,
         if (!program) LSP_LOG_WARN("the card cannot paint flat art this way: %s", reason.c_str());
     };
     try_build(programs->art_rect, gl_shaders::kArtRect, gl_shaders::kArtVertex);
+    try_build(programs->art_pattern, gl_shaders::kArtPattern);
     try_build(programs->art_repair, gl_shaders::kArtRepair);
     try_build(programs->art_compose, gl_shaders::kArtCompose);
+    try_build(programs->art_blend, gl_shaders::kArtBlend);
     backend->m_programs = std::move(programs);
     backend->mark_dirty(backend->bounds());
     return backend;

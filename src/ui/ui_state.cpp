@@ -484,7 +484,7 @@ void UiState::sync_zoom() {
 
 void UiState::do_restyle_shape() {
     const ShapeTool* shape = m_controller.shape_tool();
-    if (shape == nullptr || !shape->preview().visible) return;
+    if (shape == nullptr || !(shape->holds_shape() || shape->preview().visible)) return;
     sync_colors();
     sync_shape_style();
     m_controller.input().options_changed(ToolId::Shape);
@@ -619,6 +619,10 @@ void UiState::refresh(ViewDirty dirty) {
         if (has_dirty(dirty, ViewDirty::ToolFrame)) {
             m_controller.set_card_pictures(m_canvas->direct());
             sync_zoom();
+            if (const ShapeTool* shape = m_controller.shape_tool(); shape != nullptr && shape->holds_shape()) {
+                sync_colors();
+                sync_shape_style();
+            }
             m_controller.input().frame(m_last_tool);
         }
         if (has_dirty(dirty, ViewDirty::ShapeOverlay)) m_selection_overlay.update_shape_overlay();

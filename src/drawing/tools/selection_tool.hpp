@@ -39,7 +39,7 @@ private:
     // Puts the document back to the selection the drag began with, with the
     // contents lifted, which they are read for once per drag.
     void restore_lifted(ToolContext& context);
-    void rotate_to(ToolContext& context, Point2f position);
+    void rotate_to(ToolContext& context, Point2f position, bool exact = false);
     void finish_rotate_drag(ToolContext& context, Point2f position);
 
     // Keeps the selection as it is now, for the undo step the drag ends with.
@@ -78,6 +78,7 @@ private:
     float m_rotate_angle_start = 0.0f;
     // Clockwise turn the last frame applied, in [-180, 180).
     float m_rotate_degrees = 0.0f;
+    bool m_turn_previewed = false;
     std::vector<Point2f> m_preview_points;
     ToolInteraction m_interaction;
 };

@@ -50,8 +50,10 @@ struct GlEngine::Programs {
     // These only serve art, which the processor can paint too, so a card that
     // refuses them still paints everything else.
     std::unique_ptr<gl::GlProgram> art_rect;
+    std::unique_ptr<gl::GlProgram> art_pattern;
     std::unique_ptr<gl::GlProgram> art_repair;
     std::unique_ptr<gl::GlProgram> art_compose;
+    std::unique_ptr<gl::GlProgram> art_blend;
 };
 
 // One program drawing rectangles into one picture. The context is held and the

@@ -48,8 +48,6 @@ constexpr float kDoubleClickVertexDistance = 12.0f;
 // the crayon, whose gaps show, and this share of the brush size apart for the
 // textures that are meant to touch. A stroke shorter than the minimum length
 // is not worth stamping.
-constexpr float kCrayonMinGap = 3.0f;
-constexpr float kTouchingGapRatio = 0.9f;
 constexpr float kMinHatchStrokeLength = 0.5f;
 // How far either side of a pixel the repair of a solid fill looks for the
 // other colour.
@@ -440,8 +438,6 @@ std::vector<RectI> painted_squares(const PixelBuffer& sheet, const PixelBuffer& 
     return squares;
 }
 
-// Whether the shape is painted in flat colors only, which makes it land on the
-// canvas exactly as it looks on a clear sheet.
 bool is_flat(const ShapeOptions& options) {
     const auto flat = [](ShapeTexture texture) { return texture == ShapeTexture::None || texture == ShapeTexture::Solid; };
     return flat(options.outline) && flat(options.fill);
@@ -669,18 +665,18 @@ void bridge_fill_to_outline(raster::Target target, std::span<const Point2f> poin
     for (const auto& [x, y] : bridges) target.pixels.at(x - target.origin.x, y - target.origin.y) = fill_color;
 }
 
-// The brush a texture draws with. The profile comes from the brush engine, so a
-// shape's crayon outline and a crayon stroke lay down the same grain.
-Brush texture_brush(ShapeTexture texture, int thickness) {
-    BrushKind kind = BrushKind::Crayon;
+BrushKind texture_brush_kind(ShapeTexture texture) {
     switch (texture) {
-        case ShapeTexture::Marker: kind = BrushKind::Marker; break;
-        case ShapeTexture::Oil: kind = BrushKind::Oil; break;
-        case ShapeTexture::NaturalPencil: kind = BrushKind::NaturalPencil; break;
-        case ShapeTexture::Watercolor: kind = BrushKind::Watercolor; break;
-        default: break;
+        case ShapeTexture::Marker: return BrushKind::Marker;
+        case ShapeTexture::Oil: return BrushKind::Oil;
+        case ShapeTexture::NaturalPencil: return BrushKind::NaturalPencil;
+        case ShapeTexture::Watercolor: return BrushKind::Watercolor;
+        default: return BrushKind::Crayon;
     }
-    return Brush{thickness, kDefaultBrushSpacing, BrushShape::Round, kind};
+}
+
+Brush texture_brush(ShapeTexture texture, int thickness) {
+    return Brush{thickness, kDefaultBrushSpacing, BrushShape::Round, texture_brush_kind(texture)};
 }
 
 // The clip the raster target applies, in the form a brush stamp understands, so
@@ -736,11 +732,6 @@ SelectionMask interior_clip(raster::Target target, std::span<const Point2f> poin
 // tools have: the work grows with the square of a shape's height. Past this
 // budget the hatch is widened, so a very large fill gets a slightly coarser
 // texture instead of blocking the UI for seconds.
-constexpr float kHatchWorkBudget = 12.0e6f;
-
-// Covers the interior with parallel strokes. Crayon keeps the gaps between its
-// strokes, the other textures let them touch so the interior reads as one
-// grainy surface instead of as lines.
 void hatch_texture(raster::Target target, std::span<const Point2f> points, int thickness,
                    ShapeTexture texture, Rgba8 color) {
     if (points.size() < kMinPolygonPoints) return;
@@ -748,12 +739,9 @@ void hatch_texture(raster::Target target, std::span<const Point2f> points, int t
     if (interior.empty()) return;
     const RectI box = interior.bounds();
     const Brush brush = texture_brush(texture, thickness);
-    // The strokes run down the diagonal, so a perpendicular distance of `gap`
-    // needs a step of gap * sqrt(2) along the x axis. A gap just under the brush
-    // size leaves no background between the strokes.
     const float gap = texture == ShapeTexture::Crayon
-                          ? std::max(kCrayonMinGap, static_cast<float>(thickness))
-                          : std::max(1.0f, static_cast<float>(thickness) * kTouchingGapRatio);
+                          ? std::max(kCrayonHatchMinGap, static_cast<float>(thickness))
+                          : std::max(1.0f, static_cast<float>(thickness) * kTouchingHatchGapRatio);
     float step = gap * std::numbers::sqrt2_v<float>;
     const float top = static_cast<float>(box.y);
     const float bottom = static_cast<float>(box.bottom());
@@ -950,37 +938,87 @@ void rasterize_shape(raster::Target target, ShapeId kind, Point2f a, Point2f b,
 
 namespace {
 
-// The shape as flat rectangles, or nothing when it is not painted in flat
-// colors alone. `canvas` is where it may be painted.
-std::optional<FlatArt> flat_art(ShapeId kind, Point2f a, Point2f b, std::span<const Point2f> polygon,
-                                const ShapePaint& paint, float rotation, RectI canvas) {
+std::optional<ShapeArt> shape_art(ShapeId kind, Point2f a, Point2f b, std::span<const Point2f> polygon,
+                                  const ShapePaint& paint, float rotation, RectI canvas) {
     const ShapeOptions& options = paint.options;
-    if (!is_flat(options)) return std::nullopt;
-    PixelBuffer none;
-    raster::RectSink fill_rects;
-    raster::RectSink outline_rects;
-    const raster::Target fill{none, nullptr, {0, 0}, &fill_rects, canvas};
-    const raster::Target outline{none, nullptr, {0, 0}, &outline_rects, canvas};
-    const std::vector<Point2f> repair =
-        paint_shape(fill, outline, kind, a, b, polygon, options, paint.outline, paint.fill, rotation);
+    const bool open = !shape::is_closed(kind);
+    const bool wants_outline = options.outline != ShapeTexture::None;
+    const bool wants_fill = !open && options.fill != ShapeTexture::None;
+    const bool solid_outline = options.outline == ShapeTexture::Solid;
+    const bool solid_fill = options.fill == ShapeTexture::Solid;
+    const int thickness = clamped_thickness(options);
+    const bool plain = rotation == 0.0f && (solid_outline || !wants_outline) && (solid_fill || !wants_fill);
 
-    FlatArt art;
-    if (shape::is_closed(kind) && options.fill == ShapeTexture::Solid)
-        art.layers.push_back({paint.fill, fill_rects.take()});
-    if (options.outline == ShapeTexture::Solid) art.layers.push_back({paint.outline, outline_rects.take()});
-    if (!repair.empty()) art.repair = repair_area(repair, clamped_thickness(options), canvas);
+    ShapeArt art;
+    art.opacity = options.opacity;
+
+    if (plain) {
+        PixelBuffer none;
+        raster::RectSink fill_rects;
+        raster::RectSink outline_rects;
+        const raster::Target fill{none, nullptr, {0, 0}, &fill_rects, canvas};
+        const raster::Target outline{none, nullptr, {0, 0}, &outline_rects, canvas};
+        const std::vector<Point2f> repair =
+            paint_shape(fill, outline, kind, a, b, polygon, options, paint.outline, paint.fill, rotation);
+        if (wants_fill && solid_fill) art.layers.push_back({paint.fill, fill_rects.take()});
+        if (wants_outline && solid_outline) art.layers.push_back({paint.outline, outline_rects.take()});
+        if (!repair.empty()) art.repair = repair_area(repair, thickness, canvas);
+        return art;
+    }
+
+    std::vector<Point2f> points =
+        turned_outline(kind, a, b, polygon, rotation, static_cast<float>(options.corner_radius));
+    if (points.size() < 2) return art;
+
+    if (wants_fill) {
+        PixelBuffer none;
+        raster::RectSink fill_rects;
+        raster::draw_polygon_fill(raster::Target{none, nullptr, {0, 0}, &fill_rects, canvas}, points,
+                                  solid_fill ? paint.fill : kWhite);
+        std::vector<RectI> rects = fill_rects.take();
+        if (!rects.empty()) {
+            if (solid_fill) {
+                art.layers.push_back({paint.fill, std::move(rects)});
+            } else {
+                art.patterns.push_back({texture_brush_kind(options.fill), paint.fill, thickness, std::move(rects)});
+            }
+        }
+    }
+
+    if (wants_outline) {
+        if (solid_outline) {
+            PixelBuffer none;
+            raster::RectSink outline_rects;
+            raster::draw_polyline(raster::Target{none, nullptr, {0, 0}, &outline_rects, canvas}, points, thickness,
+                                  paint.outline, !open);
+            std::vector<RectI> rects = outline_rects.take();
+            if (!rects.empty()) art.layers.push_back({paint.outline, std::move(rects)});
+        } else {
+            art.strokes.push_back({texture_brush_kind(options.outline), paint.outline, thickness, std::move(points), !open});
+            return art;
+        }
+    }
+
+    if (wants_fill && wants_outline && solid_fill && solid_outline && art.layers.size() == 2)
+        art.repair = repair_area(points, thickness, canvas);
     return art;
 }
 
-// A polygon still being laid out, as flat rectangles.
-std::optional<FlatArt> open_polygon_art(std::span<const Point2f> points, const ShapePaint& paint, RectI canvas) {
-    if (paint.options.outline != ShapeTexture::Solid) return std::nullopt;
-    PixelBuffer none;
-    raster::RectSink rects;
-    raster::draw_polyline(raster::Target{none, nullptr, {0, 0}, &rects, canvas}, points,
-                          clamped_thickness(paint.options), paint.outline, false);
-    FlatArt art;
-    art.layers.push_back({paint.outline, rects.take()});
+std::optional<ShapeArt> open_polygon_art(std::span<const Point2f> points, const ShapePaint& paint, RectI canvas) {
+    ShapeArt art;
+    art.opacity = paint.options.opacity;
+    if (paint.options.outline == ShapeTexture::None) return art;
+    const int thickness = clamped_thickness(paint.options);
+    if (paint.options.outline == ShapeTexture::Solid) {
+        PixelBuffer none;
+        raster::RectSink rects;
+        raster::draw_polyline(raster::Target{none, nullptr, {0, 0}, &rects, canvas}, points, thickness, paint.outline,
+                              false);
+        art.layers.push_back({paint.outline, rects.take()});
+        return art;
+    }
+    art.strokes.push_back({texture_brush_kind(paint.options.outline), paint.outline, thickness,
+                           std::vector<Point2f>(points.begin(), points.end()), false});
     return art;
 }
 
@@ -990,8 +1028,8 @@ namespace {
 
 bool commit_on_card(ToolContext& context, ShapeId kind, Point2f a, Point2f b, std::span<const Point2f> polygon,
                     const ShapePaint& paint, float rotation) {
-    if (!context.document.engine_info().paints_art || paint.options.opacity < 1.0f) return false;
-    const std::optional<FlatArt> art = flat_art(kind, a, b, polygon, paint, rotation, context.document.bounds());
+    if (!context.document.engine_info().paints_art) return false;
+    const std::optional<ShapeArt> art = shape_art(kind, a, b, polygon, paint, rotation, context.document.bounds());
     if (!art) return false;
     StrokeRecorder recorder(context.document);
     const std::optional<RectI> painted = context.document.paint().paint_art(*art, &context.document.selection());
@@ -1008,6 +1046,13 @@ namespace {
 // stand now.
 ShapePaint paint_for(const ToolContext& context, PointerButton button) {
     return {context.shape_options, context.colors.ink(button), context.colors.other_ink(button)};
+}
+
+bool same_look(const ShapePaint& a, const ShapePaint& b) {
+    return a.options.kind == b.options.kind && a.options.outline == b.options.outline &&
+           a.options.fill == b.options.fill && a.options.thickness == b.options.thickness &&
+           a.options.corner_radius == b.options.corner_radius && a.options.opacity == b.options.opacity &&
+           a.outline == b.outline && a.fill == b.fill;
 }
 
 // The pixel a point lands on.
@@ -1039,7 +1084,7 @@ void publish_preview(ShapePreview& preview, bool card_pictures, ToolContext& con
     if (preview.region.empty()) return;
 
     if (card_pictures && context.document.engine_info().paints_art) {
-        const std::optional<FlatArt> art = make_art(context.document.bounds());
+        const std::optional<ShapeArt> art = make_art(context.document.bounds());
         if (art && display.show_art(*art, preview.region, &context.document.selection())) {
             preview.on_card = true;
             return;
@@ -1063,7 +1108,7 @@ void publish_shape(ShapePreview& preview, bool card_pictures, ToolContext& conte
         [&](raster::Target target) {
             rasterize_shape(target, kind, a, b, polygon, paint.options, paint.outline, paint.fill, rotation);
         },
-        [&](RectI canvas) { return flat_art(kind, a, b, polygon, paint, rotation, canvas); });
+        [&](RectI canvas) { return shape_art(kind, a, b, polygon, paint, rotation, canvas); });
 }
 
 // A polygon still being laid out is only its edges so far.
@@ -1516,7 +1561,10 @@ void ShapeTool::paint_preview(ToolContext& context) {
     const ShapePaint paint = preview_paint(context);
     m_preview_thickness = paint.options.thickness;
     // A line drawn wider than chosen is fainter, to show it is really thinner.
-    m_preview.opacity = m_paint.options.opacity * (preview_line_thin(context) ? 0.5f : 1.0f);
+    // A filled shape keeps its own opacity, since its fill is not thinned.
+    const bool filled = !m_curve_pending && !m_polygon_open && shape::is_closed(m_kind) &&
+                        m_paint.options.fill != ShapeTexture::None;
+    m_preview.opacity = m_paint.options.opacity * (preview_line_thin(context) && !filled ? 0.5f : 1.0f);
     if (m_pending) {
         publish_shape(m_preview, m_card_pictures, context, m_kind, m_origin, m_end, {}, paint, m_rotation);
     } else if (m_curve_pending) {
@@ -1535,6 +1583,14 @@ void ShapeTool::paint_preview(ToolContext& context) {
 }
 
 void ShapeTool::on_frame(ToolContext& context) {
+    // The shape follows the options as they stand, whatever told the tool of a change.
+    if (holds_shape()) {
+        const ShapePaint now = paint_for(context, m_button);
+        if (!same_look(now, m_paint)) {
+            m_paint = now;
+            invalidate_preview(context);
+        }
+    }
     // Zooming out can make the line too thin to see, and zooming in can let it
     // go back to its own thickness.
     if (holds_shape() && !m_preview_stale && preview_paint(context).options.thickness != m_preview_thickness)

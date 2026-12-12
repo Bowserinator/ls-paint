@@ -91,6 +91,12 @@ void lift_contents(const PixelBuffer& pixels, const SelectionMask& mask,
 // it real. The contents are not fit for anything but showing until then.
 void stretch_contents(SelectionMask& mask, FloatingContents& contents, RectI new_bounds);
 
+// Turns the contents by `degrees` the way rotate_contents() does, but without
+// resampling: they stay unturned and are drawn turned, and the selection
+// becomes the box the turn needs. The contents are not fit for anything but
+// showing until rotate_contents() makes the turn real.
+void turn_for_display(SelectionMask& mask, FloatingContents& contents, float degrees);
+
 // The area of the canvas that floating contents change the look of: where they
 // sit, and where they were lifted from.
 [[nodiscard]] RectI contents_footprint(const std::optional<FloatingContents>& floating);

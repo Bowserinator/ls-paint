@@ -299,6 +299,7 @@ void SelectionTool::on_pointer_down(ToolContext& context, Point2f position, Poin
             m_rotate_centre = rotate_pivot(bounds, m_float_before);
             m_rotate_angle_start = bearing_degrees(m_rotate_centre, position);
             m_rotate_degrees = 0.0f;
+            m_turn_previewed = false;
             m_interaction.rotate_hover = true;
             m_interaction.rotate_active = true;
             m_drag = Drag::Rotate;
@@ -489,14 +490,15 @@ void SelectionTool::finish_resize_drag(ToolContext& context, Point2f position) {
     update_resize_hover(m_interaction, context, position);
 }
 
-void SelectionTool::rotate_to(ToolContext& context, Point2f position) {
+void SelectionTool::rotate_to(ToolContext& context, Point2f position, bool exact) {
     float degrees = wrap_degrees(bearing_degrees(m_rotate_centre, position) - m_rotate_angle_start);
     if (context.shift) {
         // Snap the angle the contents end up at, not the turn made in this drag.
         const float held = m_float_before ? m_float_before->rotation : 0.0f;
         degrees = wrap_degrees(std::round((held + degrees) / kRotateStepDegrees) * kRotateStepDegrees - held);
     }
-    if (degrees == m_rotate_degrees) return;
+    // Once the drag is over, a turn only previewed is made real.
+    if (degrees == m_rotate_degrees && !(exact && m_turn_previewed)) return;
     m_rotate_degrees = degrees;
 
     // Rebuild from the drag's snapshot, the way the resize drag does, so every
@@ -510,7 +512,11 @@ void SelectionTool::rotate_to(ToolContext& context, Point2f position) {
     floating = m_float_before;
     if (std::abs(degrees) >= kMinRotateDegrees) {
         restore_lifted(context);
-        (void)rotate_contents(PixelBuffer{}, selection, floating, degrees, context.vacated_fill());
+        m_turn_previewed = !exact && floating && context.document.display().preview_turn(selection, *floating, degrees);
+        if (!m_turn_previewed)
+            (void)rotate_contents(PixelBuffer{}, selection, floating, degrees, context.vacated_fill());
+    } else {
+        m_turn_previewed = false;
     }
     context.document.mark_dirty(before.united(contents_footprint(floating)));
 }
@@ -540,7 +546,8 @@ void SelectionTool::restore_lifted(ToolContext& context) {
 void SelectionTool::lift_for_resize(ToolContext& context) { restore_lifted(context); }
 
 void SelectionTool::finish_rotate_drag(ToolContext& context, Point2f position) {
-    rotate_to(context, position);
+    rotate_to(context, position, true);
+    m_turn_previewed = false;
     m_interaction.rotate_active = false;
     update_rotate_hover(m_interaction, context, position);
     m_drag = Drag::None;

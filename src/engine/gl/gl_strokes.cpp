@@ -113,18 +113,17 @@ void GlEngine::begin_stroke(const BrushParams& params) {
     m_stroking = true;
 }
 
-void GlEngine::describe_stroke(Pass& pass) {
-    const Brush& brush = m_params.brush;
-    const BrushProfile& profile = m_planner->profile();
+void GlEngine::describe_brush(Pass& pass, const Brush& brush, const BrushProfile& profile, bool reads,
+                              bool erase) const {
     pass.i1("u_kind", brush.kind == BrushKind::Blur ? 1 : brush.kind == BrushKind::Liquify ? 2 : 0);
-    pass.i1("u_hard", m_reads ? 0 : 1);
-    pass.i1("u_reads", m_reads ? 1 : 0);
+    pass.i1("u_hard", reads ? 0 : 1);
+    pass.i1("u_reads", reads ? 1 : 0);
     pass.i1("u_clipped", m_clipped ? 1 : 0);
     pass.i1("u_shape", profile.shape == BrushShape::Square ? 1 : 0);
     pass.i1("u_deposit", static_cast<int>(profile.deposit));
     pass.i1("u_follows", profile.follows_stroke ? 1 : 0);
     pass.i1("u_flat", profile.flat ? 1 : 0);
-    pass.i1("u_blend", m_params.erase ? 2 : profile.blend == BlendMode::Multiply ? 1 : 0);
+    pass.i1("u_blend", erase ? 2 : profile.blend == BlendMode::Multiply ? 1 : 0);
     pass.f1("u_feather", profile.feather);
     pass.f1("u_coverage", profile.coverage);
     pass.f1("u_alpha", profile.alpha);
@@ -137,19 +136,29 @@ void GlEngine::describe_stroke(Pass& pass) {
     pass.i1("u_size", std::max(1, brush.size));
 }
 
-void GlEngine::bind_stamp_textures(Pass& pass, int stage, const gl::GlTexture* blurred, const gl::GlTexture* laid,
-                                   Point2i laid_origin) {
+void GlEngine::describe_stroke(Pass& pass) {
+    describe_brush(pass, m_params.brush, m_planner->profile(), m_reads, m_params.erase);
+}
+
+void GlEngine::bind_stamp_inputs(Pass& pass, int stage, const BrushProfile& profile, bool reads,
+                                 const gl::GlTexture* before, const gl::GlTexture* blurred,
+                                 const gl::GlTexture* laid, Point2i laid_origin) {
     // Every sampler reads something, and none reads the picture the pass writes.
     const gl::GlTexture& none = *m_dummy;
-    const BrushProfile& profile = m_planner->profile();
     const bool use_clip = m_clipped && m_clip_texture != nullptr;
     pass.texture("u_clip", 0, use_clip ? *m_clip_texture : none);
     pass.i2("u_clip_origin", use_clip ? m_clip_area.x : 0, use_clip ? m_clip_area.y : 0);
     pass.i2("u_clip_size", use_clip ? m_clip_area.width : 0, use_clip ? m_clip_area.height : 0);
-    pass.texture("u_before", 1, m_reads ? *m_scratch : none);
-    pass.texture("u_blurred", 2, m_params.brush.kind == BrushKind::Blur && blurred != nullptr ? *blurred : none);
+    pass.texture("u_before", 1, reads && before != nullptr ? *before : none);
+    pass.texture("u_blurred", 2, blurred != nullptr ? *blurred : none);
     pass.texture("u_laid", 3, stage == 0 && profile.flat && laid != nullptr ? *laid : none);
     pass.i2("u_laid_origin", laid_origin.x, laid_origin.y);
+}
+
+void GlEngine::bind_stamp_textures(Pass& pass, int stage, const gl::GlTexture* blurred, const gl::GlTexture* laid,
+                                   Point2i laid_origin) {
+    const gl::GlTexture* blur_tex = m_params.brush.kind == BrushKind::Blur ? blurred : nullptr;
+    bind_stamp_inputs(pass, stage, m_planner->profile(), m_reads, m_scratch.get(), blur_tex, laid, laid_origin);
 }
 
 RectI GlEngine::paint_stamp(const StampPlan& plan) {

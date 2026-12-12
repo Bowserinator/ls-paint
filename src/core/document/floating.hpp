@@ -37,6 +37,9 @@ struct FloatingContents {
     // first, so a run of turns lands where one turn of its total angle would.
     RectI turn_bounds;
     float rotation = 0.0f;  // degrees in [-180, 180), clockwise, about `turn_bounds`
+    // Set while `content` and `mask` are laid out unturned in `turn_bounds`
+    // and only the display turns them by `rotation`, to fill `position`.
+    bool display_turned = false;
 
     // The contents at their last full-resolution state: as lifted, or as left
     // by a rotate/flip. Rescaling samples from here rather than from

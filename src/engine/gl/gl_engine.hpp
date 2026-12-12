@@ -62,6 +62,7 @@ public:
 
     void set_floating(const FloatingContents* contents, std::optional<Rgba8> transparent) override;
     [[nodiscard]] bool preview_resize(SelectionMask& selection, FloatingContents& floating, RectI bounds) override;
+    [[nodiscard]] bool preview_turn(SelectionMask& selection, FloatingContents& floating, float degrees) override;
     [[nodiscard]] PixelBuffer read_display(RectI region) const override;
 
     [[nodiscard]] PixelBuffer read_reduced(RectI area, int factor) const override;
@@ -69,8 +70,8 @@ public:
     void use_telemetry(Telemetry& telemetry) override { m_telemetry = &telemetry; }
     [[nodiscard]] EngineInfo info() const override { return {"gl", kInputCoalesceMs, true}; }
 
-    [[nodiscard]] std::optional<RectI> paint_art(const FlatArt& art, const SelectionMask* clip) override;
-    [[nodiscard]] bool show_art(const FlatArt& art, RectI area, const SelectionMask* clip) override;
+    [[nodiscard]] std::optional<RectI> paint_art(const ShapeArt& art, const SelectionMask* clip) override;
+    [[nodiscard]] bool show_art(const ShapeArt& art, RectI area, const SelectionMask* clip) override;
     void hide_art() override;
 
     void present() override;
@@ -114,8 +115,12 @@ private:
     void capture(RectI area);
     // Gives the stamp program what holds for the whole stroke.
     void describe_stroke(Pass& pass);
+    void describe_brush(Pass& pass, const Brush& brush, const BrushProfile& profile, bool reads, bool erase) const;
     void bind_stamp_textures(Pass& pass, int stage, const gl::GlTexture* blurred = nullptr,
                              const gl::GlTexture* laid = nullptr, Point2i laid_origin = {});
+    void bind_stamp_inputs(Pass& pass, int stage, const BrushProfile& profile, bool reads,
+                           const gl::GlTexture* before, const gl::GlTexture* blurred = nullptr,
+                           const gl::GlTexture* laid = nullptr, Point2i laid_origin = {});
     // Writes the stamp, and returns the area it covers.
     RectI paint_stamp(const StampPlan& plan);
     // Writes stamps of a hard tip, many at a time.
@@ -151,14 +156,22 @@ private:
     [[nodiscard]] bool upload_mask(std::unique_ptr<gl::GlTexture>& texture, int width, int height,
                                    const std::vector<std::uint8_t>& cells);
 
-    // Draws the layers of `art` on `target`, whose top left is `origin` on the canvas.
-    // `drew` is set once anything has been drawn, which a failure can follow.
-    [[nodiscard]] bool draw_art_layers(gl::GlTexture& target, Point2i origin, const FlatArt& art, bool* drew = nullptr);
+    [[nodiscard]] bool draw_art_rects(gl::GlTexture& target, Point2i origin, Rgba8 color,
+                                      std::span<const RectI> rects, bool* drew = nullptr);
+    [[nodiscard]] bool draw_art_patterns(gl::GlTexture& target, Point2i origin, const ShapeArt& art,
+                                         const SelectionMask* clip, bool target_blank, bool* drew = nullptr);
+    [[nodiscard]] bool draw_art_layers(gl::GlTexture& target, Point2i origin, const ShapeArt& art, bool* drew = nullptr);
+    [[nodiscard]] bool draw_art_strokes(gl::GlTexture& target, Point2i origin, const ShapeArt& art,
+                                        bool target_blank, bool* drew = nullptr);
+    [[nodiscard]] bool draw_art(gl::GlTexture& target, Point2i origin, const ShapeArt& art,
+                                const SelectionMask* clip, bool target_blank, bool* drew = nullptr);
     // Closes the gaps of `art` in `layer`, which sits at `origin`, into `repaired`.
     [[nodiscard]] bool repair_art(const gl::GlTexture& layer, gl::GlTexture& repaired, Point2i origin,
-                                  const FlatArt& art);
+                                  const ShapeArt& art);
+    // Lays `layer`, which sits at the top left of `region`, over the canvas at `opacity`.
+    [[nodiscard]] bool blend_art(const gl::GlTexture& layer, RectI region, float opacity);
     // Whether the programs that paint `art` were built.
-    [[nodiscard]] bool can_paint_art(const FlatArt& art) const noexcept;
+    [[nodiscard]] bool can_paint_art(const ShapeArt& art) const noexcept;
 
     // Floods on the card. Returns nothing when the card cannot hold what the
     // flood needs.

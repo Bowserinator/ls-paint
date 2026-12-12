@@ -9,6 +9,11 @@ RectI GlEngine::floating_footprint() const {
     return m_floating_state.position.united(m_floating_state.origin).intersected(bounds());
 }
 
+bool GlEngine::preview_turn(SelectionMask& selection, FloatingContents& floating, float degrees) {
+    turn_for_display(selection, floating, degrees);
+    return true;
+}
+
 bool GlEngine::preview_resize(SelectionMask& selection, FloatingContents& floating, RectI next) {
     stretch_contents(selection, floating, next);
     return true;
@@ -35,7 +40,8 @@ void GlEngine::set_floating(const FloatingContents* contents, std::optional<Rgba
     const bool same_origin =
         m_floating && held.origin == contents->origin && held.origin_mask == contents->origin_mask;
     if (same_content && same_mask && same_origin && held.position == contents->position &&
-        held.fill == contents->fill && m_transparent == transparent)
+        held.fill == contents->fill && held.rotation == contents->rotation &&
+        held.display_turned == contents->display_turned && m_transparent == transparent)
         return;
     const RectI before = floating_footprint();
 
@@ -81,6 +87,8 @@ void GlEngine::set_floating(const FloatingContents* contents, std::optional<Rgba
     state.position = contents->position;
     state.origin = contents->origin;
     state.fill = contents->fill;
+    state.rotation = contents->rotation;
+    state.display_turned = contents->display_turned;
     // The display has not been following the canvas while nothing floated, so
     // all of it is brought up to date when the contents first lift.
     if (!m_floating) {
@@ -115,6 +123,9 @@ void GlEngine::compose(RectI region) const {
     pass.i4("u_origin", block.origin.x, block.origin.y, block.origin.width, block.origin.height);
     pass.f4("u_fill", unit_of(block.fill.r), unit_of(block.fill.g), unit_of(block.fill.b), unit_of(block.fill.a));
     pass.i1("u_has_origin", m_floating_origin ? 1 : 0);
+    const Turn turn = turn_by(radians_from_degrees(block.rotation));
+    pass.i1("u_turned", block.display_turned ? 1 : 0);
+    pass.f2("u_turn", turn.cosine, turn.sine);
     const Rgba8 left_out = m_transparent.value_or(kTransparent);
     pass.i4("u_transparent", left_out.r, left_out.g, left_out.b, m_transparent ? 1 : 0);
     pass.draw(region);

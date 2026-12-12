@@ -139,6 +139,12 @@ RegionMask resample(const RegionMask& source, int source_width, int source_heigh
     return result;
 }
 
+// The size of the block that holds a `width` by `height` block turned by `turn`.
+std::pair<int, int> turned_size(int width, int height, Turn turn) {
+    return {ceil_to_int(std::abs(turn.cosine) * width + std::abs(turn.sine) * height - kSizeSlack),
+            ceil_to_int(std::abs(turn.sine) * width + std::abs(turn.cosine) * height - kSizeSlack)};
+}
+
 // A block turned about its centre: the pixels and the mask that says which of
 // them belong to it.
 struct TurnedBlock {
@@ -153,11 +159,10 @@ struct TurnedBlock {
 TurnedBlock turned_block(const PixelBuffer& source, const RegionMask& source_mask, float radians) {
     // A quarter turn has to come out exactly as the right-angle transform does,
     // which turn_by() takes care of.
-    const auto [straight, square] = turn_by(radians);
-    const int width = ceil_to_int(std::abs(straight) * source.width() +
-                                  std::abs(square) * source.height() - kSizeSlack);
-    const int height = ceil_to_int(std::abs(square) * source.width() +
-                                   std::abs(straight) * source.height() - kSizeSlack);
+    const Turn turn = turn_by(radians);
+    const float straight = turn.cosine;
+    const float square = turn.sine;
+    const auto [width, height] = turned_size(source.width(), source.height(), turn);
 
     TurnedBlock result{PixelBuffer(width, height),
                        std::vector<std::uint8_t>(static_cast<std::size_t>(width) * height, 0)};
@@ -472,6 +477,31 @@ SelectionEdit rotate_contents(const PixelBuffer& pixels, SelectionMask& mask,
     if (contents.rotation == 0.0f) contents.turn_bounds = {};
     sync_mask(mask, contents);
     return finish_float_edit(std::move(edit), mask, floating);
+}
+
+void turn_for_display(SelectionMask& mask, FloatingContents& contents, float degrees) {
+    if (contents.empty()) return;
+    if (contents.rotation == 0.0f) contents.turn_bounds = contents.position;
+    contents.rotation = wrap_degrees(contents.rotation + degrees);
+    if (std::abs(contents.rotation) < kNoTurnDegrees) contents.rotation = 0.0f;
+
+    const int base_width = contents.turn_bounds.width;
+    const int base_height = contents.turn_bounds.height;
+    const bool laid_out = contents.source.width() == base_width && contents.source.height() == base_height;
+    contents.content = laid_out ? contents.source : contents.source.scaled(base_width, base_height);
+    contents.mask = laid_out ? contents.source_mask
+                             : resample(contents.source_mask, contents.source.width(), contents.source.height(),
+                                        base_width, base_height);
+
+    const auto [width, height] =
+        turned_size(base_width, base_height, turn_by(radians_from_degrees(contents.rotation)));
+    const float centre_x = contents.turn_bounds.x + base_width / 2.0f;
+    const float centre_y = contents.turn_bounds.y + base_height / 2.0f;
+    contents.position = {round_to_int(centre_x - width / 2.0f), round_to_int(centre_y - height / 2.0f), width,
+                         height};
+    contents.display_turned = true;
+    if (contents.rotation == 0.0f) contents.turn_bounds = {};
+    mask.fill_rect(contents.position);
 }
 
 SelectionEdit scale_contents(const PixelBuffer& pixels, SelectionMask& mask,

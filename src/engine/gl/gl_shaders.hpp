@@ -521,6 +521,8 @@ uniform ivec4 u_origin;
 uniform vec4 u_fill;
 uniform int u_has_origin;
 uniform ivec4 u_transparent;   // the colour left out, and in w whether there is one
+uniform int u_turned;          // whether the content is turned to fill u_position
+uniform vec2 u_turn;           // the turn's cosine and sine
 out vec4 result;
 
 bool within(ivec2 at, ivec4 rect) {
@@ -534,11 +536,19 @@ void main() {
     if (u_has_origin != 0 && within(lifted, u_origin) && texelFetch(u_origin_mask, lifted, 0).r > 0.0)
         shown = u_fill;
     ivec2 placed = pixel - u_position.xy;
-    if (within(placed, u_position)) {
+    bool inside = within(placed, u_position);
+    if (inside && u_turned != 0) {
+        // Back from a turned pixel to the pixel its centre came from.
+        vec2 d = vec2(placed) + 0.5 - vec2(u_position.zw) / 2.0;
+        vec2 from = vec2(d.x * u_turn.x + d.y * u_turn.y, -d.x * u_turn.y + d.y * u_turn.x) +
+                    vec2(u_content_size) / 2.0;
+        placed = ivec2(floor(from));
+        inside = within(placed, ivec4(0, 0, u_content_size));
+    } else if (inside) {
         // The same cell a rescale of the contents to u_position would copy.
         placed = placed * u_content_size / u_position.zw;
     }
-    if (within(pixel - u_position.xy, u_position) && texelFetch(u_mask, placed, 0).r > 0.0) {
+    if (inside && texelFetch(u_mask, placed, 0).r > 0.0) {
         vec4 block = texelFetch(u_content, placed, 0);
         bool see_through = u_transparent.w != 0 &&
                            (block.a == 0.0 || ivec3(block.rgb * 255.0 + 0.5) == u_transparent.xyz);
@@ -700,6 +710,252 @@ void main() {
     vec4 value = texelFetch(u_layer, ivec2(gl_FragCoord.xy) - u_origin, 0);
     if (value.a <= 0.0) discard;
     result = value;
+}
+)";
+
+// Lays a picture of flat art over the canvas at a given opacity, where the
+// picture has anything. `u_before` is the canvas as it was.
+inline constexpr const char* kArtBlend = R"(uniform sampler2D u_layer;
+uniform sampler2D u_before;
+uniform ivec2 u_origin;
+uniform float u_opacity;
+out vec4 result;
+void main() {
+    ivec2 at = ivec2(gl_FragCoord.xy) - u_origin;
+    vec4 top = texelFetch(u_layer, at, 0);
+    if (top.a <= 0.0) discard;
+    vec4 base = texelFetch(u_before, at, 0);
+    float top_alpha = top.a * u_opacity;
+    float alpha = top_alpha + base.a * (1.0 - top_alpha);
+    if (alpha <= 0.0) {
+        result = vec4(0.0);
+        return;
+    }
+    vec3 color = ((1.0 - top_alpha) * base.a * base.rgb + top_alpha * top.rgb) / alpha;
+    result = vec4(color, alpha);
+}
+)";
+
+// Renders a diagonal hatched brush pattern inside a mask texture.
+inline constexpr const char* kArtPattern = R"(uniform int u_shape;
+uniform int u_deposit;
+uniform int u_follows;
+uniform int u_blend;
+uniform float u_feather;
+uniform float u_coverage;
+uniform float u_alpha;
+uniform float u_grain;
+uniform float u_bristle;
+uniform float u_ragged;
+uniform float u_tint;
+uniform float u_wet_edge;
+
+uniform int u_size;
+uniform float u_nib;
+uniform float u_stamp_step;
+uniform float u_line_step;
+uniform ivec4 u_box;
+uniform vec4 u_paint;
+uniform ivec2 u_origin;
+uniform ivec2 u_mask_origin;
+uniform ivec2 u_mask_size;
+uniform int u_has_before;
+
+uniform sampler2D u_mask;
+uniform sampler2D u_before;
+out vec4 result;
+
+const float kPi = 3.14159265358979;
+const float kSqrt2 = 1.4142135623730951;
+const float kInvSqrt2 = 0.7071067811865475;
+
+uint hash3(uint a, uint b, uint c) {
+    uint h = a * 374761393u + b * 668265263u + c * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    h ^= h >> 16;
+    return h;
+}
+
+float unit_hash(int a, int b, uint c) {
+    return float(hash3(uint(a), uint(b), c) & 0xFFFFu) / 65535.0;
+}
+
+float smooth_unit(float t) {
+    t = clamp(t, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+float value_noise(float x, float y, uint seed) {
+    float fx = floor(x);
+    float fy = floor(y);
+    int ix = int(fx);
+    int iy = int(fy);
+    float tx = smooth_unit(x - fx);
+    float ty = smooth_unit(y - fy);
+    float top = mix(unit_hash(ix, iy, seed), unit_hash(ix + 1, iy, seed), tx);
+    float bottom = mix(unit_hash(ix, iy + 1, seed), unit_hash(ix + 1, iy + 1, seed), tx);
+    return mix(top, bottom, ty);
+}
+
+float paper_tooth(ivec2 p) {
+    float fx = float(p.x) + 0.5;
+    float fy = float(p.y) + 0.5;
+    float noise = 0.5 * value_noise(fx / 1.5, fy / 1.5, 11u) +
+                  0.3 * value_noise(fx / 3.5, fy / 3.5, 23u) +
+                  0.2 * value_noise(fx / 9.0, fy / 9.0, 37u);
+    return clamp((noise - 0.5) * 2.2 + 0.5, 0.0, 1.0);
+}
+
+float bristle_wave(int bristle, float along_stroke, uint seed, float scale, uint salt) {
+    float position = along_stroke / scale;
+    float cell = floor(position);
+    int index = int(cell);
+    return mix(unit_hash(bristle, index, seed ^ salt), unit_hash(bristle, index + 1, seed ^ salt),
+               smooth_unit(position - cell));
+}
+
+float bristle_level(int bristle, float along_stroke, uint seed) {
+    return sqrt(0.65 * bristle_wave(bristle, along_stroke, seed, 14.0, 0x51u) +
+                0.35 * bristle_wave(bristle, along_stroke, seed, 5.0, 0xA7u));
+}
+
+float byte_round(float unit) {
+    return floor(clamp(unit, 0.0, 1.0) * 255.0 + 0.5);
+}
+
+vec2 ink_at(float dx, float dy, ivec2 p, float path, uint seed, float cos_a, float sin_a, float nib, float radius) {
+    float along = dx * cos_a + dy * sin_a;
+    float across = -dx * sin_a + dy * cos_a;
+    float reach_radius = radius + u_feather;
+
+    float limit = nib;
+    int bristle = 0;
+    float bristle_width = clamp(float(u_size) / 24.0, 1.0, 3.0);
+    if (u_follows != 0) {
+        bristle = int(floor(along / bristle_width));
+        limit *= 1.0 - u_ragged * unit_hash(bristle, 0, seed);
+    }
+    float reach = u_shape == 1 ? max(abs(along), abs(across) / limit) / reach_radius
+                               : length(vec2(along, across / limit)) / reach_radius;
+    if (reach > 1.0) return vec2(0.0);
+
+    float solid = clamp(u_coverage, 0.0, 1.0);
+    float fade = reach <= solid ? 0.0 : (reach - solid) / max(1e-6, 1.0 - solid);
+
+    float ink = 0.0;
+    float shade = 0.0;
+    if (u_deposit == 0) {
+        ink = u_alpha * (1.0 - fade);
+    } else if (u_deposit == 2) {
+        float tooth = paper_tooth(p);
+        float rough = reach + (tooth - 0.5) * 0.3;
+        if (rough > 1.0) return vec2(0.0);
+        float pressure = u_coverage * (1.0 - 0.45 * rough * rough) - u_grain * tooth * 0.7;
+        ink = u_alpha * smooth_unit(pressure / 0.3);
+    } else {
+        float edge = 0.5 + 0.5 * cos(kPi * fade);
+        float tooth = paper_tooth(p);
+        ink = u_alpha * edge * (1.0 - u_grain * (1.0 - tooth));
+    }
+
+    if (u_follows != 0 && u_bristle > 0.0) {
+        float level = bristle_level(bristle, path - across, seed);
+        ink *= 1.0 - u_bristle * (1.0 - level) * (1.0 - level);
+        shade = (level - 0.5) * u_tint;
+    }
+    if (u_wet_edge > 0.0) {
+        float rim = smooth_unit((abs(along) / reach_radius - 0.7) / 0.3);
+        ink = min(1.0, ink * (1.0 + u_wet_edge * rim));
+    }
+    return vec2(ink, shade);
+}
+
+vec4 blend_pixels(vec4 base, vec4 top, float opacity) {
+    float top_alpha = top.a * opacity;
+    if (top_alpha <= 0.0) return base;
+    float out_alpha = top_alpha + base.a * (1.0 - top_alpha);
+    if (out_alpha <= 0.0) return vec4(0.0);
+    vec3 mixed = u_blend == 1 ? base.rgb * top.rgb : top.rgb;
+    vec3 color = ((1.0 - top_alpha) * base.a * base.rgb +
+                  top_alpha * ((1.0 - base.a) * top.rgb + base.a * mixed)) / out_alpha;
+    return vec4(floor(color * 255.0 + 0.5) / 255.0, floor(out_alpha * 255.0 + 0.5) / 255.0);
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_FragCoord.xy) + u_origin;
+    ivec2 mask_at = pixel - u_mask_origin;
+    if (mask_at.x < 0 || mask_at.y < 0 || mask_at.x >= u_mask_size.x || mask_at.y >= u_mask_size.y ||
+        texelFetch(u_mask, mask_at, 0).r <= 0.0)
+        discard;
+
+    vec4 cur = u_has_before != 0 ? texelFetch(u_before, mask_at, 0) : vec4(0.0);
+    bool touched = false;
+
+    float radius = float(u_size) * 0.5;
+    float reach_radius = radius + u_feather;
+    float max_reach = (u_shape == 1 ? reach_radius * 1.42 : reach_radius * 1.16) + 1.5;
+
+    float box_left = float(u_box.x);
+    float top = float(u_box.y);
+    float box_right = float(u_box.x + u_box.z);
+    float height = float(u_box.w);
+    float start_x = box_left - height;
+
+    vec2 pc = vec2(float(pixel.x) + 0.5, float(pixel.y) + 0.5);
+    float target_x_line = pc.x - pc.y + top;
+    float line_delta = max_reach * kSqrt2;
+    int i_min = max(0, int(floor((target_x_line - line_delta - start_x) / u_line_step)));
+    int i_max = int(ceil((target_x_line + line_delta - start_x) / u_line_step));
+    bool odd = (u_size & 1) != 0;
+    vec4 base_paint = u_paint / 255.0;
+
+    for (int i = i_min; i <= i_max; ++i) {
+        float x_line = start_x + float(i) * u_line_step;
+        if (x_line >= box_right) break;
+        float from_x = max(x_line, box_left);
+        float to_x = min(x_line + height, box_right);
+        if (to_x - from_x < 0.5) continue;
+
+        vec2 p0 = vec2(from_x, top + (from_x - x_line));
+        float seg_len = (to_x - from_x) * kSqrt2;
+        bool is_dab = u_follows != 0 && seg_len < 3.0;
+        float cos_a = (u_follows != 0 && !is_dab) ? -kInvSqrt2 : 1.0;
+        float sin_a = (u_follows != 0 && !is_dab) ? kInvSqrt2 : 0.0;
+        float nib = (u_follows != 0 && !is_dab) ? u_nib : (u_follows != 0 ? 1.0 : u_nib);
+        uint seed = u_follows != 0 ? hash3(uint(floor(p0.x * 7.0 + 0.5)), uint(floor(p0.y * 13.0 + 0.5)), 0x9Eu) : 0u;
+
+        int max_m = is_dab ? 0 : int(floor(seg_len / u_stamp_step));
+        float proj = ((pc.x - p0.x) + (pc.y - p0.y)) * kInvSqrt2;
+        int m_min = max(0, int(floor((proj - max_reach) / u_stamp_step)));
+        int m_max = min(max_m, int(ceil((proj + max_reach) / u_stamp_step)));
+
+        int laid = 0;
+        for (int m = m_min; m <= m_max; ++m) {
+            float d = float(m) * u_stamp_step;
+            vec2 c = p0 + vec2(kInvSqrt2, kInvSqrt2) * d;
+            float cx = odd ? (floor(c.x) + 0.5) : floor(c.x + 0.5);
+            float cy = odd ? (floor(c.y) + 0.5) : floor(c.y + 0.5);
+            vec2 sampled = ink_at(pc.x - cx, pc.y - cy, pixel, d, seed, cos_a, sin_a, nib, radius);
+            float ink = sampled.x;
+            if (ink <= 0.0) continue;
+
+            int wanted = int(byte_round(ink));
+            if (wanted <= laid) continue;
+            float prev = float(laid) / 255.0;
+            float step_ink = (float(wanted) / 255.0 - prev) / (1.0 - prev);
+            laid = wanted;
+            touched = true;
+
+            vec4 color = base_paint;
+            if (sampled.y != 0.0) {
+                color.rgb = clamp(floor(clamp(color.rgb + sampled.y, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 0.0, 1.0);
+            }
+            cur = step_ink >= 1.0 ? color : blend_pixels(cur, color, step_ink);
+        }
+    }
+
+    if (!touched) discard;
+    result = cur;
 }
 )";
 

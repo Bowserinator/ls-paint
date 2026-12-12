@@ -55,13 +55,30 @@ struct FlatLayer {
     std::vector<RectI> rects;
 };
 
-// A picture in flat colors, made of rectangles. Later layers cover earlier ones.
-struct FlatArt {
+// A textured fill hatched over rectangles of the canvas.
+struct PatternLayer {
+    BrushKind kind = BrushKind::Crayon;
+    Rgba8 color = kTransparent;
+    int thickness = 1;
+    std::vector<RectI> rects;
+};
+
+// A textured outline stroked along a path.
+struct StrokeLayer {
+    BrushKind kind = BrushKind::Crayon;
+    Rgba8 color = kTransparent;
+    int thickness = 1;
+    std::vector<Point2f> points;
+    bool closed = false;
+};
+
+// A picture made of patterned fills, flat layers and textured strokes.
+struct ShapeArt {
+    std::vector<PatternLayer> patterns;
     std::vector<FlatLayer> layers;
-    // Where the one-pixel gaps between the first two layers' colors are closed:
-    // a pixel of neither color with one of them close by on one side and the
-    // other on the opposite side takes the first color.
+    std::vector<StrokeLayer> strokes;
     std::optional<RectI> repair;
+    float opacity = 1.0f;
 };
 
 // Where the canvas pixels are kept.
@@ -116,7 +133,7 @@ public:
     // Paints `art` on the canvas, held back by `clip`, and returns the area it
     // covers. Returns nothing when the engine cannot paint art, in which case
     // the canvas is unchanged.
-    [[nodiscard]] virtual std::optional<RectI> paint_art(const FlatArt& /*art*/, const SelectionMask* /*clip*/) {
+    [[nodiscard]] virtual std::optional<RectI> paint_art(const ShapeArt& /*art*/, const SelectionMask* /*clip*/) {
         return std::nullopt;
     }
 };
@@ -154,7 +171,7 @@ public:
 
     // Draws `art`, held back by `clip`, on a transparent picture covering `area`
     // of the canvas. Returns false when the engine cannot.
-    [[nodiscard]] virtual bool show_art(const FlatArt& /*art*/, RectI /*area*/, const SelectionMask* /*clip*/) {
+    [[nodiscard]] virtual bool show_art(const ShapeArt& /*art*/, RectI /*area*/, const SelectionMask* /*clip*/) {
         return false;
     }
     // Lets go of the art shown.
@@ -163,6 +180,12 @@ public:
     // Adjusts `selection` and `floating` to preview a resize without resampling when supported.
     [[nodiscard]] virtual bool preview_resize(SelectionMask& /*selection*/, FloatingContents& /*floating*/,
                                               RectI /*bounds*/) {
+        return false;
+    }
+
+    // Adjusts `selection` and `floating` to preview a turn by `degrees` without resampling when supported.
+    [[nodiscard]] virtual bool preview_turn(SelectionMask& /*selection*/, FloatingContents& /*floating*/,
+                                            float /*degrees*/) {
         return false;
     }
 

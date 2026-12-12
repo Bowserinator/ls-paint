@@ -23,6 +23,9 @@ inline constexpr int kShapePreviewTileSize = 256;
 // How far from a pixel the repair of the gaps between a shape's fill and
 // outline looks for their colors.
 inline constexpr int kGapRepairReach = 2;
+inline constexpr float kCrayonHatchMinGap = 3.0f;
+inline constexpr float kTouchingHatchGapRatio = 0.9f;
+inline constexpr float kHatchWorkBudget = 12.0e6f;
 // The blur brush computes the blurred image in squares of this many pixels a
 // side, only where the brush reaches.
 inline constexpr int kBlurChunkSize = 256;
