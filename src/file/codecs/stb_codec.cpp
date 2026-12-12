@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <stb_image.h>
@@ -8,6 +9,7 @@
 
 #include "core/pixel_ops.hpp"
 #include "file/codecs/builtin.hpp"
+#include "file/codecs/jpeg_decode.hpp"
 #include "file/image_limits.hpp"
 
 namespace lsp {
@@ -135,6 +137,7 @@ public:
         return starts_with(head, kSignature);
     }
     [[nodiscard]] Result<PixelBuffer> decode(std::span<const std::uint8_t> bytes) const override {
+        if (std::optional<PixelBuffer> pixels = decode_jpeg(bytes)) return std::move(*pixels);
         return decode_with_stb(bytes);
     }
     [[nodiscard]] bool can_encode() const override { return true; }

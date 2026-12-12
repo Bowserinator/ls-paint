@@ -20,6 +20,8 @@ export component TextBar inherits Bar {
     // What the family list is filtered by. It lives here rather than in the
     // popup so the button that opens the popup can clear it.
     private property <string> family-query: "";
+    // The text in the size box. It is kept to the last valid size while typing.
+    private property <string> size-query: "";
 
     // The Colors group gives up its swatches for its merged button first, and
     // the Clipboard group gives up its buttons only once that is not enough.
@@ -59,7 +61,10 @@ export component TextBar inherits Bar {
                         caption: FontStyle.size / 1px;
                         width: 56px;
                         focused: size-dropdown.is-open;
-                        clicked => { size-dropdown.show(); }
+                        clicked => {
+                            root.size-query = FontStyle.size / 1px;
+                            size-dropdown.show();
+                        }
                     }
 
                     StyleToggle {
@@ -204,11 +209,33 @@ export component TextBar inherits Bar {
     size-dropdown := PopupWindow {
         x: size-button.absolute-position.x;
         y: size-button.absolute-position.y;
+        // The size box is inside the panel, so a click in it must not close
+        // the panel the way the default policy would.
+        close-policy: close-on-click-outside;
 
         BarDropdown {
             // Only as wide as the box that opens it, since the list holds
             // numbers and nothing else.
             panel-width: size-button.width;
+            shadow: false;
+
+            size-input := WinLineEdit {
+                width: size-button.width - 2px;
+                border-width: 0px;
+                text <=> root.size-query;
+                edited(text) => {
+                    if (text == "") { return; }
+                    FontStyle.size = FontStyle.sanitize-size(text, FontStyle.size);
+                    root.size-query = FontStyle.size / 1px;
+                }
+                accepted(text) => {
+                    FontStyle.size = FontStyle.sanitize-size(text, FontStyle.size);
+                    root.size-query = FontStyle.size / 1px;
+                    size-dropdown.close();
+                }
+            }
+
+            BarDropdownDivider { width: size-button.width - 2px; }
 
             for size in [8px, 9px, 10px, 11px, 12px, 14px, 16px, 18px, 20px, 22px, 24px, 26px, 28px, 36px, 48px, 72px] : BarDropdownTextItem {
                 width: size-button.width - 2px;

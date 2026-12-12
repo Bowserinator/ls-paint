@@ -73,6 +73,48 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(stb)
 
+# libjpeg-turbo: JPEG decoding. stb's decoder rejects some valid progressive
+# files. Its build system refuses to be added as a subdirectory, so it is built
+# on its own and imported.
+include(ExternalProject)
+set(_ljt_install "${CMAKE_BINARY_DIR}/libjpeg-turbo-install")
+if(MSVC)
+    set(_ljt_library "${_ljt_install}/lib/turbojpeg-static${CMAKE_STATIC_LIBRARY_SUFFIX}")
+else()
+    set(_ljt_library "${_ljt_install}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}turbojpeg${CMAKE_STATIC_LIBRARY_SUFFIX}")
+endif()
+set(_ljt_args
+    -DCMAKE_INSTALL_PREFIX=${_ljt_install}
+    -DCMAKE_INSTALL_LIBDIR=lib
+    -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+    -DENABLE_SHARED=OFF
+    -DENABLE_STATIC=ON
+    -DWITH_TURBOJPEG=ON
+    -DWITH_JAVA=OFF
+    -DWITH_FUZZ=OFF)
+foreach(_ljt_var CMAKE_TOOLCHAIN_FILE CMAKE_C_COMPILER CMAKE_C_COMPILER_LAUNCHER CMAKE_MSVC_RUNTIME_LIBRARY
+        CMAKE_OSX_ARCHITECTURES CMAKE_OSX_DEPLOYMENT_TARGET)
+    if(DEFINED ${_ljt_var} AND NOT "${${_ljt_var}}" STREQUAL "")
+        list(APPEND _ljt_args -D${_ljt_var}=${${_ljt_var}})
+    endif()
+endforeach()
+ExternalProject_Add(libjpeg_turbo_build
+    GIT_REPOSITORY https://github.com/libjpeg-turbo/libjpeg-turbo.git
+    GIT_TAG        3.1.0
+    GIT_SHALLOW    TRUE
+    UPDATE_COMMAND ""
+    PREFIX         "${CMAKE_BINARY_DIR}/libjpeg-turbo"
+    CMAKE_ARGS     ${_ljt_args}
+    BUILD_BYPRODUCTS "${_ljt_library}"
+)
+file(MAKE_DIRECTORY "${_ljt_install}/include")
+add_library(turbojpeg_static STATIC IMPORTED GLOBAL)
+set_target_properties(turbojpeg_static PROPERTIES
+    IMPORTED_LOCATION "${_ljt_library}"
+    INTERFACE_INCLUDE_DIRECTORIES "${_ljt_install}/include")
+add_dependencies(turbojpeg_static libjpeg_turbo_build)
+
 # clip: the system clipboard, used for cut, copy and paste. Vendored because its
 # CMake probes the platform libraries it links against.
 set(CLIP_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -240,6 +282,7 @@ target_link_libraries(lsp_domain PUBLIC lsp_platform lsp_util)
 
 add_library(lsp_file STATIC
     src/file/codec_registry.cpp
+    src/file/codecs/jpeg_decode.cpp
     src/file/codecs/jxl_codec.cpp
     src/file/codecs/stb_codec.cpp
     src/file/codecs/stb_impl.cpp
@@ -250,7 +293,7 @@ add_library(lsp_file STATIC
 target_include_directories(lsp_file PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_include_directories(lsp_file SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(lsp_file PUBLIC lsp_domain lsp_platform lsp_util)
-target_link_libraries(lsp_file PRIVATE webp webpdemux jxl jxl_cms)
+target_link_libraries(lsp_file PRIVATE turbojpeg_static webp webpdemux jxl jxl_cms)
 
 add_library(lsp_store STATIC
     src/store/store_sqlite.cpp

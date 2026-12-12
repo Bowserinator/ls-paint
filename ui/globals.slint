@@ -401,6 +401,9 @@ export global ShapeOverlay {
 export global FontStyle {
     in-out property <string> family: "DejaVu Sans";
     in-out property <length> size: 16px;
+    // The size that `text` names, limited to the sizes the text tool accepts,
+    // or `previous` when the text does not name a number.
+    pure callback sanitize-size(text: string, previous: length) -> length;
     in-out property <bool> bold: false;
     in-out property <bool> italic: false;
     in-out property <bool> underline: false;

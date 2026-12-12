@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <utility>
 
 #include "platform/font_catalog.hpp"
@@ -11,6 +13,23 @@
 #include "util/strings.hpp"
 
 namespace lsp {
+namespace {
+
+constexpr int kMinFontSize = 1;
+constexpr int kMaxFontSize = 9999;
+
+float sanitized_font_size(std::string_view text, float previous) {
+    text = trimmed(text);
+    const bool negative = text.starts_with('-');
+    const std::string_view digits = negative ? text.substr(1) : text;
+    if (digits.empty() || !std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; })) return previous;
+    const std::optional<int> value = parse_int(text);
+    // Digits too long for an int are still a number, only a very large one.
+    const int number = value.value_or(negative ? kMinFontSize : kMaxFontSize);
+    return static_cast<float>(std::clamp(number, kMinFontSize, kMaxFontSize));
+}
+
+}  // namespace
 
 TextOverlayController::TextOverlayController(AppWindow& window, AppController& controller, Diagnostics diagnostics,
                                              std::function<void()> on_refresh)
@@ -31,6 +50,9 @@ TextOverlayController::TextOverlayController(AppWindow& window, AppController& c
     m_window.global<TextOverlay>().on_edge_left([this] { edge_left(); });
     m_window.global<FontStyle>().on_filter_families([this](const slint::SharedString& query) {
         publish_font_families(std::string_view(query));
+    });
+    m_window.global<FontStyle>().on_sanitize_size([](const slint::SharedString& text, float previous) {
+        return sanitized_font_size(std::string_view(text), previous);
     });
     m_window.global<FontStyle>().on_family_changed([this] {
         ensure_preview_scale(std::string_view(m_window.global<FontStyle>().get_family()));

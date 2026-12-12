@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 ROOT="$PWD"
 
-VERSION="${VERSION:-0.2.0}"
+VERSION="${VERSION:-0.2.1}"
 APP_ID="${APP_ID:-io.github.Bowserinator.LSPaint}"
 RUNTIME_VERSION="${RUNTIME_VERSION:-25.08}"
 LLVM_EXT="${LLVM_EXT:-llvm20}"
