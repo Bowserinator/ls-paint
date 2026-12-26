@@ -49,6 +49,11 @@ set(SLINT_FEATURE_RENDERER_SKIA_OPENGL ON CACHE BOOL "" FORCE)
 # this build enables.
 set(DEFAULT_SLINT_EMBED_RESOURCES embed-files CACHE STRING "How the Slint compiler embeds @image-url assets" FORCE)
 
+# Slint defaults BUILD_SHARED_LIBS to ON, but once the OFF below lands in the
+# cache, a reconfigure builds Slint as a static library. That puts a large
+# libslint_cpp.a into the install tree and the packages. Keep Slint shared.
+set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+
 FetchContent_MakeAvailable(Slint)
 
 # Cargo warns on every build about a workspace package description that no
