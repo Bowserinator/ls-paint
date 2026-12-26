@@ -93,7 +93,11 @@ UiState::UiState(AppWindow& window, AppController& controller)
                }),
       m_dialogs(
           window, controller, m_messages, [this] { return document_name(); }, [this] { return save_document(); },
-          [this] { run_pending(); }, [this](bool dark) { m_colors.set_dark_mode(dark); },
+          [this] { run_pending(); },
+          [this](const DialogsController::Preferences& prefs) {
+              m_colors.set_dark_mode(prefs.dark_mode);
+              m_colors.set_material_palette(prefs.material_palette);
+          },
           [this](const DialogsController::Preferences& prefs) { m_settings.save_preferences(prefs); },
           [this] {
               sync_colors();

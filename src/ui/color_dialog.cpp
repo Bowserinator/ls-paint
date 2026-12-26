@@ -23,6 +23,8 @@ void set_hsv(lsp_colors::EditColorsWindow& picker, const Hsv& hsv) {
 
 constexpr int kPercent = 100;
 
+static_assert(kDefaultPalette.size() == kMaterialPalette.size());
+
 }  // namespace
 
 ColorDialogController::ColorDialogController(AppWindow& window, std::function<void()> on_colors_changed)
@@ -30,11 +32,22 @@ ColorDialogController::ColorDialogController(AppWindow& window, std::function<vo
 
 void ColorDialogController::init_palette() {
     m_palette = std::make_shared<slint::VectorModel<slint::Color>>();
-    for (const Rgba8& color : kDefaultPalette)
-        m_palette->push_back(slint::Color::from_rgb_uint8(color.r, color.g, color.b));
-    for (int i = 0; i < kCustomColorSlots; ++i)
+    for (std::size_t i = 0; i < kDefaultPalette.size() + kCustomColorSlots; ++i)
         m_palette->push_back(kWhiteColor);
+    show_presets();
     m_window.global<UserState>().set_color_palette(m_palette);
+}
+
+void ColorDialogController::show_presets() {
+    if (!m_palette) return;
+    const auto& presets = m_material_palette ? kMaterialPalette : kDefaultPalette;
+    for (std::size_t i = 0; i < presets.size(); ++i)
+        m_palette->set_row_data(i, slint::Color::from_rgb_uint8(presets[i].r, presets[i].g, presets[i].b));
+}
+
+void ColorDialogController::set_material_palette(bool material) {
+    m_material_palette = material;
+    show_presets();
 }
 
 void ColorDialogController::set_palette_color(int index, const slint::Color& color) {

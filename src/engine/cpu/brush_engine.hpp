@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "drawing/brushes/brush.hpp"
@@ -22,6 +23,8 @@ public:
         : m_brush(brush), m_selection(selection), m_source(source), m_planner(brush, color), m_erase(erase) {}
 
     void set_paper_origin(Point2i origin) noexcept { m_paper_origin = origin; }
+    // Limits the ink to pixels of exactly this color, when one is given.
+    void paint_only_over(std::optional<Rgba8> color) noexcept { m_only_over = color; }
 
     RectI stroke_to(PixelBuffer& target, Point2f to);
 
@@ -54,6 +57,7 @@ private:
     bool m_source_ready = false;
     BrushPlanner m_planner;
     bool m_erase = false;
+    std::optional<Rgba8> m_only_over;
     Point2i m_paper_origin{0, 0};
     // How much ink this stroke has laid on each pixel, by chunk.
     std::vector<std::vector<std::uint8_t>> m_coverage;

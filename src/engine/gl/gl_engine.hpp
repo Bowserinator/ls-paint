@@ -115,7 +115,8 @@ private:
     void capture(RectI area);
     // Gives the stamp program what holds for the whole stroke.
     void describe_stroke(Pass& pass);
-    void describe_brush(Pass& pass, const Brush& brush, const BrushProfile& profile, bool reads, bool erase) const;
+    void describe_brush(Pass& pass, const Brush& brush, const BrushProfile& profile, bool reads, bool erase,
+                        std::optional<Rgba8> only_over = std::nullopt) const;
     void bind_stamp_textures(Pass& pass, int stage, const gl::GlTexture* blurred = nullptr,
                              const gl::GlTexture* laid = nullptr, Point2i laid_origin = {});
     void bind_stamp_inputs(Pass& pass, int stage, const BrushProfile& profile, bool reads,

@@ -66,6 +66,7 @@ void CpuEngine::begin_stroke(const BrushParams& params) {
     m_stroke_source = m_pixels;
     m_stroke_area = {};
     m_engine.emplace(params.brush, params.color, clip_or_open(params.clip), &m_stroke_source, params.erase);
+    m_engine->paint_only_over(params.only_over);
 }
 
 RectI CpuEngine::stroke_to(Point2f point) {
@@ -98,6 +99,7 @@ void CpuEngine::cancel_stroke() {
 RectI CpuEngine::stamp(const Dab& dab) {
     const PixelBuffer before = m_pixels;
     BrushEngine engine(dab.params.brush, dab.params.color, clip_or_open(dab.params.clip), &before, dab.params.erase);
+    engine.paint_only_over(dab.params.only_over);
     const RectI area = engine.stroke_to(m_pixels, dab.center).united(engine.finish(m_pixels));
     mark_dirty(area);
     return area;

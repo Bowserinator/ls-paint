@@ -21,6 +21,8 @@ public:
 
     void init_palette();
     void set_palette_color(int index, const slint::Color& color);
+    // Switches the preset colors, keeping the custom ones.
+    void set_material_palette(bool material);
     void open();
     void set_dark_mode(bool dark);
 
@@ -38,6 +40,8 @@ public:
 private:
     void ensure_window();
     [[nodiscard]] lsp_colors::EditColorsWindow* picker();
+    // Writes the chosen preset colors into the palette.
+    void show_presets();
     void seed_dialog_customs();
     void write_dialog_custom(int index, const slint::Color& color);
     void rotate_strip(const slint::Color& color);
@@ -55,6 +59,7 @@ private:
     AppWindow& m_window;
     std::function<void()> m_on_colors_changed;
     std::shared_ptr<slint::VectorModel<slint::Color>> m_palette;
+    bool m_material_palette = false;
     std::optional<slint::ComponentHandle<lsp_colors::EditColorsWindow>> m_color_window;
     std::shared_ptr<slint::VectorModel<slint::Color>> m_dialog_customs;
     std::vector<slint::Color> m_dialog_customs_stored;

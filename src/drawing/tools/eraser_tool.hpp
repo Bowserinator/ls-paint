@@ -5,6 +5,8 @@
 
 namespace lsp {
 
+// The primary button erases. The secondary button replaces the primary color
+// with the secondary one and leaves every other color alone.
 class EraserTool final : public BrushStrokeTool {
 public:
     [[nodiscard]] ToolDescriptor descriptor() const noexcept override {
@@ -17,7 +19,13 @@ protected:
     }
     // A picture that is see-through is erased down to nothing, not painted
     // over with the background color.
-    bool erases(ToolContext& context) const override { return context.document.transparent_background(); }
+    bool erases(ToolContext& context, PointerButton button) const override {
+        return button == PointerButton::Primary && context.document.transparent_background();
+    }
+    std::optional<Rgba8> paints_only_over(ToolContext& context, PointerButton button) const override {
+        if (button != PointerButton::Secondary) return std::nullopt;
+        return context.colors.ink(PointerButton::Primary);
+    }
 };
 
 }  // namespace lsp

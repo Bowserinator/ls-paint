@@ -541,6 +541,10 @@ msgstr "フローティング カラー ホイール"
 msgid "Dark mode"
 msgstr "ダーク モード"
 
+#: ui/dialogs/settings-window.slint:68
+msgid "Use material design color palette"
+msgstr "マテリアルデザインのカラーパレットを使う"
+
 #: ui/globals.slint:246
 #: ui/strings.slint:5
 msgid "untitled"

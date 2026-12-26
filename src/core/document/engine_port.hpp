@@ -24,6 +24,8 @@ struct BrushParams {
     const SelectionMask* clip = nullptr;
     // Takes ink away from the canvas' alpha instead of laying the color on it.
     bool erase = false;
+    // When set, ink lands only on pixels of exactly this color.
+    std::optional<Rgba8> only_over = std::nullopt;
 };
 
 // A single mark of the brush.

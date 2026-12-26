@@ -541,6 +541,10 @@ msgstr "플로팅 색상환"
 msgid "Dark mode"
 msgstr "다크 모드"
 
+#: ui/dialogs/settings-window.slint:68
+msgid "Use material design color palette"
+msgstr "머티리얼 디자인 색상 팔레트 사용"
+
 #: ui/globals.slint:246
 #: ui/strings.slint:5
 msgid "untitled"

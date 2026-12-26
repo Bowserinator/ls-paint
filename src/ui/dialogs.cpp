@@ -48,7 +48,7 @@ constexpr int kMaxSkewDegrees = 89;
 DialogsController::DialogsController(AppWindow& window, AppController& controller, Messages& messages,
                                      std::function<std::string()> document_name,
                                      std::function<bool()> save_document, std::function<void()> run_pending,
-                                     std::function<void(bool)> on_theme_changed,
+                                     std::function<void(const Preferences&)> on_preferences_applied,
                                      std::function<void(const Preferences&)> on_preferences_saved,
                                      std::function<void()> on_resize_applied)
     : m_window(window),
@@ -57,7 +57,7 @@ DialogsController::DialogsController(AppWindow& window, AppController& controlle
       m_document_name(std::move(document_name)),
       m_save_document(std::move(save_document)),
       m_run_pending(std::move(run_pending)),
-      m_on_theme_changed(std::move(on_theme_changed)),
+      m_on_preferences_applied(std::move(on_preferences_applied)),
       m_on_preferences_saved(std::move(on_preferences_saved)),
       m_on_resize_applied(std::move(on_resize_applied)) {}
 
@@ -79,7 +79,7 @@ void DialogsController::apply_preferences() {
     theme_dialog(m_message_window);
     theme_dialog(m_resize_window);
     theme_dialog(m_settings_window);
-    if (m_on_theme_changed) m_on_theme_changed(m_preferences.dark_mode);
+    if (m_on_preferences_applied) m_on_preferences_applied(m_preferences);
 }
 
 void DialogsController::ensure_about_window() {
@@ -115,6 +115,7 @@ void DialogsController::open_settings() {
     window.set_show_brush_size_sliders(m_preferences.show_brush_size_sliders);
     window.set_show_circle_color_picker(m_preferences.show_circle_color_picker);
     window.set_dark_mode(m_preferences.dark_mode);
+    window.set_material_palette(m_preferences.material_palette);
     window.show();
     center_dialog(m_window, window.window());
 }
@@ -126,6 +127,7 @@ void DialogsController::settings_window_changed() {
     m_preferences.show_brush_size_sliders = window.get_show_brush_size_sliders();
     m_preferences.show_circle_color_picker = window.get_show_circle_color_picker();
     m_preferences.dark_mode = window.get_dark_mode();
+    m_preferences.material_palette = window.get_material_palette();
     apply_preferences();
     if (m_on_preferences_saved) m_on_preferences_saved(m_preferences);
 }

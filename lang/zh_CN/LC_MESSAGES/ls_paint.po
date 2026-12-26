@@ -541,6 +541,10 @@ msgstr "浮动色轮"
 msgid "Dark mode"
 msgstr "深色模式"
 
+#: ui/dialogs/settings-window.slint:68
+msgid "Use material design color palette"
+msgstr "使用 Material Design 调色板"
+
 #: ui/globals.slint:246
 #: ui/strings.slint:5
 msgid "untitled"

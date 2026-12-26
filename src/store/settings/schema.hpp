@@ -26,6 +26,7 @@ inline const Setting<bool> keep_transparency{"keep_transparency"};
 inline const Setting<bool> show_brush_size_sliders{"show_brush_size_sliders"};
 inline const Setting<bool> show_circle_color_picker{"show_circle_color_picker"};
 inline const Setting<bool> dark_mode{"dark_mode"};
+inline const Setting<bool> material_palette{"material_palette"};
 inline const Setting<int> floating_wheel_right{"floating_wheel_right"};
 inline const Setting<int> floating_wheel_bottom{"floating_wheel_bottom"};
 inline const Setting<int> floating_wheel_size{"floating_wheel_size"};

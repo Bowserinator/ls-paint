@@ -541,6 +541,10 @@ msgstr "Roue chromatique flottante"
 msgid "Dark mode"
 msgstr "Mode sombre"
 
+#: ui/dialogs/settings-window.slint:68
+msgid "Use material design color palette"
+msgstr "Utiliser la palette Material Design"
+
 #: ui/globals.slint:246
 #: ui/strings.slint:5
 msgid "untitled"

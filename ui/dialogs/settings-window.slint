@@ -22,6 +22,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> keep-transparency: false;
     in-out property <bool> show-brush-size-sliders: false;
     in-out property <bool> show-circle-color-picker: false;
+    in-out property <bool> material-palette: false;
 
     // Raised after any option has changed.
     callback options-changed();
@@ -62,6 +63,12 @@ export component SettingsWindow inherits Window {
                 width: parent.width;
                 text: @tr("Dark mode");
                 checked <=> root.dark-mode;
+                toggled => { root.options-changed(); }
+            }
+            WinCheckBox {
+                width: parent.width;
+                text: @tr("Use material design color palette");
+                checked <=> root.material-palette;
                 toggled => { root.options-changed(); }
             }
         }

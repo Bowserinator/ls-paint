@@ -18,7 +18,9 @@ public:
 protected:
     virtual Rgba8 stroke_color(ToolContext& context, PointerButton button) const = 0;
     // Whether the stroke takes the canvas' alpha away instead of painting.
-    virtual bool erases(ToolContext&) const { return false; }
+    virtual bool erases(ToolContext&, PointerButton) const { return false; }
+    // The only color the stroke may paint over, when it is limited to one.
+    virtual std::optional<Rgba8> paints_only_over(ToolContext&, PointerButton) const { return std::nullopt; }
 
 private:
     // Inks the curve from `from` to `to`, entering `from` along the direction

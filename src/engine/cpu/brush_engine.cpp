@@ -256,6 +256,7 @@ RectI BrushEngine::stamp(PixelBuffer& target, const StampPlan& plan) {
         for (int x = area.x; x < area.right(); ++x) {
             const int local_x = x - m_paper_origin.x;
             if (!m_selection.contains(local_x, local_y)) continue;
+            if (m_only_over && out[static_cast<std::size_t>(local_x)] != *m_only_over) continue;
             const Sample sample = ink_at(profile, plan.tip, pixel_center(x) - cx, pixel_center(y) - cy, x, y);
             float ink = sample.ink;
             if (ink <= 0.0f) continue;

@@ -83,3 +83,4 @@ The translations are compiled into the program from `lang/<locale>/LC_MESSAGES/l
 ## Known Issues
 
 - **ZH font fallback may not work properly on windows.**: Known slint issue where ZH falls back onto a font that doesn't have the complete chinese character set.
+- **Flatpak may crash on newer AMD GPUs.**: This is not an issue related to LS Paint.

@@ -158,6 +158,7 @@ void SettingsSync::load() {
     prefs.show_brush_size_sliders = m_settings->get(settings::show_brush_size_sliders);
     prefs.show_circle_color_picker = m_settings->get(settings::show_circle_color_picker);
     prefs.dark_mode = m_settings->get(settings::dark_mode);
+    prefs.material_palette = m_settings->get(settings::material_palette);
     m_dialogs.set_preferences(prefs);
 
     {
@@ -234,6 +235,7 @@ void SettingsSync::save_preferences(const DialogsController::Preferences& prefs)
     m_settings->set(settings::show_brush_size_sliders, prefs.show_brush_size_sliders);
     m_settings->set(settings::show_circle_color_picker, prefs.show_circle_color_picker);
     m_settings->set(settings::dark_mode, prefs.dark_mode);
+    m_settings->set(settings::material_palette, prefs.material_palette);
     m_settings->commit();
 }
 

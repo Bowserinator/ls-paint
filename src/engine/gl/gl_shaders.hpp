@@ -46,6 +46,8 @@ uniform int u_deposit;   // 0 smooth, 1 spray, 2 waxy, 3 graphite
 uniform int u_follows;
 uniform int u_flat;
 uniform int u_blend;     // 0 normal, 1 multiply, 2 erase
+uniform int u_limited;   // whether only pixels of u_only_over take ink
+uniform ivec4 u_only_over;  // in bytes
 uniform float u_feather;
 uniform float u_coverage;
 uniform float u_alpha;
@@ -234,6 +236,10 @@ void main() {
         if (clip_at.x < 0 || clip_at.y < 0 || clip_at.x >= u_clip_size.x || clip_at.y >= u_clip_size.y ||
             texelFetch(u_clip, clip_at, 0).r <= 0.0)
             discard;
+    }
+    if (u_limited != 0) {
+        vec4 under = texelFetch(u_before, pixel - u_before_origin, 0);
+        if (ivec4(floor(under * 255.0 + 0.5)) != u_only_over) discard;
     }
 
     float ink = 1.0;

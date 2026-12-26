@@ -539,6 +539,10 @@ msgstr ""
 msgid "Dark mode"
 msgstr ""
 
+#: ui/dialogs/settings-window.slint:68
+msgid "Use material design color palette"
+msgstr ""
+
 #: ui/globals.slint:246
 #: ui/strings.slint:5
 msgid "untitled"

@@ -107,14 +107,19 @@ void GlEngine::begin_stroke(const BrushParams& params) {
     const BrushProfile& profile = m_planner->profile();
     const bool needs_source = !m_recording || params.brush.kind == BrushKind::Blur || profile.pickup > 0.0f;
     m_captured = needs_source ? TileSet(width(), height(), kUndoTileSize) : TileSet{};
-    // A tip whose stamps put the colour on whole needs nothing of what is under it.
-    m_reads = params.erase || !(params.brush.kind == BrushKind::Brush && profile.alpha >= 1.0f && !profile.flat &&
-                                std::max(1, params.brush.size) <= kMaxHardTipSize);
+    // A tip whose stamps put the colour on whole needs nothing of what is under it,
+    // unless what is under it decides where they land.
+    m_reads = params.erase || params.only_over ||
+              !(params.brush.kind == BrushKind::Brush && profile.alpha >= 1.0f && !profile.flat &&
+                std::max(1, params.brush.size) <= kMaxHardTipSize);
     m_stroking = true;
 }
 
 void GlEngine::describe_brush(Pass& pass, const Brush& brush, const BrushProfile& profile, bool reads,
-                              bool erase) const {
+                              bool erase, std::optional<Rgba8> only_over) const {
+    const Rgba8 limit = only_over.value_or(kTransparent);
+    pass.i1("u_limited", only_over ? 1 : 0);
+    pass.i4("u_only_over", limit.r, limit.g, limit.b, limit.a);
     pass.i1("u_kind", brush.kind == BrushKind::Blur ? 1 : brush.kind == BrushKind::Liquify ? 2 : 0);
     pass.i1("u_hard", reads ? 0 : 1);
     pass.i1("u_reads", reads ? 1 : 0);
@@ -137,7 +142,7 @@ void GlEngine::describe_brush(Pass& pass, const Brush& brush, const BrushProfile
 }
 
 void GlEngine::describe_stroke(Pass& pass) {
-    describe_brush(pass, m_params.brush, m_planner->profile(), m_reads, m_params.erase);
+    describe_brush(pass, m_params.brush, m_planner->profile(), m_reads, m_params.erase, m_params.only_over);
 }
 
 void GlEngine::bind_stamp_inputs(Pass& pass, int stage, const BrushProfile& profile, bool reads,

@@ -517,6 +517,10 @@ msgstr "גלגל צבעים מרחף"
 msgid "Dark mode"
 msgstr "מצב כהה"
 
+#: ui/dialogs/settings-window.slint:68
+msgid "Use material design color palette"
+msgstr "שימוש בלוח הצבעים של Material Design"
+
 #: ui/globals.slint:246 ui/strings.slint:5
 msgid "untitled"
 msgstr "ללא שם"

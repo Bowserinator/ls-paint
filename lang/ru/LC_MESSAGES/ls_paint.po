@@ -541,6 +541,10 @@ msgstr "Плавающее цветовое колесо"
 msgid "Dark mode"
 msgstr "Тёмная тема"
 
+#: ui/dialogs/settings-window.slint:68
+msgid "Use material design color palette"
+msgstr "Использовать палитру Material Design"
+
 #: ui/globals.slint:246
 #: ui/strings.slint:5
 msgid "untitled"

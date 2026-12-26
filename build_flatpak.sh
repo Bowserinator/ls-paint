@@ -55,11 +55,23 @@ finish-args:
   - --device=dri
   - --share=ipc
   - --socket=wayland
-  - --socket=fallback-x11
+  # Needed on Wayland too: copying to the system clipboard goes through X11.
+  - --socket=x11
   - --filesystem=home
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/$LLVM_EXT/bin
 modules:
+  # Pasting from a Wayland clipboard needs wl-paste, which the runtime lacks.
+  - name: wl-clipboard
+    buildsystem: meson
+    config-opts:
+      - -Dzshcompletiondir=no
+      - -Dfishcompletiondir=no
+    sources:
+      - type: git
+        url: https://github.com/bugaevc/wl-clipboard.git
+        tag: v2.3.0
+        commit: 67a7b937895bceec1ae5ccebb10216f63f70ca1b
   - name: ls-paint
     buildsystem: cmake-ninja
     build-options:

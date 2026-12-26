@@ -25,13 +25,15 @@ public:
         bool show_brush_size_sliders = false;
         bool show_circle_color_picker = false;
         bool dark_mode = false;
+        bool material_palette = false;
     };
 
     enum class PendingAction { None, Exit, New, Open, OpenRecent };
 
     DialogsController(AppWindow& window, AppController& controller, Messages& messages,
                       std::function<std::string()> document_name, std::function<bool()> save_document,
-                      std::function<void()> run_pending, std::function<void(bool dark_mode)> on_theme_changed,
+                      std::function<void()> run_pending,
+                      std::function<void(const Preferences&)> on_preferences_applied,
                       std::function<void(const Preferences&)> on_preferences_saved,
                       std::function<void()> on_resize_applied);
 
@@ -84,7 +86,7 @@ private:
     std::function<std::string()> m_document_name;
     std::function<bool()> m_save_document;
     std::function<void()> m_run_pending;
-    std::function<void(bool)> m_on_theme_changed;
+    std::function<void(const Preferences&)> m_on_preferences_applied;
     std::function<void(const Preferences&)> m_on_preferences_saved;
     std::function<void()> m_on_resize_applied;
 
