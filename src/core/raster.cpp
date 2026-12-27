@@ -112,21 +112,23 @@ bool inside_ellipse(const Ellipse& ellipse, float x, float y, float inset) {
     return dx * dx + dy * dy <= 1.0f;
 }
 
-// Rounded-rectangle membership of a pixel center, shrunk by `inset` on every
-// side — the same inset trick the ellipse outline uses.
-bool inside_rounded_rect(int x, int y, RectI rect, int radius, int inset) {
-    const RectI inner{rect.x + inset, rect.y + inset, rect.width - 2 * inset, rect.height - 2 * inset};
-    if (inner.empty()) return false;
+// `radius` limited to what the corners of `rect` have room for.
+float fitted_radius(RectI rect, float radius) {
+    return std::min({radius, rect.width / 2.0f, rect.height / 2.0f});
+}
+
+// Whether the center of pixel (x, y) lies inside the rounded rectangle.
+bool inside_rounded_rect(int x, int y, RectI rect, float radius) {
+    if (rect.empty()) return false;
     const float px = pixel_center(x);
     const float py = pixel_center(y);
-    const float r = std::min({static_cast<float>(radius), inner.width / 2.0f, inner.height / 2.0f});
     // Nearest corner center: the clamped point is the pixel itself on the
     // straight parts of the outline, which are then always inside.
-    const float corner_x = std::clamp(px, inner.x + r, inner.right() - r);
-    const float corner_y = std::clamp(py, inner.y + r, inner.bottom() - r);
+    const float corner_x = std::clamp(px, rect.x + radius, rect.right() - radius);
+    const float corner_y = std::clamp(py, rect.y + radius, rect.bottom() - radius);
     const float dx = px - corner_x;
     const float dy = py - corner_y;
-    return dx * dx + dy * dy <= r * r;
+    return dx * dx + dy * dy <= radius * radius;
 }
 
 // The pixels of one row, left to right. Empty when `first` is past `last`.
@@ -192,19 +194,17 @@ Run ellipse_run(const Ellipse& ellipse, int y, float inset) {
                       ellipse.cx, [&](int x) { return inside_ellipse(ellipse, pixel_center(x), pixel_center(y), inset); });
 }
 
-Run rounded_rect_run(RectI rect, int radius, int inset, int y) {
-    const RectI inner{rect.x + inset, rect.y + inset, rect.width - 2 * inset, rect.height - 2 * inset};
-    if (inner.empty()) return {};
-    const float r = std::min({static_cast<float>(radius), inner.width / 2.0f, inner.height / 2.0f});
+Run rounded_rect_run(RectI rect, float radius, int y) {
+    if (rect.empty()) return {};
     const float py = pixel_center(y);
-    const float dy = py - std::clamp(py, inner.y + r, inner.bottom() - r);
-    if (dy * dy > r * r) return {};
-    const float half = std::sqrt(std::max(0.0f, r * r - dy * dy));
-    const float left = static_cast<float>(inner.x) + r - half - 0.5f;
-    const float right = static_cast<float>(inner.right()) - r + half - 0.5f;
+    const float dy = py - std::clamp(py, rect.y + radius, rect.bottom() - radius);
+    if (dy * dy > radius * radius) return {};
+    const float half = std::sqrt(std::max(0.0f, radius * radius - dy * dy));
+    const float left = static_cast<float>(rect.x) + radius - half - 0.5f;
+    const float right = static_cast<float>(rect.right()) - radius + half - 0.5f;
     return settle_run({ceil_to_int(left), floor_to_int(right)},
-                      static_cast<float>(inner.x) + static_cast<float>(inner.width) / 2.0f,
-                      [&](int x) { return inside_rounded_rect(x, y, rect, radius, inset); });
+                      static_cast<float>(rect.x) + static_cast<float>(rect.width) / 2.0f,
+                      [&](int x) { return inside_rounded_rect(x, y, rect, radius); });
 }
 
 // The pixels a line's stamp covers, one run per row. Its cost grows with the
@@ -383,9 +383,10 @@ void draw_rect_outline(Target target, RectI rect, int thickness, Rgba8 color) {
 
 void draw_rounded_rect_fill(Target target, RectI rect, int radius, Rgba8 color) {
     if (rect.empty() || color.a == 0) return;
+    const float r = fitted_radius(rect, static_cast<float>(radius));
     const Run rows = rows_of(target, rect);
     for (int y = rows.first; y <= rows.last; ++y) {
-        const Run run = rounded_rect_run(rect, radius, 0, y);
+        const Run run = rounded_rect_run(rect, r, y);
         paint_span(target, y, run.first, run.last, color);
     }
 }
@@ -397,11 +398,15 @@ void draw_rounded_rect_outline(Target target, RectI rect, int radius, int thickn
         draw_rounded_rect_fill(target, rect, radius, color);
         return;
     }
-    // The outline is the ring between the shape and the same shape inset by the
-    // thickness, so thick corners stay concentric.
+    // The inner corners share their centers with the outer ones, which keeps the
+    // border evenly thick. A border wider than the radius has square inner corners.
+    const RectI inner{rect.x + t, rect.y + t, rect.width - 2 * t, rect.height - 2 * t};
+    const float outer_radius = fitted_radius(rect, static_cast<float>(radius));
+    const float inner_radius = std::max(0.0f, outer_radius - static_cast<float>(t));
     const Run rows = rows_of(target, rect);
     for (int y = rows.first; y <= rows.last; ++y)
-        paint_ring_row(target, y, rounded_rect_run(rect, radius, 0, y), rounded_rect_run(rect, radius, t, y), color);
+        paint_ring_row(target, y, rounded_rect_run(rect, outer_radius, y), rounded_rect_run(inner, inner_radius, y),
+                       color);
 }
 
 void draw_ellipse_fill(Target target, RectI box, Rgba8 color) {
