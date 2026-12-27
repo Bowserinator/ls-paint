@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -81,6 +82,7 @@ public:
     [[nodiscard]] TextureHandle texture_async(int level) override;
     [[nodiscard]] TextureHandle art_texture_async() override;
     void wait_texture_sync(const TextureHandle& handle) override;
+    void release_retired_textures() override;
     void set_translucent(bool translucent) override;
 
     [[nodiscard]] bool crop_to(RectI region) override;
@@ -150,6 +152,9 @@ private:
     // Brings the requested mip level (and any prerequisite lower levels) up to date.
     void update_levels(int level);
     [[nodiscard]] TextureHandle export_texture(const gl::GlTexture* shown, bool async);
+    [[nodiscard]] const gl::GlTexture* copy_to_present(const gl::GlTexture& source,
+                                                       std::array<std::unique_ptr<gl::GlTexture>, 2>& ring,
+                                                       std::size_t& next_slot);
     [[nodiscard]] TextureHandle prepare_display_texture(int level, bool async);
     [[nodiscard]] bool apply_gpu_transform(int width, int height, int mode);
     // The area the floating contents reach on the canvas.
@@ -251,6 +256,16 @@ private:
     DirtyRegions m_weighted_stale;
     std::vector<std::unique_ptr<gl::GlTexture>> m_weighted_levels;
     std::vector<DirtyRegions> m_weighted_levels_stale;
+
+    struct RetiredTexture {
+        std::unique_ptr<gl::GlTexture> texture;
+        int frames_left = 0;
+    };
+    std::array<std::unique_ptr<gl::GlTexture>, 2> m_present_display;
+    std::size_t m_present_display_slot = 0;
+    std::array<std::unique_ptr<gl::GlTexture>, 2> m_present_art;
+    std::size_t m_present_art_slot = 0;
+    std::vector<RetiredTexture> m_retired_present;
 };
 
 }  // namespace lsp

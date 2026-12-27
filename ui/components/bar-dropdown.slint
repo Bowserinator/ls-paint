@@ -164,14 +164,16 @@ export component BarSizeDropdownItem {
 
     in-out property<length> size;
     in-out property text <=> txt.text;
+    in property <bool> selected: false;
 
     width: Styles.bar-dropdown-width;
     height: Styles.bar-dropdown-height * 1.5;
 
     Rectangle {
-        background: touch.has-hover ? Styles.item-hover : transparent;
+        background: root.selected ? Styles.item-selected : touch.has-hover ? Styles.item-hover : transparent;
         border-width: 1phx;
-        border-color: touch.has-hover ? Styles.item-hover-border : transparent;
+        border-color: root.selected ? Styles.item-selected-border
+            : touch.has-hover ? Styles.item-hover-border : transparent;
     }
 
     Rectangle {

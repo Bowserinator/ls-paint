@@ -160,6 +160,8 @@ export global UserState  {
     in-out property <color> secondary-color: white;
 
     in-out property <ETool> selected-tool: PENCIL;
+    // Raised after another tool is picked, so the one before it can finish up.
+    callback tool-changed();
     in-out property <ESelectionType> selection-type: RECTANGULAR;
 
     // View zoom in screen pixels per document pixel. Ctrl+wheel changes it,
@@ -277,12 +279,49 @@ export global DocumentState {
 }
 
 export global ToolOptions {
+    // Each tool that draws with a size remembers its own, and so does each brush
+    // type. The brush size is that of the type in hand.
+    in-out property <length> pencil-size: 8px;
     in-out property <length> brush-size: 8px;
+    in-out property <length> eraser-size: 8px;
+    in-out property <length> shape-size: 2px;
+    // Stands in while the tool in hand has no size of its own.
+    in-out property <ETool> last-sized-tool: PENCIL;
+    // The tool the size controls act on, and its size.
+    out property <ETool> sized-tool: root.has-size(UserState.selected-tool) ? UserState.selected-tool
+        : root.last-sized-tool;
+    out property <length> size: root.sized-tool == ETool.BRUSH ? root.brush-size
+        : root.sized-tool == ETool.ERASER ? root.eraser-size
+        : root.sized-tool == ETool.SHAPE ? root.shape-size
+        : root.pencil-size;
+
+    public pure function has-size(tool: ETool) -> bool {
+        return tool == ETool.PENCIL || tool == ETool.BRUSH || tool == ETool.ERASER || tool == ETool.SHAPE;
+    }
+
+    public function set-size(value: length) {
+        if (root.sized-tool == ETool.BRUSH) {
+            root.brush-size = value;
+        } else if (root.sized-tool == ETool.ERASER) {
+            root.eraser-size = value;
+        } else if (root.sized-tool == ETool.SHAPE) {
+            root.shape-size = value;
+        } else {
+            root.pencil-size = value;
+        }
+    }
+
     // How much of its ink a stroke lays down, 0.01 to 1.
     in-out property <float> brush-alpha: 1.0;
     // The brush type picks the tip and how tightly the stamps are laid down on
     // the next stroke; the plain brush keeps the settings below.
     in-out property <EBrushKind> brush-kind: BRUSH;
+    // Raised after another brush type is picked.
+    callback brush-kind-picked();
+    public function pick-brush(kind: EBrushKind) {
+        root.brush-kind = kind;
+        root.brush-kind-picked();
+    }
     in-out property <bool> brush-square: false;
     in-out property <float> brush-spacing: 0.25;
 }
@@ -292,9 +331,7 @@ export global ShapeStyle {
     in-out property <EShapeKind> kind: RECTANGLE;
     in-out property <EShapeTexture> outline: SOLID;
     in-out property <EShapeTexture> fill: NONE;
-    in-out property <int> thickness: 2;
-    // An outline stops growing here, while the brush can keep going.
-    out property <int> max-thickness: 32;
+    out property <int> thickness: max(1, Math.round(ToolOptions.shape-size / 1px));
     // The colors or the look above changed, which a shape that has not been
     // painted yet follows.
     callback restyle();

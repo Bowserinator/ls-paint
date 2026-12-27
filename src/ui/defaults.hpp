@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <string_view>
 
+#include "core/limits.hpp"
 #include "util/types.hpp"
 
 namespace lsp {
@@ -17,6 +18,9 @@ inline constexpr int kRestoreMaximizeDelayMs = 40;
 inline constexpr int kCustomColorSlots = 10;
 // The number of files the File menu's recent list remembers.
 inline constexpr std::size_t kMaxRecentFiles = 10;
+// The largest tool size brought back from the last run. Anything wider than the
+// largest canvas is taken to be damaged.
+inline constexpr int kMaxRestoredToolSize = kMaxImageDimension;
 // The custom colors in the Edit Colors dialog, two rows of eight.
 inline constexpr int kDialogCustomColorSlots = 16;
 // Extensions of the image files the application can open.

@@ -24,11 +24,12 @@
 namespace lsp {
 
 SettingsSync::SettingsSync(AppWindow& window, ColorDialogController& colors, DialogsController& dialogs,
-                           TextOverlayController& text)
+                           TextOverlayController& text, BrushSizes& brush_sizes)
     : m_window(window),
       m_colors(colors),
       m_dialogs(dialogs),
-      m_text(text) {
+      m_text(text),
+      m_brush_sizes(brush_sizes) {
     m_settings = std::make_unique<SettingsRepository>(
         std::make_unique<SQLiteStore>(config_dir(kAppId) / kStoreFilename));
 }
@@ -72,7 +73,35 @@ SettingsSync::SettingsSnapshot SettingsSync::current_settings() const {
     }
     snapshot.family = std::string(m_window.global<FontStyle>().get_family());
     snapshot.brush_kind = brush_from_slint(m_window.global<ToolOptions>().get_brush_kind());
+    snapshot.tool_sizes = current_tool_sizes();
     return snapshot;
+}
+
+SettingsSync::ToolSizes SettingsSync::current_tool_sizes() const {
+    const ToolOptions& tools = m_window.global<ToolOptions>();
+    return {round_to_int(tools.get_pencil_size()), m_brush_sizes.values(),
+            round_to_int(tools.get_eraser_size()), round_to_int(tools.get_shape_size())};
+}
+
+void SettingsSync::restore_tool_sizes() {
+    ToolSizes sizes = current_tool_sizes();
+    const auto restore = [this](const Setting<int>& setting, int& size) {
+        if (const std::optional<int> stored = m_settings->find(setting))
+            size = std::clamp(*stored, 1, kMaxRestoredToolSize);
+    };
+    restore(settings::pencil_size, sizes.pencil);
+    for (std::size_t i = 0; i < sizes.brushes.size(); ++i) {
+        restore(settings::brush_size, sizes.brushes[i]);
+        restore(settings::brush_type_sizes[i], sizes.brushes[i]);
+    }
+    restore(settings::eraser_size, sizes.eraser);
+    restore(settings::shape_size, sizes.shape);
+
+    const ToolOptions& tools = m_window.global<ToolOptions>();
+    tools.set_pencil_size(static_cast<float>(sizes.pencil));
+    m_brush_sizes.restore(sizes.brushes);
+    tools.set_eraser_size(static_cast<float>(sizes.eraser));
+    tools.set_shape_size(static_cast<float>(sizes.shape));
 }
 
 bool SettingsSync::settings_match_stored() const {
@@ -97,6 +126,7 @@ bool SettingsSync::settings_match_stored() const {
     if (std::string_view(m_window.global<FontStyle>().get_family()) != m_stored_settings.family) return false;
     if (brush_from_slint(m_window.global<ToolOptions>().get_brush_kind()) != m_stored_settings.brush_kind)
         return false;
+    if (current_tool_sizes() != m_stored_settings.tool_sizes) return false;
     return true;
 }
 
@@ -152,6 +182,7 @@ void SettingsSync::load() {
         if (const std::optional<BrushKind> kind = brush::from_name(*stored))
             m_window.global<ToolOptions>().set_brush_kind(brush_to_slint(*kind));
     }
+    restore_tool_sizes();
 
     DialogsController::Preferences prefs;
     prefs.keep_transparency = m_settings->get(settings::keep_transparency);
@@ -212,6 +243,11 @@ void SettingsSync::save() {
     m_settings->set(settings::show_ribbon, snapshot.ribbon);
     m_settings->set(settings::font_family, std::string(snapshot.family));
     m_settings->set(settings::brush_kind, std::string(brush::name(snapshot.brush_kind)));
+    m_settings->set(settings::pencil_size, snapshot.tool_sizes.pencil);
+    for (std::size_t i = 0; i < snapshot.tool_sizes.brushes.size(); ++i)
+        m_settings->set(settings::brush_type_sizes[i], snapshot.tool_sizes.brushes[i]);
+    m_settings->set(settings::eraser_size, snapshot.tool_sizes.eraser);
+    m_settings->set(settings::shape_size, snapshot.tool_sizes.shape);
     std::vector<std::string> recent;
     recent.reserve(m_recent_files.size());
     for (const std::filesystem::path& path : m_recent_files) recent.push_back(utf8_from_path(path));

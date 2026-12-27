@@ -11,6 +11,7 @@
 #include "appwindow.h"
 #include "platform/pointer_history.hpp"
 #include "render/canvas_presenter.hpp"
+#include "ui/brush_sizes.hpp"
 #include "ui/color_dialog.hpp"
 #include "ui/dialogs.hpp"
 #include "ui/file_picker.hpp"
@@ -62,6 +63,11 @@ private:
     void do_paste();
     void do_paste_from_file();
     void check_clipboard();
+    // Paints a waiting shape before the document is saved, replaced or added to.
+    void finish_shape();
+    void commit_open_text();
+    // Whether closing the document now would lose anything.
+    [[nodiscard]] bool has_unsaved_work() const;
     void open_recent(int index);
     bool open_path(const std::filesystem::path& path);
     void run_pending();
@@ -90,6 +96,7 @@ private:
     DialogsController m_dialogs;
     SelectionOverlayController m_selection_overlay;
     TextOverlayController m_text_overlay;
+    BrushSizes m_brush_sizes;
     SettingsSync m_settings;
 
     slint::Timer m_debug_timer;

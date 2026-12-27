@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -26,6 +27,17 @@ inline void polygon_crossings(std::span<const Point2f> points, float scan_y, std
 }
 
 
+
+// Where the first of the diagonal hatch strokes `step` apart meets the top row
+// of `box`. Strokes spaced widely for the box are centred on it, so that some
+// still cross it.
+[[nodiscard]] inline float first_hatch_x(const RectI& box, float step) {
+    const float corner = static_cast<float>(box.x) - static_cast<float>(box.height);
+    const float sweep = static_cast<float>(box.width) + static_cast<float>(box.height);
+    if (step * 4.0f <= sweep) return corner;
+    const float half = sweep / 2.0f;
+    return corner + half - step * std::floor(half / step);
+}
 
 // Calls `visit(column, row)` for every square of `tile_size` pixels a side that
 // `region` touches. The region must lie on the grid.

@@ -88,14 +88,6 @@ void paint_span(Target target, int y, int x0, int x1, Rgba8 color) {
     }
 }
 
-void stamp(Target target, int cx, int cy, int thickness, Rgba8 color) {
-    if (color.a == 0) return;
-    const Stamp stamp_size = stamp_for(thickness);
-    const RectI hit = RectI{cx + stamp_size.offset, cy + stamp_size.offset, stamp_size.size, stamp_size.size}
-                          .intersected(target.bounds());
-    for (int y = hit.y; y < hit.bottom(); ++y) paint_span(target, y, hit.x, hit.right() - 1, color);
-}
-
 struct Ellipse {
     float cx;
     float cy;
@@ -215,6 +207,97 @@ Run rounded_rect_run(RectI rect, int radius, int inset, int y) {
                       [&](int x) { return inside_rounded_rect(x, y, rect, radius, inset); });
 }
 
+// The pixels a line's stamp covers, one run per row. Its cost grows with the
+// line's length and the rows asked for, however thick the line is.
+class LineSweep {
+public:
+    LineSweep(Point2f a, Point2f b, int thickness) : m_stamp(stamp_for(thickness)) {
+        int x = round_to_int(a.x);
+        int y = round_to_int(a.y);
+        const int end_x = round_to_int(b.x);
+        const int end_y = round_to_int(b.y);
+        m_left = std::min(x, end_x);
+        m_right = std::max(x, end_x);
+        m_top = std::min(y, end_y);
+        m_steps.resize(static_cast<std::size_t>(std::max(y, end_y) - m_top) + 1, Run{m_right, m_left});
+
+        const int dx = std::abs(end_x - x);
+        const int dy = -std::abs(end_y - y);
+        const int step_x = x < end_x ? 1 : -1;
+        const int step_y = y < end_y ? 1 : -1;
+        int error = dx + dy;
+        while (true) {
+            Run& step = m_steps[static_cast<std::size_t>(y - m_top)];
+            step.first = std::min(step.first, x);
+            step.last = std::max(step.last, x);
+            if (x == end_x && y == end_y) break;
+            const int twice = 2 * error;
+            if (twice >= dy) {
+                error += dy;
+                x += step_x;
+            }
+            if (twice <= dx) {
+                error += dx;
+                y += step_y;
+            }
+        }
+    }
+
+    [[nodiscard]] RectI bounds() const noexcept {
+        return {m_left + m_stamp.offset, m_top + m_stamp.offset, m_right - m_left + m_stamp.size,
+                static_cast<int>(m_steps.size()) - 1 + m_stamp.size};
+    }
+
+    [[nodiscard]] Run row(int y) const noexcept {
+        // The points of the line whose stamp reaches this row.
+        const int reach = y - m_top - m_stamp.offset;
+        const int low = std::max(0, reach - m_stamp.size + 1);
+        const int high = std::min(static_cast<int>(m_steps.size()) - 1, reach);
+        if (low > high) return {};
+        // A line only ever heads one way across, so its two ends bound the run.
+        const Run& one = m_steps[static_cast<std::size_t>(low)];
+        const Run& other = m_steps[static_cast<std::size_t>(high)];
+        return {std::min(one.first, other.first) + m_stamp.offset,
+                std::max(one.last, other.last) + m_stamp.offset + m_stamp.size - 1};
+    }
+
+private:
+    Stamp m_stamp;
+    int m_left = 0;
+    int m_right = 0;
+    int m_top = 0;
+    std::vector<Run> m_steps;
+};
+
+// Paints what the lines cover together, each pixel once.
+void paint_sweeps(Target target, std::span<const LineSweep> sweeps, Rgba8 color) {
+    if (sweeps.empty()) return;
+    RectI box;
+    for (const LineSweep& sweep : sweeps) box = box.united(sweep.bounds());
+    const Run rows = rows_of(target, box);
+    std::vector<Run> runs;
+    runs.reserve(sweeps.size());
+    for (int y = rows.first; y <= rows.last; ++y) {
+        runs.clear();
+        for (const LineSweep& sweep : sweeps) {
+            const Run run = sweep.row(y);
+            if (!run.empty()) runs.push_back(run);
+        }
+        if (runs.empty()) continue;
+        std::sort(runs.begin(), runs.end(), [](const Run& a, const Run& b) { return a.first < b.first; });
+        Run joined = runs.front();
+        for (const Run& run : runs) {
+            if (run.first > joined.last + 1) {
+                paint_span(target, y, joined.first, joined.last, color);
+                joined = run;
+            } else {
+                joined.last = std::max(joined.last, run.last);
+            }
+        }
+        paint_span(target, y, joined.first, joined.last, color);
+    }
+}
+
 }  // namespace
 
 RectI flood_fill(PixelBuffer& pixels, Point2i seed, Rgba8 color, const SelectionMask& clip) {
@@ -272,32 +355,8 @@ bool Target::allows(int x, int y) const noexcept {
 
 void draw_line(Target target, Point2f a, Point2f b, int thickness, Rgba8 color) {
     if (color.a == 0) return;
-    const Stamp stamp_size = stamp_for(thickness);
-    const RectI target_bounds = target.bounds();
-    int x0 = round_to_int(a.x);
-    int y0 = round_to_int(a.y);
-    const int x1 = round_to_int(b.x);
-    const int y1 = round_to_int(b.y);
-    const int dx = std::abs(x1 - x0);
-    const int dy = -std::abs(y1 - y0);
-    const int step_x = x0 < x1 ? 1 : -1;
-    const int step_y = y0 < y1 ? 1 : -1;
-    int error = dx + dy;
-    while (true) {
-        const RectI hit = RectI{x0 + stamp_size.offset, y0 + stamp_size.offset, stamp_size.size, stamp_size.size}
-                              .intersected(target_bounds);
-        for (int y = hit.y; y < hit.bottom(); ++y) paint_span(target, y, hit.x, hit.right() - 1, color);
-        if (x0 == x1 && y0 == y1) break;
-        const int twice = 2 * error;
-        if (twice >= dy) {
-            error += dy;
-            x0 += step_x;
-        }
-        if (twice <= dx) {
-            error += dx;
-            y0 += step_y;
-        }
-    }
+    const LineSweep sweep(a, b, thickness);
+    paint_sweeps(target, {&sweep, 1}, color);
 }
 
 void draw_rect_fill(Target target, RectI rect, Rgba8 color) {
@@ -366,14 +425,13 @@ void draw_ellipse_outline(Target target, RectI box, int thickness, Rgba8 color) 
 
 void draw_polyline(Target target, std::span<const Point2f> points, int thickness, Rgba8 color,
                    bool closed) {
-    if (points.empty()) return;
-    if (points.size() == 1) {
-        stamp(target, round_to_int(points[0].x), round_to_int(points[0].y), thickness, color);
-        return;
-    }
-    for (std::size_t i = 0; i + 1 < points.size(); ++i)
-        draw_line(target, points[i], points[i + 1], thickness, color);
-    if (closed) draw_line(target, points.back(), points.front(), thickness, color);
+    if (points.empty() || color.a == 0) return;
+    std::vector<LineSweep> sweeps;
+    sweeps.reserve(points.size());
+    if (points.size() == 1) sweeps.emplace_back(points[0], points[0], thickness);
+    for (std::size_t i = 0; i + 1 < points.size(); ++i) sweeps.emplace_back(points[i], points[i + 1], thickness);
+    if (closed && points.size() > 1) sweeps.emplace_back(points.back(), points.front(), thickness);
+    paint_sweeps(target, sweeps, color);
 }
 
 void draw_polygon_fill(Target target, std::span<const Point2f> points, Rgba8 color) {

@@ -678,7 +678,7 @@ export component HomeBar inherits Bar {
                                 }
                             }
                             clicked => {
-                                ToolOptions.brush-kind = glyph.kind;
+                                ToolOptions.pick-brush(glyph.kind);
                                 UserState.selected-tool = ETool.BRUSH;
                                 root.hovered-brush = -1;
                                 brushes-dropdown.close();
@@ -1037,45 +1037,11 @@ export component HomeBar inherits Bar {
                 x: size-dropdown-btn.x;
 
                 BarDropdown {
-                    BarSizeDropdownItem {
-                        text: "1px"; size: 1px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 1; }
-                    }
-                    BarSizeDropdownItem {
-                        text: "2px"; size: 2px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 2; }
-                    }
-                    BarSizeDropdownItem {
-                        text: "3px"; size: 3px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 3; }
-                    }
-                    BarSizeDropdownItem {
-                        text: "4px"; size: 4px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 4; }
-                    }
-                    BarSizeDropdownItem {
-                        text: "5px"; size: 5px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 5; }
-                    }
-                    BarSizeDropdownItem {
-                        text: "8px"; size: 8px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 8; }
-                    }
-                    BarSizeDropdownItem {
-                        text: "10px"; size: 10px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 10; }
-                    }
-                    BarSizeDropdownItem {
-                        text: "20px"; size: 20px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = 20; }
-                    }
-                    BarSizeDropdownItem {
-                        text: "40px"; size: 40px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = ShapeStyle.max-thickness; }
-                    }
-                    BarSizeDropdownItem {
-                        text: "80px"; size: 80px;
-                        clicked => { ToolOptions.brush-size = self.size; ShapeStyle.thickness = ShapeStyle.max-thickness; }
+                    for preset in [1px, 2px, 3px, 4px, 5px, 8px, 10px, 20px, 40px, 80px]: BarSizeDropdownItem {
+                        text: "\{preset / 1px}px";
+                        size: preset;
+                        selected: Math.round(ToolOptions.size / 1px) == preset / 1px;
+                        clicked => { ToolOptions.set-size(preset); }
                     }
                 }
             }

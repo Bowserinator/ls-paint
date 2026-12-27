@@ -36,7 +36,6 @@ enum class ShapeId {
 enum class ShapeTexture { None, Solid, Crayon, Marker, Oil, NaturalPencil, Watercolor };
 
 inline constexpr int kMinShapeThickness = 1;
-inline constexpr int kMaxShapeThickness = 32;
 inline constexpr float kGlyphCornerRadius = 8.0f;
 inline constexpr int kDefaultCornerRadius = 32;
 

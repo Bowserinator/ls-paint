@@ -128,10 +128,12 @@ private:
     void cancel_curve(ToolContext& context);
     void close_polygon(ToolContext& context);
     void cancel_polygon(ToolContext& context);
+    // Paints whatever shape is still being worked on.
+    void finalize(ToolContext& context);
 
     // A finished drag stays unpainted so it can still be resized. A press
-    // elsewhere, Enter or leaving the tool paints it; Escape drops it. The
-    // press that paints it starts nothing else.
+    // elsewhere, Enter, picking another shape or leaving the tool paints it;
+    // Escape drops it. A press that paints it also begins the next shape.
     void commit_pending(ToolContext& context);
     void cancel_pending(ToolContext& context);
     [[nodiscard]] bool grab_pending(ToolContext& context, Point2f position);
@@ -157,6 +159,8 @@ private:
     [[nodiscard]] bool preview_line_thin(const ToolContext& context) const;
 
     bool m_dragging = false;
+    // Whether the press in progress also painted the shape before it.
+    bool m_press_painted = false;
     PointerButton m_button = PointerButton::Primary;
     bool m_preview_stale = false;
     int m_preview_thickness = 0;

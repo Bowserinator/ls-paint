@@ -760,6 +760,7 @@ uniform int u_size;
 uniform float u_nib;
 uniform float u_stamp_step;
 uniform float u_line_step;
+uniform float u_first_x;
 uniform ivec4 u_box;
 uniform vec4 u_paint;
 uniform ivec2 u_origin;
@@ -905,18 +906,17 @@ void main() {
     float top = float(u_box.y);
     float box_right = float(u_box.x + u_box.z);
     float height = float(u_box.w);
-    float start_x = box_left - height;
 
     vec2 pc = vec2(float(pixel.x) + 0.5, float(pixel.y) + 0.5);
     float target_x_line = pc.x - pc.y + top;
     float line_delta = max_reach * kSqrt2;
-    int i_min = max(0, int(floor((target_x_line - line_delta - start_x) / u_line_step)));
-    int i_max = int(ceil((target_x_line + line_delta - start_x) / u_line_step));
+    int i_min = max(0, int(floor((target_x_line - line_delta - u_first_x) / u_line_step)));
+    int i_max = int(ceil((target_x_line + line_delta - u_first_x) / u_line_step));
     bool odd = (u_size & 1) != 0;
     vec4 base_paint = u_paint / 255.0;
 
     for (int i = i_min; i <= i_max; ++i) {
-        float x_line = start_x + float(i) * u_line_step;
+        float x_line = u_first_x + float(i) * u_line_step;
         if (x_line >= box_right) break;
         float from_x = max(x_line, box_left);
         float to_x = min(x_line + height, box_right);

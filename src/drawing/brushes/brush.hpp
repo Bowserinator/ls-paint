@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string_view>
 
@@ -25,6 +26,8 @@ enum class BrushKind {
     Blur,
     Liquify,
 };
+
+inline constexpr std::size_t kBrushKindCount = static_cast<std::size_t>(BrushKind::Liquify) + 1;
 
 // How a tip puts ink on the pixels it covers.
 enum class Deposit {

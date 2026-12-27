@@ -11,7 +11,7 @@ import { SideSlider } from "components/side-slider.slint";
 import { FloatingColorWheel } from "components/floating-color-wheel.slint";
 import { CanvasCursor } from "components/canvas-cursor.slint";
 
-import { UserState, DocumentState, DebugState, ETool, EContentTransform, ZoomScale, EShapeTexture, ShapeStyle, ShapeOverlay, FontStyle, TextOverlay, RotateOverlay, ResizeOverlay, MoveOverlay, EResizeCursor, ToolOptions, ViewArea, CanvasTile, StrokePatch } from "globals.slint";
+import { UserState, DocumentState, DebugState, ETool, EContentTransform, ZoomScale, EShapeKind, EShapeTexture, ShapeStyle, ShapeOverlay, FontStyle, TextOverlay, RotateOverlay, ResizeOverlay, MoveOverlay, EResizeCursor, ToolOptions, ViewArea, CanvasTile, StrokePatch } from "globals.slint";
 export * from "globals.slint";
 export { Strings } from "strings.slint";
 
@@ -196,6 +196,10 @@ export component AppWindow inherits Window {
         if (root.current-tool == ETool.BRUSH || root.current-tool == ETool.PENCIL) {
             root.last-brush-tool = root.current-tool;
         }
+        if (ToolOptions.has-size(root.current-tool)) {
+            ToolOptions.last-sized-tool = root.current-tool;
+        }
+        UserState.tool-changed();
     }
     changed canvas-zoom => { root.canvas-zoom-changed(root.canvas-zoom); }
 
@@ -207,23 +211,22 @@ export component AppWindow inherits Window {
         }
     }
 
-    // A shape still waiting to be painted follows these.
+    // A shape still waiting to be painted follows these, and picking another
+    // kind of shape finishes it.
     property <color> shape-primary: UserState.primary-color;
     property <color> shape-secondary: UserState.secondary-color;
+    property <EShapeKind> shape-kind: ShapeStyle.kind;
     property <EShapeTexture> shape-outline: ShapeStyle.outline;
     property <EShapeTexture> shape-fill: ShapeStyle.fill;
     property <int> shape-thickness: ShapeStyle.thickness;
     changed shape-primary => { ShapeStyle.restyle(); }
     changed shape-secondary => { ShapeStyle.restyle(); }
+    changed shape-kind => { ShapeStyle.restyle(); }
     changed shape-outline => { ShapeStyle.restyle(); }
     changed shape-fill => { ShapeStyle.restyle(); }
     changed shape-thickness => { ShapeStyle.restyle(); }
-    // The brush size and opacity sliders also size and fade the shape.
-    property <length> shape-size: ToolOptions.brush-size;
+    // The opacity slider also fades the shape.
     property <float> shape-alpha: ToolOptions.brush-alpha;
-    changed shape-size => {
-        ShapeStyle.thickness = clamp(Math.round(ToolOptions.brush-size / 1px), 1, ShapeStyle.max-thickness);
-    }
     changed shape-alpha => { ShapeStyle.restyle(); }
 
     // Shared device-pixel edges keep neighbouring tiles and overlays aligned.
@@ -830,7 +833,7 @@ export component AppWindow inherits Window {
                                         // tool and never starts a stroke.
                                         root.size-dragging = true;
                                         root.size-drag-start = touch.mouse-x;
-                                        root.size-drag-size = ToolOptions.brush-size;
+                                        root.size-drag-size = ToolOptions.size;
                                         root.size-drag-doc-x = touch.mouse-x / UserState.zoom;
                                         root.size-drag-doc-y = touch.mouse-y / UserState.zoom;
                                     } else if (UserState.selected-tool == ETool.MAGNIFY) {
@@ -905,8 +908,8 @@ export component AppWindow inherits Window {
                                         // The drag distance is measured on the
                                         // document, so zoomed out a drag grows
                                         // the brush faster and zoomed in slower.
-                                        ToolOptions.brush-size = max(1px, root.size-drag-size
-                                            + (touch.mouse-x - root.size-drag-start) / UserState.zoom);
+                                        ToolOptions.set-size(max(1px, root.size-drag-size
+                                            + (touch.mouse-x - root.size-drag-start) / UserState.zoom));
                                         // The tip grows about the point the drag
                                         // started on, so the drag changes the size
                                         // alone and leaves the brush where it was.
@@ -1456,9 +1459,9 @@ export component AppWindow inherits Window {
                     height: workspace.slider-height;
                     icon: @image-url("../icons/brushes.png");
                     // Finer steps for small brushes, where a pixel matters most.
-                    fraction: Math.sqrt(clamp((ToolOptions.brush-size / 1px - 1) / 99, 0, 1));
-                    readout: "\{Math.round(ToolOptions.brush-size / 1px)} px";
-                    moved(p) => { ToolOptions.brush-size = Math.round(1 + 99 * p * p) * 1px; }
+                    fraction: Math.sqrt(clamp((ToolOptions.size / 1px - 1) / 99, 0, 1));
+                    readout: "\{Math.round(ToolOptions.size / 1px)} px";
+                    moved(p) => { ToolOptions.set-size(Math.round(1 + 99 * p * p) * 1px); }
                 }
 
                 // The color wheel, floating at the view's bottom right until it is

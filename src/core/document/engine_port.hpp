@@ -223,6 +223,7 @@ public:
     [[nodiscard]] virtual TextureHandle texture_async(int level) { return texture(level); }
     [[nodiscard]] virtual TextureHandle art_texture_async() { return art_texture(); }
     virtual void wait_texture_sync(const TextureHandle& /*handle*/) {}
+    virtual void release_retired_textures() {}
 };
 
 enum class CanvasTransform { RotateCw90, RotateCcw90, Rotate180, FlipHorizontal, FlipVertical };

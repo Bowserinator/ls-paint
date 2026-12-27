@@ -4,6 +4,12 @@
 
 namespace lsp {
 
+namespace {
+
+constexpr int kRetiredTextureFrames = 4;
+
+}  // namespace
+
 RectI GlEngine::floating_footprint() const {
     if (!m_floating) return {};
     return m_floating_state.position.united(m_floating_state.origin).intersected(bounds());
@@ -330,6 +336,23 @@ TextureHandle GlEngine::export_texture(const gl::GlTexture* shown, bool async) {
     return TextureHandle{shown->id(), shown->width(), shown->height()};
 }
 
+const gl::GlTexture* GlEngine::copy_to_present(const gl::GlTexture& source,
+                                               std::array<std::unique_ptr<gl::GlTexture>, 2>& ring,
+                                               std::size_t& next_slot) {
+    std::unique_ptr<gl::GlTexture>& target = ring[next_slot];
+    if (!target || target->width() != source.width() || target->height() != source.height()) {
+        std::unique_ptr<gl::GlTexture> replacement =
+            gl::GlTexture::create_uninitialized(*m_context, source.width(), source.height());
+        if (!replacement) return nullptr;
+        if (target) m_retired_present.push_back({std::move(target), kRetiredTextureFrames});
+        target = std::move(replacement);
+    }
+    if (!target->copy_from(source, source.bounds(), {0, 0})) return nullptr;
+    const gl::GlTexture* result = target.get();
+    next_slot = (next_slot + 1) % ring.size();
+    return result;
+}
+
 TextureHandle GlEngine::prepare_display_texture(int level, bool async) {
     const gl::GlContext::Scope scope(*m_context);
     if (!scope.ok()) return {};
@@ -352,7 +375,9 @@ TextureHandle GlEngine::prepare_display_texture(int level, bool async) {
     } else {
         shown = copy < m_levels.size() ? m_levels[copy].get() : nullptr;
     }
-    return export_texture(shown, async);
+    if (shown == nullptr) return {};
+    const gl::GlTexture* presented = copy_to_present(*shown, m_present_display, m_present_display_slot);
+    return export_texture(presented, async);
 }
 
 TextureHandle GlEngine::texture(int level) {
@@ -365,10 +390,37 @@ TextureHandle GlEngine::texture_async(int level) {
 
 void GlEngine::wait_texture_sync(const TextureHandle& handle) {
     if (handle.sync == 0) return;
+    const gl::GlContext::Scope scope(*m_context);
+    if (!scope.ok()) return;
     const auto sync = reinterpret_cast<gl::Sync>(handle.sync);
     const gl::Api& api = m_context->api();
-    api.WaitSync(sync, 0, gl::kTimeoutIgnored);
+    (void)api.ClientWaitSync(sync, gl::kSyncFlushCommandsBit, gl::kTimeoutIgnored);
     api.DeleteSync(sync);
+}
+
+void GlEngine::release_retired_textures() {
+    if (m_retired_present.empty()) return;
+    std::vector<std::unique_ptr<gl::GlTexture>> expired;
+    std::size_t keep = 0;
+    for (std::size_t i = 0; i < m_retired_present.size(); ++i) {
+        RetiredTexture& entry = m_retired_present[i];
+        if (--entry.frames_left <= 0) {
+            expired.push_back(std::move(entry.texture));
+        } else {
+            if (keep != i) m_retired_present[keep] = std::move(entry);
+            ++keep;
+        }
+    }
+    m_retired_present.resize(keep);
+    if (expired.empty()) return;
+    const gl::GlContext::Scope scope(*m_context);
+    if (!scope.ok()) {
+        for (std::unique_ptr<gl::GlTexture>& texture : expired) {
+            m_retired_present.push_back({std::move(texture), 1});
+        }
+        return;
+    }
+    expired.clear();
 }
 
 }  // namespace lsp

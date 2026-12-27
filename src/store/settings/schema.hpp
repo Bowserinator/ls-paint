@@ -3,9 +3,12 @@
 // Every setting the application keeps: its name in the store, and the value it
 // has when nothing is stored.
 
+#include <array>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "drawing/brushes/brush.hpp"
 
 namespace lsp {
 
@@ -40,6 +43,25 @@ inline const Setting<std::vector<std::string>> palette_customs{"palette_customs"
 inline const Setting<std::vector<std::string>> dialog_customs{"dialog_customs"};
 inline const Setting<std::string> last_directory{"last_directory"};
 inline const Setting<std::string> brush_kind{"brush_kind"};
+inline const Setting<int> pencil_size{"pencil_size"};
+// The size all brush types used to share, which seeds any type with none stored.
+inline const Setting<int> brush_size{"brush_size"};
+// One per brush type, in the order of BrushKind.
+inline const std::array<Setting<int>, kBrushKindCount> brush_type_sizes{{
+    {"brush_size_brush"},
+    {"brush_size_calligraphy_1"},
+    {"brush_size_calligraphy_2"},
+    {"brush_size_airbrush"},
+    {"brush_size_oil"},
+    {"brush_size_crayon"},
+    {"brush_size_marker"},
+    {"brush_size_natural_pencil"},
+    {"brush_size_watercolor"},
+    {"brush_size_blur"},
+    {"brush_size_liquify"},
+}};
+inline const Setting<int> eraser_size{"eraser_size"};
+inline const Setting<int> shape_size{"shape_size"};
 
 }  // namespace settings
 

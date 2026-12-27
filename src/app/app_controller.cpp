@@ -74,6 +74,12 @@ void AppController::wait_texture_sync(const TextureHandle& handle) {
     if (exported != nullptr) exported->wait_texture_sync(handle);
 }
 
+void AppController::release_retired_textures() {
+    const std::lock_guard lock(m_document_mutex);
+    TextureExport* exported = m_document.engine().texture_export();
+    if (exported != nullptr) exported->release_retired_textures();
+}
+
 ToolInteraction AppController::tool_interaction(ToolId id) const {
     const std::lock_guard lock(m_document_mutex);
     const ITool* found = m_registry.find(id);

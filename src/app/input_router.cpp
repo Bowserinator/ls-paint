@@ -126,6 +126,7 @@ void InputRouter::frame(ToolId tool) {
 }
 
 void InputRouter::options_changed(ToolId tool) {
+    const std::lock_guard document(m_document_mutex);
     if (ITool* instance = m_registry.find(tool)) instance->on_options_changed(m_context);
 }
 

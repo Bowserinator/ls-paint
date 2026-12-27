@@ -118,6 +118,7 @@ std::optional<RectI> GlEngine::fill_on_card(Point2i seed, Rgba8 color, const Sel
 
     {
         FloodDrawScope draw(api, m_context->draw_framebuffer(), m_context->vertex_array());
+        if (draw.query == 0) return std::nullopt;
         api.Viewport(0, 0, domain.width, domain.height);
 
         for (const gl::GlTexture* target : {base[0].get(), base[1].get(), scan[0].get(), scan[1].get()}) {
@@ -202,6 +203,7 @@ std::optional<RectI> GlEngine::fill_on_card(Point2i seed, Rgba8 color, const Sel
             current = 1 - current;
             spread({0, 1}, domain.height);
             const bool changed = differ(*base[current], *base[1 - current]);
+            if (m_context->take_error()) return std::nullopt;
             current = 1 - current;
             if (!changed) break;
         }

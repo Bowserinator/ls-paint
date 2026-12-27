@@ -31,6 +31,20 @@ constexpr auto kDoubleClickWindow = std::chrono::milliseconds(400);
 constexpr float kDoubleClickSlop = 4.0f;
 constexpr int kGlyphBox = 26;
 
+// Whether a shortcut still applies while text is typed. The other keys belong
+// to the text box.
+bool works_while_typing(ShortcutAction action) {
+    switch (action) {
+        case ShortcutAction::New:
+        case ShortcutAction::Open:
+        case ShortcutAction::Save:
+        case ShortcutAction::SaveAs:
+        case ShortcutAction::ToggleRulers:
+        case ShortcutAction::ToggleGrid: return true;
+        default: return false;
+    }
+}
+
 class DirectCanvasAdapter final : public DirectCanvasHost {
 public:
     explicit DirectCanvasAdapter(AppController& controller) : m_controller(controller) {}
@@ -54,6 +68,8 @@ public:
     [[nodiscard]] TextureHandle read_art_texture_async() override { return m_controller.read_art_texture_async(); }
 
     void wait_texture_sync(const TextureHandle& handle) override { m_controller.wait_texture_sync(handle); }
+
+    void release_retired_textures() override { m_controller.release_retired_textures(); }
 
     void on_window_wait_changed(bool waiting) override { m_controller.input().window_waiting() = waiting; }
 
@@ -92,7 +108,10 @@ UiState::UiState(AppWindow& window, AppController& controller)
                    refresh();
                }),
       m_dialogs(
-          window, controller, m_messages, [this] { return document_name(); }, [this] { return save_document(); },
+          window, controller, m_messages, [this] { return document_name(); }, [this] {
+              commit_open_text();
+              return save_document();
+          },
           [this] { run_pending(); },
           [this](const DialogsController::Preferences& prefs) {
               m_colors.set_dark_mode(prefs.dark_mode);
@@ -107,9 +126,18 @@ UiState::UiState(AppWindow& window, AppController& controller)
       m_text_overlay(window, controller, m_diagnostics, [this] {
           refresh(ViewDirty::TextOverlay | ViewDirty::Ants | ViewDirty::Hover | ViewDirty::Title);
       }),
-      m_settings(window, m_colors, m_dialogs, m_text_overlay) {
+      m_brush_sizes(window),
+      m_settings(window, m_colors, m_dialogs, m_text_overlay, m_brush_sizes) {
     m_colors.init_palette();
     m_window.global<ShapeStyle>().on_restyle([this] { do_restyle_shape(); });
+    m_window.global<ToolOptions>().on_brush_kind_picked([this] {
+        m_brush_sizes.follow_kind();
+        refresh(ViewDirty::Hover);
+    });
+    m_window.global<UserState>().on_tool_changed([this] {
+        // A gesture under way is left to end as it would anyway.
+        if (!m_controller.input().active()) refresh();
+    });
 
     const auto show_view = [this](const ViewArea& area) {
         m_canvas->set_view(area, m_window.global<UserState>().get_zoom());
@@ -139,7 +167,7 @@ UiState::UiState(AppWindow& window, AppController& controller)
         sync_colors();
         sync_shape_style();
         auto& tool_options = m_window.global<ToolOptions>();
-        m_controller.brush().size = std::max(1, round_to_int(tool_options.get_brush_size()));
+        m_controller.brush().size = std::max(1, round_to_int(tool_options.get_size()));
         m_controller.brush().shape =
             tool_options.get_brush_square() ? BrushShape::Square : BrushShape::Round;
         m_controller.brush().spacing = tool_options.get_brush_spacing();
@@ -249,20 +277,23 @@ UiState::UiState(AppWindow& window, AppController& controller)
             refresh();
             if (abandoned) return;
         }
-        if (m_text_overlay.text_open()) return;
-        if (std::string_view(text) == kKeyEscape && m_controller.discard_floating()) {
-            refresh();
-            return;
-        }
-        const ShapeTool* shape_tool = m_controller.shape_tool();
-        const bool shape_held = shape_tool != nullptr && shape_tool->preview().visible;
-        m_controller.input().key(
-            tool_from_slint(m_window.global<UserState>().get_selected_tool()), std::string_view(text));
-        if (shape_held && !(shape_tool != nullptr && shape_tool->preview().visible)) {
-            refresh();
-            return;
-        }
         const auto action = lookup_shortcut(std::string_view(text), ctrl, shift, alt);
+        if (m_text_overlay.text_open()) {
+            if (!action || !works_while_typing(*action)) return;
+        } else {
+            if (std::string_view(text) == kKeyEscape && m_controller.discard_floating()) {
+                refresh();
+                return;
+            }
+            const ShapeTool* shape_tool = m_controller.shape_tool();
+            const bool shape_held = shape_tool != nullptr && shape_tool->preview().visible;
+            m_controller.input().key(
+                tool_from_slint(m_window.global<UserState>().get_selected_tool()), std::string_view(text));
+            if (shape_held && !(shape_tool != nullptr && shape_tool->preview().visible)) {
+                refresh();
+                return;
+            }
+        }
         if (!action) return;
         sync_colors();
         switch (*action) {
@@ -360,8 +391,9 @@ UiState::UiState(AppWindow& window, AppController& controller)
     m_window.global<UserState>().on_floating_wheel_moved([this] { m_settings.save_floating_wheel(); });
 
     m_window.window().on_close_requested([this] {
+        finish_shape();
         m_settings.save();
-        if (!m_controller.history().is_modified()) return slint::CloseRequestResponse::HideWindow;
+        if (!has_unsaved_work()) return slint::CloseRequestResponse::HideWindow;
         do_file_exit();
         return slint::CloseRequestResponse::KeepWindowShown;
     });
@@ -492,7 +524,10 @@ void UiState::do_restyle_shape() {
     sync_colors();
     sync_shape_style();
     m_controller.input().options_changed(ToolId::Shape);
-    refresh(ViewDirty::ToolFrame | ViewDirty::ShapeOverlay | ViewDirty::Ants | ViewDirty::Hover);
+    // A change can also paint the shape, which the whole view then has to show.
+    refresh(shape->holds_shape()
+                ? ViewDirty::ToolFrame | ViewDirty::ShapeOverlay | ViewDirty::Ants | ViewDirty::Hover
+                : ViewDirty::All);
 }
 
 void UiState::refresh_hover() {
@@ -554,8 +589,8 @@ void UiState::refresh(ViewDirty dirty) {
             m_text_overlay.commit_text(std::string(m_window.global<TextOverlay>().get_content()));
         m_controller.input().deactivate(m_last_tool);
         m_last_tool = tool;
-        dirty |= ViewDirty::ToolFrame | ViewDirty::ShapeOverlay | ViewDirty::TextOverlay | ViewDirty::Ants |
-                 ViewDirty::Hover;
+        dirty |= ViewDirty::Canvas | ViewDirty::Document | ViewDirty::Title | ViewDirty::ToolFrame |
+                 ViewDirty::ShapeOverlay | ViewDirty::TextOverlay | ViewDirty::Ants | ViewDirty::Hover;
     }
 
     CanvasDocument& document = m_controller.document();
@@ -664,6 +699,8 @@ void UiState::set_title() {
 }
 
 void UiState::after_document_change() {
+    // Text still being typed belonged to the document that was replaced.
+    m_text_overlay.cancel_text();
     m_window.global<UserState>().set_zoom(1.0f);
     sync_colors();
     refresh();
@@ -671,6 +708,7 @@ void UiState::after_document_change() {
 
 void UiState::run_pending() {
     const DialogsController::PendingAction action = m_dialogs.take_pending();
+    if (action != DialogsController::PendingAction::None) finish_shape();
     switch (action) {
         case DialogsController::PendingAction::None: break;
         case DialogsController::PendingAction::New:
@@ -700,7 +738,8 @@ void UiState::open_recent(int index) {
         m_dialogs.show_message(m_messages.open_failed(), m_messages.file_not_found(utf8_from_path(missing)));
         return;
     }
-    if (m_controller.history().is_modified()) {
+    finish_shape();
+    if (has_unsaved_work()) {
         m_dialogs.ask_unsaved(DialogsController::PendingAction::OpenRecent);
         return;
     }
@@ -740,7 +779,8 @@ bool UiState::open_path(const std::filesystem::path& path) {
 }
 
 void UiState::do_file_new() {
-    if (m_controller.history().is_modified()) {
+    finish_shape();
+    if (has_unsaved_work()) {
         m_dialogs.ask_unsaved(DialogsController::PendingAction::New);
         return;
     }
@@ -749,7 +789,8 @@ void UiState::do_file_new() {
 }
 
 void UiState::do_file_open() {
-    if (m_controller.history().is_modified()) {
+    finish_shape();
+    if (has_unsaved_work()) {
         m_dialogs.ask_unsaved(DialogsController::PendingAction::Open);
         return;
     }
@@ -757,6 +798,7 @@ void UiState::do_file_open() {
 }
 
 bool UiState::save_document() {
+    finish_shape();
     if (!m_controller.can_save_in_place()) return save_document_as();
     if (const IoResult result = m_controller.save_document(); !result.ok) {
         m_dialogs.show_message(m_messages.save_failed(), m_messages.localized(result.error));
@@ -768,6 +810,7 @@ bool UiState::save_document() {
 }
 
 bool UiState::save_document_as() {
+    finish_shape();
     if (!ensure_file_dialogs()) return false;
     const std::string stem = m_controller.has_current_path() ? utf8_from_path(m_controller.current_path().stem())
                                                               : m_messages.untitled();
@@ -808,7 +851,8 @@ bool UiState::ensure_file_dialogs() {
 }
 
 void UiState::do_file_exit() {
-    if (m_controller.history().is_modified()) {
+    finish_shape();
+    if (has_unsaved_work()) {
         m_dialogs.ask_unsaved(DialogsController::PendingAction::Exit);
         return;
     }
@@ -818,20 +862,37 @@ void UiState::do_file_exit() {
 
 void UiState::check_clipboard() { m_system_clipboard = Clipboard::has_image(); }
 
+void UiState::finish_shape() {
+    m_controller.input().deactivate(ToolId::Shape);
+    refresh();
+}
+
+void UiState::commit_open_text() {
+    if (m_text_overlay.text_open())
+        m_text_overlay.commit_text(std::string(m_window.global<TextOverlay>().get_content()));
+}
+
+bool UiState::has_unsaved_work() const {
+    if (m_controller.history().is_modified()) return true;
+    return m_text_overlay.text_open() && !m_window.global<TextOverlay>().get_content().empty();
+}
+
 void UiState::do_paste() {
     std::string error;
     std::optional<PixelBuffer> held = m_controller.read_system_clipboard(&error);
     const bool copied_here = held.has_value() && m_controller.is_own_copy(*held);
-    if (!held.has_value() || copied_here) {
-        if (!m_controller.clipboard().empty()) {
-            m_controller.paste_clipboard();
-        } else if (!error.empty()) {
+    const bool from_here = !held.has_value() || copied_here;
+    if (from_here && m_controller.clipboard().empty()) {
+        if (!error.empty())
             m_dialogs.show_message(m_messages.paste_failed(), m_messages.localized(error));
-            return;
-        } else {
+        else
             LSP_LOG_WARN("Paste failed: the clipboard does not contain an image");
-            return;
-        }
+        return;
+    }
+    commit_open_text();
+    finish_shape();
+    if (from_here) {
+        m_controller.paste_clipboard();
     } else if (const IoResult result = m_controller.paste_image(std::move(*held)); !result.ok) {
         m_dialogs.show_message(m_messages.paste_failed(), m_messages.localized(result.error));
         return;
@@ -848,6 +909,8 @@ void UiState::do_paste_from_file() {
                            m_settings.dialog_directory(m_controller.default_directory()), m_controller.codecs(),
                            picker_words());
     if (!path) return;
+    commit_open_text();
+    finish_shape();
     if (const IoResult result = m_controller.paste_from_file(*path); !result.ok) {
         m_dialogs.show_message(m_messages.paste_failed(), m_messages.localized(result.error));
         return;

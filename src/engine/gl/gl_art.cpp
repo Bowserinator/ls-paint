@@ -219,6 +219,7 @@ bool GlEngine::draw_art_patterns(gl::GlTexture& target, Point2i origin, const Sh
         pass.f1("u_nib", profile.nib_width);
         pass.f1("u_stamp_step", stamp_step);
         pass.f1("u_line_step", line_step);
+        pass.f1("u_first_x", first_hatch_x(box, line_step));
         pass.i4("u_box", box.x, box.y, box.width, box.height);
         pass.f4("u_paint", static_cast<float>(pattern.color.r), static_cast<float>(pattern.color.g),
                 static_cast<float>(pattern.color.b), static_cast<float>(pattern.color.a));
@@ -530,13 +531,15 @@ bool GlEngine::show_art(const ShapeArt& art, RectI area, const SelectionMask* cl
 TextureHandle GlEngine::art_texture() {
     const gl::GlContext::Scope scope(*m_context);
     if (!m_art || !scope.ok()) return {};
-    return export_texture(m_art.get(), false);
+    const gl::GlTexture* presented = copy_to_present(*m_art, m_present_art, m_present_art_slot);
+    return export_texture(presented, false);
 }
 
 TextureHandle GlEngine::art_texture_async() {
     const gl::GlContext::Scope scope(*m_context);
     if (!m_art || !scope.ok()) return {};
-    return export_texture(m_art.get(), true);
+    const gl::GlTexture* presented = copy_to_present(*m_art, m_present_art, m_present_art_slot);
+    return export_texture(presented, true);
 }
 
 void GlEngine::hide_art() {

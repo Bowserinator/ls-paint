@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <string>
+#include <string_view>
 
 #include "engine/gl/platform/gl_platform.hpp"
 
@@ -39,6 +40,7 @@ constexpr EGLint kEglConfigId = 0x3028;
 constexpr EGLint kEglContextClientType = 0x3097;
 constexpr EGLint kEglDraw = 0x3059;
 constexpr EGLint kEglRead = 0x305A;
+constexpr EGLint kEglExtensions = 0x3055;
 
 // The OpenGL version the canvas is written for.
 constexpr EGLint kMajorVersion = 3;
@@ -58,6 +60,8 @@ struct EglFunctions {
     void* (*GetProcAddress)(const char*) = nullptr;
     EGLint (*GetError)() = nullptr;
     EGLBoolean (*QueryContext)(EGLDisplay, EGLContext, EGLint, EGLint*) = nullptr;
+    EGLBoolean (*GetConfigAttrib)(EGLDisplay, EGLConfig, EGLint, EGLint*) = nullptr;
+    const char* (*QueryString)(EGLDisplay, EGLint) = nullptr;
     EGLenum (*QueryApi)() = nullptr;
     EGLContext (*GetCurrentContext)() = nullptr;
     EGLDisplay (*GetCurrentDisplay)() = nullptr;
@@ -70,11 +74,30 @@ std::string hex(EGLint value) {
     return text;
 }
 
+bool has_extension(const char* list, std::string_view wanted) {
+    if (list == nullptr) return false;
+    std::string_view remaining(list);
+    while (!remaining.empty()) {
+        const std::size_t start = remaining.find_first_not_of(' ');
+        if (start == std::string_view::npos) return false;
+        remaining.remove_prefix(start);
+        const std::size_t end = remaining.find(' ');
+        const std::string_view token = remaining.substr(0, end);
+        if (token == wanted) return true;
+        if (end == std::string_view::npos) return false;
+        remaining.remove_prefix(end);
+    }
+    return false;
+}
+
 class EglContext final : public PlatformContext {
 public:
     ~EglContext() override {
         if (m_display != nullptr) {
-            if (m_functions.MakeCurrent != nullptr) m_functions.MakeCurrent(m_display, nullptr, nullptr, nullptr);
+            if (m_context != nullptr && m_functions.MakeCurrent != nullptr &&
+                m_functions.GetCurrentContext != nullptr && m_functions.GetCurrentContext() == m_context) {
+                m_functions.MakeCurrent(m_display, nullptr, nullptr, nullptr);
+            }
             if (m_context != nullptr) m_functions.DestroyContext(m_display, m_context);
             if (m_surface != nullptr) m_functions.DestroySurface(m_display, m_surface);
             if (m_owns_display) m_functions.Terminate(m_display);
@@ -179,10 +202,20 @@ public:
                      " context (error " + hex(m_functions.GetError()) + ")";
             return false;
         }
-        // A context that shares the window's draws to no surface at all: the
-        // window's configuration is for windows and may not allow pbuffers.
-        if (shared != nullptr) return true;
         const EGLint surface_attributes[] = {kEglWidth, 1, kEglHeight, 1, kEglNone};
+        if (shared != nullptr) {
+            EGLint surface_type = 0;
+            if (m_functions.GetConfigAttrib(m_display, config, kEglSurfaceType, &surface_type) &&
+                (surface_type & kEglPbufferBit) != 0) {
+                m_surface = m_functions.CreatePbufferSurface(m_display, config, surface_attributes);
+            }
+            if (m_surface != nullptr) return true;
+            if (has_extension(m_functions.QueryString(m_display, kEglExtensions), "EGL_KHR_surfaceless_context")) {
+                return true;
+            }
+            *error = "EGL cannot make the shared context current without a pbuffer or surfaceless support";
+            return false;
+        }
         m_surface = m_functions.CreatePbufferSurface(m_display, config, surface_attributes);
         if (m_surface == nullptr) {
             *error = "EGL could not create a surface (error " + hex(m_functions.GetError()) + ")";
@@ -198,7 +231,14 @@ public:
         m_previous_context = m_functions.GetCurrentContext();
         m_previous_draw = m_functions.GetCurrentSurface(kEglDraw);
         m_previous_read = m_functions.GetCurrentSurface(kEglRead);
-        return m_functions.MakeCurrent(m_display, m_surface, m_surface, m_context) != 0;
+        if (m_functions.MakeCurrent(m_display, m_surface, m_surface, m_context) != 0) return true;
+        if (m_previous_api != 0) m_functions.BindApi(m_previous_api);
+        m_previous_api = 0;
+        m_previous_display = nullptr;
+        m_previous_context = nullptr;
+        m_previous_draw = nullptr;
+        m_previous_read = nullptr;
+        return false;
     }
 
     void release() override {
@@ -242,7 +282,9 @@ private:
                load(m_functions.DestroySurface, "eglDestroySurface") &&
                load(m_functions.MakeCurrent, "eglMakeCurrent") &&
                load(m_functions.GetProcAddress, "eglGetProcAddress") && load(m_functions.GetError, "eglGetError") &&
-               load(m_functions.QueryContext, "eglQueryContext") && load(m_functions.QueryApi, "eglQueryAPI") &&
+               load(m_functions.QueryContext, "eglQueryContext") &&
+               load(m_functions.GetConfigAttrib, "eglGetConfigAttrib") &&
+               load(m_functions.QueryString, "eglQueryString") && load(m_functions.QueryApi, "eglQueryAPI") &&
                load(m_functions.GetCurrentContext, "eglGetCurrentContext") &&
                load(m_functions.GetCurrentDisplay, "eglGetCurrentDisplay") &&
                load(m_functions.GetCurrentSurface, "eglGetCurrentSurface");

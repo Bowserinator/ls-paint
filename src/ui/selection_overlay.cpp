@@ -312,7 +312,7 @@ void SelectionOverlayController::publish_cursor_overlay() {
         tool == ETool::BRUSH || tool == ETool::PENCIL || tool == ETool::ERASER;
     const EBrushKind kind = tool == ETool::BRUSH ? options.get_brush_kind() : EBrushKind::BRUSH;
     const float zoom = state.get_zoom() * m_canvas.device_ratio();
-    const int size = std::max(1, round_to_int(options.get_brush_size()));
+    const int size = std::max(1, round_to_int(options.get_size()));
     const float length = static_cast<float>(size) * zoom;
     const float tip_x = size % 2 == 1 ? std::floor(state.get_cursor_x()) + 0.5F
                                       : std::round(state.get_cursor_x());
