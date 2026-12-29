@@ -38,8 +38,8 @@ constexpr float kTailLeftRatio = 0.20f;
 constexpr float kTailRightRatio = 0.44f;
 
 // How close a click has to be to the first vertex to close a polygon, to the
-// last vertex to count as a repeat of it, and how close the last two vertices
-// have to be for the second to be the stray one a double click leaves behind.
+// last vertex or click to count as a repeat of it, and how close the last two
+// clicks have to be for the second to have left the stray vertex of a double click.
 constexpr float kClosePolygonDistance = 8.0f;
 constexpr float kRepeatedVertexDistance = 3.0f;
 constexpr float kDoubleClickVertexDistance = 12.0f;
@@ -1165,18 +1165,26 @@ void ShapeTool::on_pointer_down(ToolContext& context, Point2f position, PointerB
         m_kind = ShapeId::Polygon;
         m_polygon_open = true;
         m_polygon = {position};
+        m_polygon_presses = {position};
         m_paint = paint_for(context, button);
         m_button = button;
         update_preview(context, position);
         return;
     }
-    if (m_polygon.size() >= kMinPolygonPoints && distance(position, m_polygon.front()) <= kClosePolygonDistance) {
+    // Either the pointer or the end of the edge on show can reach the first vertex.
+    const Point2f vertex = next_vertex(context, position);
+    if (m_polygon.size() >= kMinPolygonPoints &&
+        std::min(distance(position, m_polygon.front()), distance(vertex, m_polygon.front())) <=
+            kClosePolygonDistance) {
         close_polygon(context);
         return;
     }
     // Two clicks in the same spot are the double-click that closes the polygon.
-    if (distance(position, m_polygon.back()) <= kRepeatedVertexDistance) return;
-    m_polygon.push_back(position);
+    if (std::min(distance(position, m_polygon_presses.back()), distance(vertex, m_polygon.back())) <=
+        kRepeatedVertexDistance)
+        return;
+    m_polygon.push_back(vertex);
+    m_polygon_presses.push_back(position);
     update_preview(context, position);
 }
 
@@ -1264,7 +1272,8 @@ void ShapeTool::on_double_click(ToolContext& context) {
     // Slint reports the double click after the second press already placed a
     // vertex, so drop that near-duplicate before closing.
     if (m_polygon.size() >= 2 &&
-        distance(m_polygon.back(), m_polygon[m_polygon.size() - 2]) <= kDoubleClickVertexDistance)
+        distance(m_polygon_presses.back(), m_polygon_presses[m_polygon_presses.size() - 2]) <=
+            kDoubleClickVertexDistance)
         m_polygon.pop_back();
     close_polygon(context);
 }
@@ -1287,6 +1296,10 @@ Point2f ShapeTool::constrained_end(const ToolContext& context, Point2f end) cons
             y + std::copysign(side, end.y - m_origin.y)};
 }
 
+Point2f ShapeTool::next_vertex(const ToolContext& context, Point2f position) const {
+    return context.shift ? snapped_line_end(m_polygon.back(), position) : position;
+}
+
 void ShapeTool::start_drag(ToolContext& context, Point2f position, PointerButton button) {
     m_dragging = true;
     m_kind = context.shape_options.kind;
@@ -1298,7 +1311,7 @@ void ShapeTool::start_drag(ToolContext& context, Point2f position, PointerButton
 }
 
 void ShapeTool::update_preview(ToolContext& context, Point2f cursor) {
-    m_cursor = cursor;
+    m_cursor = m_polygon_open ? next_vertex(context, cursor) : cursor;
     if (!m_polygon_open) m_drag_end = constrained_end(context, cursor);
     invalidate_preview(context);
 }
@@ -1332,6 +1345,7 @@ void ShapeTool::close_polygon(ToolContext& context) {
     const std::vector<Point2f> vertices = m_polygon;
     m_polygon_open = false;
     m_polygon.clear();
+    m_polygon_presses.clear();
     hide_preview(context);
     if (vertices.size() >= kMinPolygonPoints) {
         commit_shape(context, ShapeId::Polygon, m_origin, m_cursor, vertices, m_paint);
@@ -1345,6 +1359,7 @@ void ShapeTool::cancel_polygon(ToolContext& context) {
     if (!m_polygon_open) return;
     m_polygon_open = false;
     m_polygon.clear();
+    m_polygon_presses.clear();
     hide_preview(context);
 }
 

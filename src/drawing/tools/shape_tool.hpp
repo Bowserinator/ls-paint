@@ -121,6 +121,8 @@ private:
     enum class Edit { None, Box, Endpoint, Move, Rotate };
 
     [[nodiscard]] Point2f constrained_end(const ToolContext& context, Point2f end) const;
+    // Where the next vertex of the open polygon goes for a pointer at `position`.
+    [[nodiscard]] Point2f next_vertex(const ToolContext& context, Point2f position) const;
     void start_drag(ToolContext& context, Point2f position, PointerButton button);
     void update_preview(ToolContext& context, Point2f cursor);
     void finish_drag(ToolContext& context, Point2f end);
@@ -171,6 +173,8 @@ private:
     Point2f m_cursor{};
     Point2f m_drag_end{};
     std::vector<Point2f> m_polygon;
+    // The press behind each vertex, which Shift can leave away from the vertex.
+    std::vector<Point2f> m_polygon_presses;
     bool m_polygon_open = false;
     bool m_curve_pending = false;
     bool m_bending = false;
