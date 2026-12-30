@@ -735,3 +735,75 @@ msgstr ""
 #: ui/topbar.slint:202
 msgid "View"
 msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Not Available"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+#: ui/strings.slint
+msgid "Image Properties"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "File Attributes"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Last Saved:"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Size on disk:"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Resolution:"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Units"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Inches"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Centimeters"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Black and white"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Color"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Width:"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Height:"
+msgstr ""
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Default"
+msgstr ""
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text before the underlined letter"
+msgid "Prop"
+msgstr ""
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: underlined letter"
+msgid "e"
+msgstr ""
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text after the underlined letter"
+msgid "rties"
+msgstr ""

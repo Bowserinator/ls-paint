@@ -168,10 +168,13 @@ private:
     ShapePaint m_paint;
     Point2f m_origin{};
     Point2f m_end{};
-    Point2f m_cursor{};
     Point2f m_drag_end{};
     std::vector<Point2f> m_polygon;
     bool m_polygon_open = false;
+    // Where the last vertex was clicked, and how far that was from the click
+    // before it.
+    Point2f m_last_click{};
+    float m_click_gap = 0.0f;
     bool m_curve_pending = false;
     bool m_bending = false;
     Point2f m_curve_end{};

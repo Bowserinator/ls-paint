@@ -27,6 +27,7 @@ public:
     [[nodiscard]] std::string no_file_dialog() const;
     [[nodiscard]] std::string no_file_dialog_text() const;
     [[nodiscard]] std::string resize_and_skew() const;
+    [[nodiscard]] std::string image_properties() const;
     [[nodiscard]] std::string percentage_hint(int limit) const;
     [[nodiscard]] std::string pixels_hint(int limit) const;
     [[nodiscard]] std::string degrees_hint(int limit) const;

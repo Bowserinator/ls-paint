@@ -20,6 +20,7 @@ enum class ShortcutAction {
     SaveAs,
     ToggleRulers,
     ToggleGrid,
+    ImageProperties,
 };
 
 [[nodiscard]] std::optional<ShortcutAction> lookup_shortcut(std::string_view text, bool ctrl,

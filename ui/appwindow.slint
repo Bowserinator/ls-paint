@@ -437,10 +437,11 @@ export component AppWindow inherits Window {
     property <float> magnify-ratio: UserState.zoom / root.magnify-zoom;
 
     // Whether Shift changes what the tool is showing, so the pointer is reported
-    // again when the key goes up or down: a shape being drawn or resized, and a
-    // selection being resized.
+    // again when the key goes up or down: a shape being drawn, moved or resized,
+    // and a selection or text box being moved or resized.
     property <bool> follows-shift: (UserState.selected-tool == ETool.SHAPE && ShapeOverlay.visible)
-        || (UserState.selected-tool == ETool.SELECTION && ResizeOverlay.cursor != EResizeCursor.NONE);
+        || ((UserState.selected-tool == ETool.SELECTION || UserState.selected-tool == ETool.TEXT)
+            && (ResizeOverlay.cursor != EResizeCursor.NONE || MoveOverlay.dragging));
 
     // The middle a turn pivots on: the selection's, or the shape's.
     property <float> rotate-centre-x: UserState.selected-tool == ETool.SHAPE ? RotateOverlay.centre-x

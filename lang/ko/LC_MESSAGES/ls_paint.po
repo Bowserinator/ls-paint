@@ -737,3 +737,75 @@ msgstr "홈"
 #: ui/topbar.slint:202
 msgid "View"
 msgstr "보기"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Not Available"
+msgstr "사용할 수 없음"
+
+#: ui/dialogs/image-properties-dialog.slint
+#: ui/strings.slint
+msgid "Image Properties"
+msgstr "이미지 속성"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "File Attributes"
+msgstr "파일 특성"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Last Saved:"
+msgstr "마지막으로 저장한 날짜:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Size on disk:"
+msgstr "디스크 할당 크기:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Resolution:"
+msgstr "해상도:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Units"
+msgstr "단위"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Inches"
+msgstr "인치"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Centimeters"
+msgstr "센티미터"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Black and white"
+msgstr "흑백"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Color"
+msgstr "컬러"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Width:"
+msgstr "너비:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Height:"
+msgstr "높이:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Default"
+msgstr "기본값"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text before the underlined letter"
+msgid "Prop"
+msgstr "속성("
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: underlined letter"
+msgid "e"
+msgstr "R"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text after the underlined letter"
+msgid "rties"
+msgstr ")"

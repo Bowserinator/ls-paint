@@ -9,6 +9,7 @@
 #include "drawing/tools/tool_context.hpp"
 #include "core/input/keys.hpp"
 #include "util/math.hpp"
+#include "util/geometry.hpp"
 
 namespace lsp {
 
@@ -348,8 +349,10 @@ void SelectionTool::on_pointer_move(ToolContext& context, Point2f position) {
     }
 
     if (m_drag == Drag::Contents) {
-        const int dx = round_to_int(position.x - m_contents_start.x);
-        const int dy = round_to_int(position.y - m_contents_start.y);
+        Point2f offset{position.x - m_contents_start.x, position.y - m_contents_start.y};
+        if (context.shift) offset = axis_locked(offset);
+        const int dx = round_to_int(offset.x);
+        const int dy = round_to_int(offset.y);
         if (dx == m_contents_dx && dy == m_contents_dy) return;
 
         // The lift only happens once the contents actually move: a press that

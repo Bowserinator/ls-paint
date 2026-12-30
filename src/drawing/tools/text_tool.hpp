@@ -29,6 +29,11 @@ namespace lsp {
 // The smallest width and height, in document pixels, a text box can have.
 inline constexpr int kMinTextBoxSize = 1;
 
+// The band behind selected text, as Windows colors it on a light and on a dark
+// interface.
+inline constexpr Rgba8 kTextSelectionLight{0, 120, 215, kChannelMax};
+inline constexpr Rgba8 kTextSelectionDark{0, 90, 158, kChannelMax};
+
 // The text box the overlay is editing: where a press placed it, and the colour
 // it will be committed in.
 struct TextOverlayState {
@@ -88,7 +93,8 @@ struct TextPreview {
 // `color` give. Characters inside `selection` are drawn as a selection.
 [[nodiscard]] TextPreview render_text_preview(std::string_view text, const TextOptions& options,
                                               Rgba8 color, std::span<const TextStyle> styles = {},
-                                              ByteRange selection = {});
+                                              ByteRange selection = {},
+                                              Rgba8 selection_fill = kTextSelectionLight);
 
 // Where the text cursor sits, in pixels from the top left of the first line box,
 // when it stands before byte `byte_offset` of the text.
@@ -105,13 +111,14 @@ struct TextCaret {
 // which is where the overlay shows it. Newlines start a new line below, and the
 // target's clip mask still applies. Characters without an entry in `styles` take
 // the look `options` and `color` give. Characters inside `selection` are drawn
-// light on a blue band, as an editor shows selected text. Returns the touched
+// white on a band of `selection_fill`, as an editor shows selected text. Returns the touched
 // rect, empty when nothing was drawn.
 [[nodiscard]] RectI text_draw_bounds(Point2f origin, std::string_view text, const TextOptions& options,
                                      std::span<const TextStyle> styles = {}, ByteRange selection = {});
 [[nodiscard]] RectI draw_text(raster::Target target, Point2f origin, std::string_view text,
                               const TextOptions& options, Rgba8 color,
-                              std::span<const TextStyle> styles = {}, ByteRange selection = {});
+                              std::span<const TextStyle> styles = {}, ByteRange selection = {},
+                              Rgba8 selection_fill = kTextSelectionLight);
 
 class TextTool final : public ITool {
 public:

@@ -25,6 +25,7 @@ Built with [Slint](https://slint.dev) and C++.
 **New Shortcuts:**
 
 - `Ctrl+shift+Z`: Redo (Also Ctrl+Y works)
+- `Ctrl+E`: Image properties dialog
 - `Ctrl+Alt+drag`: Change brush space
 - `Ctrl+space+drag`: Zoom in/out
 - `Space+drag`: pan

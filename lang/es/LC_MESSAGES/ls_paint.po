@@ -737,3 +737,75 @@ msgstr "Inicio"
 #: ui/topbar.slint:202
 msgid "View"
 msgstr "Ver"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Not Available"
+msgstr "No disponible"
+
+#: ui/dialogs/image-properties-dialog.slint
+#: ui/strings.slint
+msgid "Image Properties"
+msgstr "Propiedades de la imagen"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "File Attributes"
+msgstr "Atributos de archivo"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Last Saved:"
+msgstr "Guardado por última vez:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Size on disk:"
+msgstr "Tamaño en disco:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Resolution:"
+msgstr "Resolución:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Units"
+msgstr "Unidades"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Inches"
+msgstr "Pulgadas"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Centimeters"
+msgstr "Centímetros"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Black and white"
+msgstr "Blanco y negro"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Color"
+msgstr "Color"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Width:"
+msgstr "Ancho:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Height:"
+msgstr "Alto:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Default"
+msgstr "Predeterminado"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text before the underlined letter"
+msgid "Prop"
+msgstr "Pro"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: underlined letter"
+msgid "e"
+msgstr "p"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text after the underlined letter"
+msgid "rties"
+msgstr "iedades"

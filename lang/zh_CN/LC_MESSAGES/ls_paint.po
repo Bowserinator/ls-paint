@@ -737,3 +737,75 @@ msgstr "主页"
 #: ui/topbar.slint:202
 msgid "View"
 msgstr "查看"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Not Available"
+msgstr "不可用"
+
+#: ui/dialogs/image-properties-dialog.slint
+#: ui/strings.slint
+msgid "Image Properties"
+msgstr "映像属性"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "File Attributes"
+msgstr "文件属性"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Last Saved:"
+msgstr "上次保存时间:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Size on disk:"
+msgstr "占用空间:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Resolution:"
+msgstr "分辨率:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Units"
+msgstr "单位"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Inches"
+msgstr "英寸"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Centimeters"
+msgstr "厘米"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Black and white"
+msgstr "黑白"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Color"
+msgstr "彩色"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Width:"
+msgstr "宽度:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Height:"
+msgstr "高度:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Default"
+msgstr "默认值"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text before the underlined letter"
+msgid "Prop"
+msgstr "属性("
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: underlined letter"
+msgid "e"
+msgstr "R"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text after the underlined letter"
+msgid "rties"
+msgstr ")"

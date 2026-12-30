@@ -105,6 +105,12 @@ private:
     std::vector<bool> m_marked;
 };
 
+// `offset` held to the horizontal or vertical, whichever it is closer to.
+[[nodiscard]] inline Point2f axis_locked(Point2f offset) {
+    if (std::abs(offset.x) >= std::abs(offset.y)) return {offset.x, 0.0f};
+    return {0.0f, offset.y};
+}
+
 // How far a point is from the nearest point of the segment.
 [[nodiscard]] inline float distance_to_segment(Point2f point, Point2f a, Point2f b) {
     const float dx = b.x - a.x;

@@ -410,6 +410,7 @@ slint_target_sources(ls_paint ui/dialogs/edit-colors-window.slint NAMESPACE lsp_
 slint_target_sources(ls_paint ui/dialogs/about-window.slint NAMESPACE lsp_about EDITION 1.19)
 slint_target_sources(ls_paint ui/dialogs/confirm-dialog.slint NAMESPACE lsp_confirm EDITION 1.19)
 slint_target_sources(ls_paint ui/dialogs/message-dialog.slint NAMESPACE lsp_message EDITION 1.19)
+slint_target_sources(ls_paint ui/dialogs/image-properties-dialog.slint NAMESPACE lsp_properties EDITION 1.19)
 slint_target_sources(ls_paint ui/dialogs/resize-dialog.slint NAMESPACE lsp_resize EDITION 1.19)
 slint_target_sources(ls_paint ui/dialogs/settings-window.slint NAMESPACE lsp_settings EDITION 1.19)
 

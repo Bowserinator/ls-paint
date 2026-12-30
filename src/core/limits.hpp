@@ -8,6 +8,9 @@ namespace lsp {
 
 inline constexpr int kDefaultCanvasWidth = 800;
 inline constexpr int kDefaultCanvasHeight = 600;
+// The size the image properties offer as the default.
+inline constexpr int kDefaultPropertiesWidth = 2064;
+inline constexpr int kDefaultPropertiesHeight = 864;
 // Images larger than this are refused on load and never produced by growth.
 inline constexpr int kMaxImageDimension = 16384;
 inline constexpr int kMaxCanvasDimension = kMaxImageDimension;

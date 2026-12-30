@@ -121,6 +121,16 @@ UiState::UiState(AppWindow& window, AppController& controller)
           [this] {
               sync_colors();
               refresh();
+          },
+          [this](int width, int height) {
+              const CanvasDocument& document = m_controller.document();
+              if (width == document.width() && height == document.height()) return;
+              commit_open_text();
+              finish_shape();
+              sync_colors();
+              m_controller.resize_canvas(width, height,
+                                         to_rgba(m_window.global<UserState>().get_secondary_color()));
+              refresh();
           }),
       m_selection_overlay(window, controller, *m_canvas, m_diagnostics, [this] { return live_stroke(); }),
       m_text_overlay(window, controller, m_diagnostics, [this] {
@@ -321,6 +331,7 @@ UiState::UiState(AppWindow& window, AppController& controller)
                 state.set_show_gridlines(!state.get_show_gridlines());
                 break;
             }
+            case ShortcutAction::ImageProperties: m_dialogs.open_image_properties(); break;
         }
         refresh();
     });
@@ -387,6 +398,7 @@ UiState::UiState(AppWindow& window, AppController& controller)
     m_window.global<UserState>().on_edit_colors([this] { m_colors.open(); });
     m_window.global<UserState>().on_about([this] { m_dialogs.open_about(); });
     m_window.global<UserState>().on_settings([this] { m_dialogs.open_settings(); });
+    m_window.global<UserState>().on_image_properties([this] { m_dialogs.open_image_properties(); });
     m_window.global<UserState>().on_floating_color_picked([this] { sync_colors(); });
     m_window.global<UserState>().on_floating_wheel_moved([this] { m_settings.save_floating_wheel(); });
 

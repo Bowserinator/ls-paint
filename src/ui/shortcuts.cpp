@@ -30,6 +30,7 @@ constexpr std::array kShortcuts{
     Shortcut{'s', true, true, ShortcutAction::SaveAs},
     Shortcut{'r', true, false, ShortcutAction::ToggleRulers},
     Shortcut{'g', true, false, ShortcutAction::ToggleGrid},
+    Shortcut{'e', true, false, ShortcutAction::ImageProperties},
 };
 
 }  // namespace

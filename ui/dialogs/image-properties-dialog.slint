@@ -1,0 +1,211 @@
+import { Theme } from "../theme.slint";
+import { Win10, WinButton, WinFieldLabel, WinGroupBox, WinNumberBox, WinRadio } from "../win10.slint";
+
+export enum EMeasureUnit { Inches, Centimeters, Pixels }
+
+// A caption and the value it names, on one line.
+component AttributeRow inherits Rectangle {
+    in property <string> caption;
+    in property <string> value;
+
+    height: 20px;
+
+    Text {
+        x: Theme.rtl ? parent.width - self.width : 0px;
+        width: 160px;
+        height: parent.height;
+        text: root.caption;
+        font-size: Win10.font-size;
+        color: Win10.text-color;
+        horizontal-alignment: Theme.text-align;
+        vertical-alignment: center;
+    }
+
+    Text {
+        x: Theme.rtl ? 0px : 160px;
+        width: max(0px, parent.width - 160px);
+        height: parent.height;
+        text: root.value == "" ? @tr("Not Available") : root.value;
+        font-size: Win10.font-size;
+        color: Win10.text-color;
+        horizontal-alignment: Theme.text-align;
+        vertical-alignment: center;
+    }
+}
+
+// The picture's file attributes and canvas size.
+export component ImagePropertiesDialog inherits Window {
+    title: @tr("Image Properties");
+    width: 400px;
+    height: body.preferred-height + 2 * Win10.frame-width;
+    always-on-top: true;
+    default-font-family: "WeblySleek UI";
+    in property <bool> dark-mode: false;
+    in property <bool> rtl: false;
+    init => {
+        Theme.dark = root.dark-mode;
+        Theme.rtl = root.rtl;
+    }
+    changed dark-mode => { Theme.dark = self.dark-mode; }
+    changed rtl => { Theme.rtl = self.rtl; }
+
+    // Empty attributes read as not available.
+    in property <string> last-saved;
+    in property <string> size-on-disk;
+    in property <string> resolution;
+    in-out property <EMeasureUnit> unit: EMeasureUnit.Pixels;
+    in-out property <string> width-text;
+    in-out property <string> height-text;
+
+    callback accepted();
+    callback cancelled();
+    callback unit-changed();
+    callback width-edited();
+    callback height-edited();
+    callback defaults-requested();
+    // Whether a key press is kept out of the size fields.
+    callback rejects-key(key: string) -> bool;
+
+    function pick-unit(picked: EMeasureUnit) {
+        if (root.unit != picked) {
+            root.unit = picked;
+            root.unit-changed();
+        }
+    }
+
+    Rectangle {
+        background: Win10.face-color;
+        border-width: Win10.frame-width;
+        border-color: Win10.frame-color;
+
+        body := VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+
+            WinGroupBox {
+                title: @tr("File Attributes");
+                height: 110px;
+
+                AttributeRow {
+                    caption: @tr("Last Saved:");
+                    value: root.last-saved;
+                }
+                AttributeRow {
+                    caption: @tr("Size on disk:");
+                    value: root.size-on-disk;
+                }
+                AttributeRow {
+                    caption: @tr("Resolution:");
+                    value: root.resolution;
+                }
+            }
+
+            Rectangle {
+                height: 122px;
+
+                WinGroupBox {
+                    x: Theme.rtl ? parent.width - self.width : 0px;
+                    width: (parent.width - 12px) / 2;
+                    height: parent.height;
+                    title: @tr("Units");
+
+                    WinRadio {
+                        width: 100%;
+                        text: @tr("Inches");
+                        checked: root.unit == EMeasureUnit.Inches;
+                        clicked => { root.pick-unit(EMeasureUnit.Inches); }
+                    }
+                    WinRadio {
+                        width: 100%;
+                        text: @tr("Centimeters");
+                        checked: root.unit == EMeasureUnit.Centimeters;
+                        clicked => { root.pick-unit(EMeasureUnit.Centimeters); }
+                    }
+                    WinRadio {
+                        width: 100%;
+                        text: @tr("Pixels");
+                        checked: root.unit == EMeasureUnit.Pixels;
+                        clicked => { root.pick-unit(EMeasureUnit.Pixels); }
+                    }
+                }
+
+                WinGroupBox {
+                    x: Theme.rtl ? 0px : parent.width - self.width;
+                    width: (parent.width - 12px) / 2;
+                    height: parent.height;
+                    title: @tr("Colors");
+
+                    WinRadio {
+                        width: 100%;
+                        text: @tr("Black and white");
+                        disabled: true;
+                    }
+                    WinRadio {
+                        width: 100%;
+                        text: @tr("Color");
+                        checked: true;
+                    }
+                    // Keeps the options at the top of the box.
+                    Rectangle {}
+                }
+            }
+
+            Rectangle {
+                height: Win10.button-height;
+
+                WinFieldLabel {
+                    x: Theme.rtl ? parent.width - self.width : 0px;
+                    y: 1px;
+                    width: 52px;
+                    text: @tr("Width:");
+                }
+                WinNumberBox {
+                    x: Theme.rtl ? parent.width - 58px - self.width : 58px;
+                    y: 1px;
+                    width: 64px;
+                    text <=> root.width-text;
+                    edited => { root.width-edited(); }
+                    rejects-key(key) => { return root.rejects-key(key); }
+                    accepted => { root.accepted(); }
+                }
+                WinFieldLabel {
+                    x: Theme.rtl ? parent.width - 130px - self.width : 130px;
+                    y: 1px;
+                    width: 52px;
+                    text: @tr("Height:");
+                }
+                WinNumberBox {
+                    x: Theme.rtl ? parent.width - 188px - self.width : 188px;
+                    y: 1px;
+                    width: 64px;
+                    text <=> root.height-text;
+                    edited => { root.height-edited(); }
+                    rejects-key(key) => { return root.rejects-key(key); }
+                    accepted => { root.accepted(); }
+                }
+                WinButton {
+                    x: Theme.rtl ? 0px : parent.width - self.width;
+                    width: 100px;
+                    text: @tr("Default");
+                    clicked => { root.defaults-requested(); }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: Theme.rtl ? start : end;
+                spacing: 8px;
+                horizontal-stretch: 1;
+
+                WinButton {
+                    text: @tr("OK");
+                    is-default: true;
+                    clicked => { root.accepted(); }
+                }
+                WinButton {
+                    text: @tr("Cancel");
+                    clicked => { root.cancelled(); }
+                }
+            }
+        }
+    }
+}

@@ -737,3 +737,75 @@ msgstr "Главная"
 #: ui/topbar.slint:202
 msgid "View"
 msgstr "Вид"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Not Available"
+msgstr "Недоступно"
+
+#: ui/dialogs/image-properties-dialog.slint
+#: ui/strings.slint
+msgid "Image Properties"
+msgstr "Свойства изображения"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "File Attributes"
+msgstr "Атрибуты файла"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Last Saved:"
+msgstr "Последнее сохранение:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Size on disk:"
+msgstr "Размер на диске:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Resolution:"
+msgstr "Разрешение:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Units"
+msgstr "Единицы"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Inches"
+msgstr "Дюймы"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Centimeters"
+msgstr "Сантиметры"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Black and white"
+msgstr "Чёрно-белый"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Color"
+msgstr "Цветной"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Width:"
+msgstr "Ширина:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Height:"
+msgstr "Высота:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Default"
+msgstr "По умолчанию"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text before the underlined letter"
+msgid "Prop"
+msgstr "С"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: underlined letter"
+msgid "e"
+msgstr "в"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text after the underlined letter"
+msgid "rties"
+msgstr "ойства"

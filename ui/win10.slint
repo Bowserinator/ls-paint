@@ -11,6 +11,10 @@ export global Win10 {
     // The frame and dots Windows draws around the control that has the focus.
     out property<color> focus-color: Theme.dark ? #ffffff : #000000;
 
+    // The band behind selected text in a field, and the text on it.
+    out property<color> selection-color: #3399ff;
+    out property<color> selection-text-color: #ffffff;
+
     // Text
     out property<length> font-size: Styles.dialog-font-size;
     out property<color> text-color: Theme.dark ? #ffffff : #000000;
@@ -199,6 +203,8 @@ export component WinNumberBox inherits Rectangle {
     callback accepted();
     // The text was changed by the user, key by key.
     callback edited();
+    // Whether a key press is kept out of the text.
+    callback rejects-key(key: string) -> bool;
 
     width: Win10.field-width;
     height: Win10.field-height;
@@ -216,10 +222,18 @@ export component WinNumberBox inherits Rectangle {
         read-only: root.read-only;
         font-size: Win10.font-size;
         color: Win10.text-color;
+        selection-background-color: Win10.selection-color;
+        selection-foreground-color: Win10.selection-text-color;
         horizontal-alignment: Theme.text-align;
         vertical-alignment: center;
         accepted => { root.accepted(); }
         edited => { root.edited(); }
+        key-pressed(event) => {
+            if (!event.modifiers.control && !event.modifiers.meta && root.rejects-key(event.text)) {
+                return accept;
+            }
+            return reject;
+        }
     }
 }
 
@@ -266,6 +280,8 @@ export component WinLineEdit inherits Rectangle {
         read-only: root.read-only;
         font-size: Win10.font-size;
         color: Win10.text-color;
+        selection-background-color: Win10.selection-color;
+        selection-foreground-color: Win10.selection-text-color;
         horizontal-alignment: Theme.text-align;
         vertical-alignment: center;
         accepted => { root.accepted(self.text); }
@@ -278,6 +294,7 @@ export component WinLineEdit inherits Rectangle {
 export component WinRadio inherits Rectangle {
     in property <string> text: "";
     in property <bool> checked: false;
+    in property <bool> disabled: false;
     callback clicked();
 
     width: 110px;
@@ -289,9 +306,11 @@ export component WinRadio inherits Rectangle {
         width: 13px;
         height: 13px;
         border-radius: 6.5px;
-        background: Win10.field-color;
+        background: root.disabled ? Win10.button-off-face : Win10.field-color;
         border-width: 1phx;
-        border-color: touch.has-hover ? Win10.accent : Win10.field-border;
+        border-color: root.disabled ? Win10.button-off-border
+            : touch.has-hover ? Win10.accent
+            : Win10.field-border;
 
         if (root.checked) : Rectangle {
             x: (parent.width - self.width) / 2;
@@ -309,12 +328,13 @@ export component WinRadio inherits Rectangle {
         height: parent.height;
         text: root.text;
         font-size: Win10.font-size;
-        color: Win10.text-color;
+        color: root.disabled ? Win10.button-off-text : Win10.text-color;
         horizontal-alignment: Theme.text-align;
         vertical-alignment: center;
     }
 
     touch := TouchArea {
+        enabled: !root.disabled;
         clicked => { root.clicked(); }
     }
 }

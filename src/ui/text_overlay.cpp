@@ -145,6 +145,7 @@ void TextOverlayController::publish_preview(std::string_view text) {
     overlay.set_box_height(box.height);
     overlay.set_sized(box.sized);
 
+    const bool dark = m_window.get_dark_mode();
     std::string key = options.family;
     key += '|' + std::to_string(options.size) + '|' + std::to_string(cursor);
     key += '|' + std::to_string(selection.begin) + ',' + std::to_string(selection.end);
@@ -153,6 +154,7 @@ void TextOverlayController::publish_preview(std::string_view text) {
     key += options.underline ? 'u' : '-';
     key += options.strikethrough ? 's' : '-';
     key += options.opaque_background ? 'o' : '-';
+    key += dark ? 'd' : '-';
     key += '|' + std::to_string(color.r) + ',' + std::to_string(color.g) + ',' + std::to_string(color.b) + ',' +
            std::to_string(color.a);
     key += '|' + std::to_string(options.background.r) + ',' + std::to_string(options.background.g) + ',' +
@@ -169,7 +171,8 @@ void TextOverlayController::publish_preview(std::string_view text) {
     if (key == m_text_preview_key) return;
     m_text_preview_key = std::move(key);
 
-    const TextPreview preview = render_text_preview(text, options, color, box.styles, selection);
+    const TextPreview preview = render_text_preview(text, options, color, box.styles, selection,
+                                                    dark ? kTextSelectionDark : kTextSelectionLight);
     overlay.set_preview(preview.pixels.width() > 0 ? image_from(preview.pixels, m_diagnostics) : slint::Image());
     overlay.set_preview_margin(static_cast<float>(preview.margin));
     m_text_auto_width = static_cast<float>(preview.width);

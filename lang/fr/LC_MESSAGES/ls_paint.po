@@ -737,3 +737,75 @@ msgstr "Accueil"
 #: ui/topbar.slint:202
 msgid "View"
 msgstr "Affichage"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Not Available"
+msgstr "Non disponible"
+
+#: ui/dialogs/image-properties-dialog.slint
+#: ui/strings.slint
+msgid "Image Properties"
+msgstr "Propriétés de l’image"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "File Attributes"
+msgstr "Attributs du fichier"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Last Saved:"
+msgstr "Dernier enregistrement :"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Size on disk:"
+msgstr "Taille sur le disque :"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Resolution:"
+msgstr "Résolution :"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Units"
+msgstr "Unités"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Inches"
+msgstr "Pouces"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Centimeters"
+msgstr "Centimètres"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Black and white"
+msgstr "Noir et blanc"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Color"
+msgstr "Couleur"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Width:"
+msgstr "Largeur :"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Height:"
+msgstr "Hauteur :"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Default"
+msgstr "Par défaut"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text before the underlined letter"
+msgid "Prop"
+msgstr "Pro"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: underlined letter"
+msgid "e"
+msgstr "p"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text after the underlined letter"
+msgid "rties"
+msgstr "riétés"

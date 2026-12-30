@@ -1165,18 +1165,25 @@ void ShapeTool::on_pointer_down(ToolContext& context, Point2f position, PointerB
         m_kind = ShapeId::Polygon;
         m_polygon_open = true;
         m_polygon = {position};
+        m_last_click = position;
         m_paint = paint_for(context, button);
         m_button = button;
         update_preview(context, position);
         return;
     }
-    if (m_polygon.size() >= kMinPolygonPoints && distance(position, m_polygon.front()) <= kClosePolygonDistance) {
+    const Point2f vertex = constrained_end(context, position);
+    if (m_polygon.size() >= kMinPolygonPoints &&
+        std::min(distance(position, m_polygon.front()), distance(vertex, m_polygon.front())) <=
+            kClosePolygonDistance) {
         close_polygon(context);
         return;
     }
     // Two clicks in the same spot are the double-click that closes the polygon.
-    if (distance(position, m_polygon.back()) <= kRepeatedVertexDistance) return;
-    m_polygon.push_back(position);
+    const float click_gap = distance(position, m_last_click);
+    if (click_gap <= kRepeatedVertexDistance) return;
+    m_last_click = position;
+    m_click_gap = click_gap;
+    m_polygon.push_back(vertex);
     update_preview(context, position);
 }
 
@@ -1263,9 +1270,7 @@ void ShapeTool::on_double_click(ToolContext& context) {
     if (!m_polygon_open) return;
     // Slint reports the double click after the second press already placed a
     // vertex, so drop that near-duplicate before closing.
-    if (m_polygon.size() >= 2 &&
-        distance(m_polygon.back(), m_polygon[m_polygon.size() - 2]) <= kDoubleClickVertexDistance)
-        m_polygon.pop_back();
+    if (m_polygon.size() >= 2 && m_click_gap <= kDoubleClickVertexDistance) m_polygon.pop_back();
     close_polygon(context);
 }
 
@@ -1277,6 +1282,7 @@ void ShapeTool::on_deactivate(ToolContext& context) {
 
 Point2f ShapeTool::constrained_end(const ToolContext& context, Point2f end) const {
     if (!context.shift) return end;
+    if (m_polygon_open) return snapped_line_end(m_polygon.back(), end);
     if (!shape::is_closed(m_kind)) return snapped_line_end(m_origin, end);
     const int x = round_to_int(m_origin.x);
     const int y = round_to_int(m_origin.y);
@@ -1298,13 +1304,11 @@ void ShapeTool::start_drag(ToolContext& context, Point2f position, PointerButton
 }
 
 void ShapeTool::update_preview(ToolContext& context, Point2f cursor) {
-    m_cursor = cursor;
-    if (!m_polygon_open) m_drag_end = constrained_end(context, cursor);
+    m_drag_end = constrained_end(context, cursor);
     invalidate_preview(context);
 }
 
 void ShapeTool::finish_drag(ToolContext& context, Point2f end) {
-    m_cursor = end;
     m_end = constrained_end(context, end);
     m_pending = true;
     m_pending_steps.clear();
@@ -1334,7 +1338,7 @@ void ShapeTool::close_polygon(ToolContext& context) {
     m_polygon.clear();
     hide_preview(context);
     if (vertices.size() >= kMinPolygonPoints) {
-        commit_shape(context, ShapeId::Polygon, m_origin, m_cursor, vertices, m_paint);
+        commit_shape(context, ShapeId::Polygon, m_origin, m_drag_end, vertices, m_paint);
     } else if (vertices.size() == 2) {
         // Too few points to close, but the edge between them was laid down.
         commit_shape(context, ShapeId::Line, vertices.front(), vertices.back(), {}, m_paint);
@@ -1463,7 +1467,9 @@ void ShapeTool::edit_pending(ToolContext& context, Point2f position) {
             break;
         }
         case Edit::Move: {
-            const Point2f offset{std::round(position.x - m_press.x), std::round(position.y - m_press.y)};
+            Point2f offset{position.x - m_press.x, position.y - m_press.y};
+            if (context.shift) offset = axis_locked(offset);
+            offset = {std::round(offset.x), std::round(offset.y)};
             m_origin = {m_origin_before.x + offset.x, m_origin_before.y + offset.y};
             m_end = {m_end_before.x + offset.x, m_end_before.y + offset.y};
             break;
@@ -1583,7 +1589,7 @@ void ShapeTool::paint_preview(ToolContext& context) {
                       {&m_curve_control, 1}, paint);
     } else if (m_polygon_open) {
         std::vector<Point2f> points = m_polygon;
-        points.push_back(m_cursor);
+        points.push_back(m_drag_end);
         publish_open_polygon(m_preview, m_card_pictures, context, points, paint);
     } else if (m_dragging) {
         const Point2f middle = midpoint(m_origin, m_drag_end);

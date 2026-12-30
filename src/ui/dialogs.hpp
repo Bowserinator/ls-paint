@@ -10,6 +10,7 @@
 #include "app/app_controller.hpp"
 #include "appwindow.h"
 #include "confirm-dialog.h"
+#include "image-properties-dialog.h"
 #include "message-dialog.h"
 #include "resize-dialog.h"
 #include "settings-window.h"
@@ -17,7 +18,7 @@
 
 namespace lsp {
 
-// Owns the modal and auxiliary windows (About, Settings, Confirm, Message, Resize & Skew).
+// Owns the modal and auxiliary windows (About, Settings, Confirm, Message, Resize & Skew, Image Properties).
 class DialogsController {
 public:
     struct Preferences {
@@ -35,11 +36,13 @@ public:
                       std::function<void()> run_pending,
                       std::function<void(const Preferences&)> on_preferences_applied,
                       std::function<void(const Preferences&)> on_preferences_saved,
-                      std::function<void()> on_resize_applied);
+                      std::function<void()> on_resize_applied,
+                      std::function<void(int width, int height)> on_canvas_size_chosen);
 
     void open_about();
     void open_settings();
     void open_resize();
+    void open_image_properties();
     void show_message(const std::string& title, const std::string& text);
     void ask_unsaved(PendingAction action);
 
@@ -71,6 +74,11 @@ private:
     void do_resize_ok();
     void do_resize_unit_changed();
     void do_resize_link(bool from_horizontal);
+    void ensure_properties_window();
+    void close_properties_window();
+    void do_properties_ok();
+    void do_properties_edit(bool width);
+    void show_properties_size();
 
     template <typename Handle>
     void theme_dialog(Handle& dialog) {
@@ -89,16 +97,21 @@ private:
     std::function<void(const Preferences&)> m_on_preferences_applied;
     std::function<void(const Preferences&)> m_on_preferences_saved;
     std::function<void()> m_on_resize_applied;
+    std::function<void(int, int)> m_on_canvas_size_chosen;
 
     std::optional<slint::ComponentHandle<lsp_about::AboutWindow>> m_about_window;
     std::optional<slint::ComponentHandle<lsp_settings::SettingsWindow>> m_settings_window;
     std::optional<slint::ComponentHandle<lsp_confirm::ConfirmDialog>> m_confirm_window;
     std::optional<slint::ComponentHandle<lsp_message::MessageDialog>> m_message_window;
     std::optional<slint::ComponentHandle<lsp_resize::ResizeDialog>> m_resize_window;
+    std::optional<slint::ComponentHandle<lsp_properties::ImagePropertiesDialog>> m_properties_window;
     Preferences m_preferences;
     PendingAction m_pending = PendingAction::None;
     int m_resize_base_width = 0;
     int m_resize_base_height = 0;
+    // The entered canvas size in pixels, zero while an entry is not valid.
+    int m_properties_width = 0;
+    int m_properties_height = 0;
 };
 
 }  // namespace lsp

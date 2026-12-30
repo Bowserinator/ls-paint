@@ -726,3 +726,75 @@ msgstr "בית"
 #: ui/topbar.slint:202
 msgid "View"
 msgstr "תצוגה"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Not Available"
+msgstr "לא זמין"
+
+#: ui/dialogs/image-properties-dialog.slint
+#: ui/strings.slint
+msgid "Image Properties"
+msgstr "מאפייני תמונה"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "File Attributes"
+msgstr "מאפייני קובץ"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Last Saved:"
+msgstr "נשמר לאחרונה:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Size on disk:"
+msgstr "גודל בדיסק:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Resolution:"
+msgstr "רזולוציה:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Units"
+msgstr "יחידות"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Inches"
+msgstr "אינצ'ים"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Centimeters"
+msgstr "סנטימטרים"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Black and white"
+msgstr "שחור ולבן"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Color"
+msgstr "צבע"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Width:"
+msgstr "רוחב:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Height:"
+msgstr "גובה:"
+
+#: ui/dialogs/image-properties-dialog.slint
+msgid "Default"
+msgstr "ברירת מחדל"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text before the underlined letter"
+msgid "Prop"
+msgstr "מא"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: underlined letter"
+msgid "e"
+msgstr "פ"
+
+#: ui/components/file-menu.slint
+msgctxt "File menu, Properties: text after the underlined letter"
+msgid "rties"
+msgstr "יינים"

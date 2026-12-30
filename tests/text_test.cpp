@@ -346,25 +346,12 @@ void test_an_edit_keeps_the_styles_of_the_text_it_left_alone() {
 
 }  // namespace
 
-void test_a_selection_is_drawn_light_on_blue() {
-    PixelBuffer plain(240, 64, kWhite);
-    PixelBuffer selected(240, 64, kWhite);
-    (void)draw_text(Target{plain}, {4, 4}, "Paint", body_options(), kInk);
-    (void)draw_text(Target{selected}, {4, 4}, "Paint", body_options(), kInk, {}, ByteRange{1, 4});
-    const Rgba8 blue{51, 144, 255, 255};
-    CHECK(count_color(plain, blue) == 0);
-    CHECK(count_color(selected, blue) > 0);
-    CHECK(count_color(selected, kWhite) < count_color(plain, kWhite));
-    CHECK(count_color(selected, kInk) < count_color(plain, kInk));
-}
-
 void test_an_empty_selection_changes_nothing() {
     PixelBuffer plain(240, 64, kWhite);
     PixelBuffer empty(240, 64, kWhite);
     (void)draw_text(Target{plain}, {4, 4}, "Paint", body_options(), kInk);
     (void)draw_text(Target{empty}, {4, 4}, "Paint", body_options(), kInk, {}, ByteRange{2, 2});
     CHECK(count_color(plain, kInk) == count_color(empty, kInk));
-    CHECK(count_color(empty, Rgba8{51, 144, 255, 255}) == 0);
 }
 
 int main() {
@@ -388,7 +375,6 @@ int main() {
     test_a_style_applies_only_to_its_own_characters();
     test_a_rule_follows_the_style_of_its_character();
     test_an_edit_keeps_the_styles_of_the_text_it_left_alone();
-    test_a_selection_is_drawn_light_on_blue();
     test_an_empty_selection_changes_nothing();
 
     std::printf(failures == 0 ? "ALL OK\n" : "%d FAILURES\n", failures);

@@ -46,6 +46,11 @@ export component FileMenu {
             }
             LargeDropdownDivider {}
             LargeDropdownItem {
+                icon: @image-url("../../icons/file-properties.png");
+                before: @tr("File menu, Properties: text before the underlined letter" => "Prop"); key: @tr("File menu, Properties: underlined letter" => "e"); after: @tr("File menu, Properties: text after the underlined letter" => "rties");
+                clicked => { UserState.image-properties(); }
+            }
+            LargeDropdownItem {
                 icon: @image-url("../../icons/settings.png");
                 before: @tr("File menu, Settings: text before the underlined letter" => "Set"); key: @tr("File menu, Settings: underlined letter" => "t"); after: @tr("File menu, Settings: text after the underlined letter" => "ings");
                 clicked => { UserState.settings(); }

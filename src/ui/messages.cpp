@@ -25,6 +25,7 @@ std::string Messages::paste_failed() const { return text_of(m_window.global<Stri
 std::string Messages::no_file_dialog() const { return text_of(m_window.global<Strings>().invoke_no_file_dialog()); }
 std::string Messages::no_file_dialog_text() const { return text_of(m_window.global<Strings>().invoke_no_file_dialog_text()); }
 std::string Messages::resize_and_skew() const { return text_of(m_window.global<Strings>().invoke_resize_and_skew()); }
+std::string Messages::image_properties() const { return text_of(m_window.global<Strings>().invoke_image_properties()); }
 std::string Messages::canvas_not_from_card() const { return text_of(m_window.global<Strings>().invoke_canvas_not_from_card()); }
 std::string Messages::card_unusable() const { return text_of(m_window.global<Strings>().invoke_card_unusable()); }
 

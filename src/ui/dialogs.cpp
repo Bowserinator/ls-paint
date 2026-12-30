@@ -1,12 +1,19 @@
 #include "ui/dialogs.hpp"
 
 #include <algorithm>
+#include <charconv>
+#include <chrono>
 #include <cmath>
+#include <ctime>
+#include <filesystem>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 #include "core/limits.hpp"
 #include "ui/slint_converters.hpp"
+#include "util/math.hpp"
+#include "util/measure.hpp"
 #include "util/strings.hpp"
 
 namespace lsp {
@@ -43,6 +50,48 @@ constexpr int kMaxSkewDegrees = 89;
     return static_cast<float>(*degrees);
 }
 
+[[nodiscard]] LengthUnit length_unit(lsp_properties::EMeasureUnit unit) {
+    switch (unit) {
+        case lsp_properties::EMeasureUnit::Inches: return LengthUnit::Inches;
+        case lsp_properties::EMeasureUnit::Centimeters: return LengthUnit::Centimeters;
+        case lsp_properties::EMeasureUnit::Pixels: break;
+    }
+    return LengthUnit::Pixels;
+}
+
+// When the file was last written, in local time. Empty when there is no file.
+[[nodiscard]] std::string last_saved_text(const std::filesystem::path& path) {
+    std::error_code error;
+    const std::filesystem::file_time_type written = std::filesystem::last_write_time(path, error);
+    if (error) return {};
+    const auto on_system_clock = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+        written - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now());
+    const std::time_t time = std::chrono::system_clock::to_time_t(on_system_clock);
+    std::tm local{};
+#ifdef _WIN32
+    if (localtime_s(&local, &time) != 0) return {};
+#else
+    if (localtime_r(&time, &local) == nullptr) return {};
+#endif
+    char text[32];
+    return std::string(text, std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local));
+}
+
+// The file's size in the largest fitting unit. Empty when there is no file.
+[[nodiscard]] std::string file_size_text(const std::filesystem::path& path) {
+    std::error_code error;
+    const std::uintmax_t bytes = std::filesystem::file_size(path, error);
+    if (error) return {};
+    constexpr std::uintmax_t kBytesPerKiB = 1024;
+    if (bytes < kBytesPerKiB) return std::to_string(bytes) + " bytes";
+    const bool large = bytes >= kBytesPerMiB;
+    const double amount = static_cast<double>(bytes) / static_cast<double>(large ? kBytesPerMiB : kBytesPerKiB);
+    char text[32];
+    const std::to_chars_result written =
+        std::to_chars(text, text + sizeof(text), amount, std::chars_format::fixed, 2);
+    return std::string(text, written.ptr) + (large ? " MB" : " KB");
+}
+
 }  // namespace
 
 DialogsController::DialogsController(AppWindow& window, AppController& controller, Messages& messages,
@@ -50,7 +99,8 @@ DialogsController::DialogsController(AppWindow& window, AppController& controlle
                                      std::function<bool()> save_document, std::function<void()> run_pending,
                                      std::function<void(const Preferences&)> on_preferences_applied,
                                      std::function<void(const Preferences&)> on_preferences_saved,
-                                     std::function<void()> on_resize_applied)
+                                     std::function<void()> on_resize_applied,
+                                     std::function<void(int, int)> on_canvas_size_chosen)
     : m_window(window),
       m_controller(controller),
       m_messages(messages),
@@ -59,7 +109,8 @@ DialogsController::DialogsController(AppWindow& window, AppController& controlle
       m_run_pending(std::move(run_pending)),
       m_on_preferences_applied(std::move(on_preferences_applied)),
       m_on_preferences_saved(std::move(on_preferences_saved)),
-      m_on_resize_applied(std::move(on_resize_applied)) {}
+      m_on_resize_applied(std::move(on_resize_applied)),
+      m_on_canvas_size_chosen(std::move(on_canvas_size_chosen)) {}
 
 void DialogsController::set_preferences(const Preferences& prefs) {
     m_preferences = prefs;
@@ -78,6 +129,7 @@ void DialogsController::apply_preferences() {
     theme_dialog(m_confirm_window);
     theme_dialog(m_message_window);
     theme_dialog(m_resize_window);
+    theme_dialog(m_properties_window);
     theme_dialog(m_settings_window);
     if (m_on_preferences_applied) m_on_preferences_applied(m_preferences);
 }
@@ -314,6 +366,85 @@ void DialogsController::do_resize_ok() {
     m_controller.resize_and_skew(width, height, -*skew_horizontal, -*skew_vertical,
                                  to_rgba(m_window.global<UserState>().get_secondary_color()));
     if (m_on_resize_applied) m_on_resize_applied();
+}
+
+void DialogsController::ensure_properties_window() {
+    if (m_properties_window) return;
+    m_properties_window = lsp_properties::ImagePropertiesDialog::create();
+    theme_dialog(m_properties_window);
+    lsp_properties::ImagePropertiesDialog& dialog = **m_properties_window;
+    dialog.on_accepted([this] { do_properties_ok(); });
+    dialog.on_cancelled([this] { close_properties_window(); });
+    dialog.on_unit_changed([this] { show_properties_size(); });
+    dialog.on_width_edited([this] { do_properties_edit(true); });
+    dialog.on_height_edited([this] { do_properties_edit(false); });
+    dialog.on_rejects_key([this](const slint::SharedString& key) {
+        return types_non_length(std::string_view(key), length_unit((*m_properties_window)->get_unit()));
+    });
+    dialog.on_defaults_requested([this] {
+        m_properties_width = kDefaultPropertiesWidth;
+        m_properties_height = kDefaultPropertiesHeight;
+        show_properties_size();
+    });
+    dialog.window().on_close_requested([this] {
+        close_properties_window();
+        return slint::CloseRequestResponse::HideWindow;
+    });
+}
+
+void DialogsController::close_properties_window() { hide_dialog(m_window, m_properties_window); }
+
+void DialogsController::open_image_properties() {
+    ensure_properties_window();
+    const CanvasDocument& document = m_controller.document();
+    m_properties_width = document.width();
+    m_properties_height = document.height();
+
+    lsp_properties::ImagePropertiesDialog& dialog = **m_properties_window;
+    const std::filesystem::path& path = m_controller.current_path();
+    dialog.set_last_saved(slint::SharedString(last_saved_text(path)));
+    dialog.set_size_on_disk(slint::SharedString(file_size_text(path)));
+    dialog.set_resolution(slint::SharedString(std::to_string(std::lround(kPixelsPerInch)) + " DPI"));
+    show_properties_size();
+    dialog.show();
+    center_dialog(m_window, dialog.window());
+}
+
+// Writes the size in the chosen unit. An entry that was not valid goes back to
+// the canvas's own size.
+void DialogsController::show_properties_size() {
+    if (!m_properties_window) return;
+    if (m_properties_width == 0) m_properties_width = m_controller.document().width();
+    if (m_properties_height == 0) m_properties_height = m_controller.document().height();
+    lsp_properties::ImagePropertiesDialog& dialog = **m_properties_window;
+    const LengthUnit unit = length_unit(dialog.get_unit());
+    dialog.set_width_text(slint::SharedString(format_length(m_properties_width, unit)));
+    dialog.set_height_text(slint::SharedString(format_length(m_properties_height, unit)));
+}
+
+// Takes in what was typed or pasted into a size field.
+void DialogsController::do_properties_edit(bool width) {
+    lsp_properties::ImagePropertiesDialog& dialog = **m_properties_window;
+    const LengthUnit unit = length_unit(dialog.get_unit());
+    const slint::SharedString entered = width ? dialog.get_width_text() : dialog.get_height_text();
+    const std::string text = clamped_length_text(std::string_view(entered), unit, kMaxCanvasDimension);
+    if (text != std::string_view(entered)) {
+        if (width)
+            dialog.set_width_text(slint::SharedString(text));
+        else
+            dialog.set_height_text(slint::SharedString(text));
+    }
+    (width ? m_properties_width : m_properties_height) =
+        parse_length(text, unit, kMaxCanvasDimension).value_or(0);
+}
+
+void DialogsController::do_properties_ok() {
+    if (m_properties_width == 0 || m_properties_height == 0) {
+        show_message(m_messages.image_properties(), m_messages.pixels_hint(kMaxCanvasDimension));
+        return;
+    }
+    close_properties_window();
+    if (m_on_canvas_size_chosen) m_on_canvas_size_chosen(m_properties_width, m_properties_height);
 }
 
 }  // namespace lsp

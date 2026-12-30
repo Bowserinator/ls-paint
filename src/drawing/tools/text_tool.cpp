@@ -1,5 +1,6 @@
 #include "drawing/tools/text_tool.hpp"
 
+#include "util/geometry.hpp"
 #include "util/strings.hpp"
 
 #include <algorithm>
@@ -60,7 +61,6 @@ constexpr float kBoldPixelsPerSize = 16.0f;
 constexpr float kUnderlineDrop = 0.15f;  // below the baseline
 constexpr float kStrikeRise = 0.28f;     // above it, near the middle of the x-height
 constexpr float kMarkThickness = 0.06f;
-constexpr Rgba8 kSelectionFill{51, 144, 255, kChannelMax};
 constexpr Rgba8 kSelectionText = kWhite;
 
 // The bundled faces. One file per family: bold and italic are synthesized, so
@@ -425,7 +425,7 @@ int text_line_height(const TextOptions& options) {
 }
 
 TextPreview render_text_preview(std::string_view text, const TextOptions& options, Rgba8 color,
-                                std::span<const TextStyle> styles, ByteRange selection) {
+                                std::span<const TextStyle> styles, ByteRange selection, Rgba8 selection_fill) {
     TextPreview preview;
     const int line_height = text_line_height(options);
     if (line_height <= 0) return preview;
@@ -446,7 +446,7 @@ TextPreview render_text_preview(std::string_view text, const TextOptions& option
     preview.margin = margin;
     preview.pixels = PixelBuffer(static_cast<int>(sheet_width), static_cast<int>(sheet_height), kTransparent);
     (void)draw_text(raster::Target{preview.pixels}, {static_cast<float>(margin), static_cast<float>(margin)},
-                    text, options, color, styles, selection);
+                    text, options, color, styles, selection, selection_fill);
     return preview;
 }
 
@@ -538,7 +538,7 @@ RectI text_draw_bounds(Point2f origin, std::string_view text, const TextOptions&
 
 RectI draw_text(raster::Target target, Point2f origin, std::string_view text,
                 const TextOptions& options, Rgba8 color, std::span<const TextStyle> styles,
-                ByteRange selection) {
+                ByteRange selection, Rgba8 selection_fill) {
     const LoadedFont* font = load_font(options.family);
     if (font == nullptr || text.empty() || options.size <= 0) return {};
 
@@ -600,7 +600,7 @@ RectI draw_text(raster::Target target, Point2f origin, std::string_view text,
             const bool selected = first_byte >= selection.begin && first_byte < selection.end;
             if (advance_px > 0 && (selected || options.opaque_background)) {
                 draw_bar({pen_start, line_top, advance_px, line_height},
-                         selected ? kSelectionFill : options.background);
+                         selected ? selection_fill : options.background);
             }
             TextStyle style = first_byte < styles.size() ? styles[first_byte] : plain;
             if (selected) style.color = kSelectionText;
@@ -735,8 +735,10 @@ void TextTool::on_pointer_move(ToolContext& context, Point2f position) {
     if (!text.visible) return;
 
     if (m_drag == Drag::Move) {
-        text.origin = {m_origin_before.x + static_cast<float>(round_to_int(position.x - m_start.x)),
-                       m_origin_before.y + static_cast<float>(round_to_int(position.y - m_start.y))};
+        Point2f offset{position.x - m_start.x, position.y - m_start.y};
+        if (context.shift) offset = axis_locked(offset);
+        text.origin = {m_origin_before.x + static_cast<float>(round_to_int(offset.x)),
+                       m_origin_before.y + static_cast<float>(round_to_int(offset.y))};
         return;
     }
     if (m_drag == Drag::Create) {
@@ -757,7 +759,10 @@ void TextTool::on_pointer_move(ToolContext& context, Point2f position) {
         return;
     }
     if (m_drag == Drag::Resize) {
-        const RectI next = resized_bounds(m_bounds_before, m_handle, position, context.document.bounds());
+        // A box reaching off the canvas still has room to keep its proportions.
+        const RectI limit =
+            context.shift ? context.document.bounds().united(m_bounds_before) : context.document.bounds();
+        const RectI next = resized_bounds(m_bounds_before, m_handle, position, limit, context.shift);
         text.origin = {static_cast<float>(next.x), static_cast<float>(next.y)};
         text.width = static_cast<float>(next.width);
         text.height = static_cast<float>(next.height);
